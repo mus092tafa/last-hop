@@ -8,8 +8,6 @@ import { useEffect, useRef } from 'react';
 import type { ClientMsg, ShellInfo } from '../../../shared/protocol.ts';
 import type { TermBus } from '../useNetwork.ts';
 
-const SUGGESTIONS = ['ssh web-01', 'curl http://web-01/', 'curl web-01:8080', 'curl https://web-01', 'ping -c 2 web-01', 'ssh db-01', 'psql -h db-01 -U app', 'ss -tunap', 'exit'];
-
 type Mode = 'pty' | 'line';
 
 interface Props {
@@ -20,12 +18,14 @@ interface Props {
   bus: TermBus;
   theme: 'dark' | 'light';
   send: (msg: ClientMsg) => void;
+  /** Commands offered as buttons under the terminal. */
+  suggestions: string[];
   /** Filled in here, used by the chips and the tasks panel: type a command into a tab, with or without Enter. */
   runners: Map<string, (cmd: string, enter: boolean) => void>;
 }
 
 /** xterm can't read CSS variables, so the colors are copied from the current theme. */
-function xtermTheme(): ITheme {
+export function xtermTheme(): ITheme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
   return {
@@ -243,7 +243,7 @@ function TermView({ shell, mode, bus, theme, visible, send, runners }: ViewProps
   return <div className="term-body" ref={host} style={visible ? undefined : { display: 'none' }} />;
 }
 
-export function Terminal({ shells, active, onActive, mode, bus, theme, send, runners }: Props) {
+export function Terminal({ shells, active, onActive, mode, bus, theme, send, suggestions, runners }: Props) {
   const shell = shells.find((s) => s.tab === active) ?? shells[0];
 
   if (mode && !shells.length) {
@@ -273,7 +273,7 @@ export function Terminal({ shells, active, onActive, mode, bus, theme, send, run
           <TermView key={`${mode}:${s.tab}`} shell={s} mode={mode} bus={bus} theme={theme} visible={s.tab === shell?.tab} send={send} runners={runners} />
         ))}
       <div className="chips">
-        {(mode === 'line' ? ['help', ...SUGGESTIONS] : SUGGESTIONS).map((c) => (
+        {(mode === 'line' ? ['help', ...suggestions] : suggestions).map((c) => (
           <button key={c} className="chip" onClick={() => shell && runners.get(shell.tab)?.(c, true)}>
             {c}
           </button>

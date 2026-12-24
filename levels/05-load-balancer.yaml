@@ -1,0 +1,80 @@
+id: 05-load-balancer
+title: Sharing the load
+topic: load balancing, health checks, backends
+brief: >
+  Visitors talk to lb-01, a load balancer (HAProxy). It passes each request to one of two web servers.
+  The site looks fine, but one of the two has been dead for days and nobody noticed. Find it and fix it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+    backends: [web-01, web-02]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    port: 80
+    label: "Visit the site"
+    command: curl http://lb-01/
+    about: "You connect to lb-01, but the page says \"Hello from web-01\". The load balancer fetched it for you. Run it a few times: with two healthy servers the name should change."
+  - from: laptop
+    to: lb-01
+    port: 22
+    label: "Log in to the load balancer"
+    command: ssh lb-01
+    about: "The web servers are on the backend network, which only lb-01 can reach. In Docker mode you'll also see quick lines from lb-01 to the web servers: health checks, every 2 seconds."
+  - from: lb-01
+    to: web-01
+    kind: command
+    label: "Test the first server directly"
+    command: curl http://web-01/
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Skip the load balancer and ask each server yourself. That's how you find out which one is broken."
+  - from: lb-01
+    to: web-02
+    port: 80
+    kind: refused
+    label: "Test the second server directly"
+    command: curl http://web-02/
+    about: "Refused. The health check saw the same thing, so HAProxy stopped sending visitors here. Good for the visitors, but it also *hid* the problem."
+  - from: web-02
+    to: web-02
+    port: 80
+    kind: service
+    label: "Bring web-02 back"
+    command: sudo systemctl start nginx
+    go: ["ssh lb-01", "ssh web-02"]
+    about: "Hop from lb-01 to web-02 and start nginx. Within a couple of seconds the health check notices and web-02 gets visitors again."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "See both servers take turns"
+    command: curl http://lb-01/ http://lb-01/
+    match: '^curl\b.*lb-01'
+    expect: 'Hello from web-02'
+    about: "Two addresses means two requests. With \"round robin\" the servers take turns, so you should see both names. Back on the laptop, try it a few times."

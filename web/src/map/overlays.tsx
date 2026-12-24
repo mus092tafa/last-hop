@@ -51,7 +51,7 @@ export function explainLine(it: LineItem, name: (id: string | null) => string, o
   if (it.target)
     return it.target.achieved
       ? `Goal reached: ${it.target.t.label}.`
-      : `Goal: ${it.target.t.label}. Make this connection for real and the dotted line turns solid.`;
+      : `Goal: ${it.target.t.label}. Do it for real and the game notices.`;
   return '';
 }
 
@@ -85,7 +85,7 @@ export function Tooltip({ it, x, y, name, ownMachine, onExplain, onEnter, onLeav
     head = `${name(it.event.from)}  →  ${name(it.event.to)}:53`;
     meta = `UDP · DNS · query "${it.event.name}"`;
   } else if (it.target) {
-    head = `${name(it.target.t.from)}  →  ${name(it.target.t.to)}:${it.target.t.port}`;
+    head = `${name(it.target.t.from)}  →  ${name(it.target.t.to)}${it.target.t.port ? `:${it.target.t.port}` : ''}`;
     meta = it.target.achieved ? 'GOAL ✓ DONE' : 'GOAL · not made yet';
   }
   const cmd = it.event && 'command' in it.event ? it.event.command : null;
@@ -128,17 +128,20 @@ export function Legend() {
 }
 
 function goalSub(t: TargetConnection, name: (id: string) => string) {
-  const route = `${name(t.from)} → ${name(t.to)}`;
+  const route = t.from === t.to ? `on ${name(t.from)}` : `${name(t.from)} → ${name(t.to)}`;
   switch (t.kind ?? 'connect') {
     case 'ping': return `${route} · ICMP, no port`;
     case 'refused': return `${route} :${t.port} · gets refused`;
     case 'timeout': return `${route} :${t.port} · gets no answer`;
+    case 'unknown-host': return `${route} · not found`;
+    case 'service': return `${route} · port ${t.port} opens`;
+    case 'command': return route;
     default: return `${route} :${t.port}`;
   }
 }
 
 /** The level's tasks: pick any one, read what it teaches, and get its command. */
-export function Tasks({ targets, achieved, selected, onSelect, chain, name, onExplainCommand, onTypeCommand, onReset }: {
+export function Tasks({ targets, achieved, selected, onSelect, chain, name, onExplainCommand, onTypeCommand, onReset, next }: {
   targets: TargetConnection[];
   achieved: Set<number>;
   selected: number;
@@ -149,6 +152,7 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
   onExplainCommand: (command: string) => void;
   onTypeCommand: (command: string) => void;
   onReset: () => void;
+  next?: { title: string; play: () => void };
 }) {
   const [open, setOpen] = useState(true);
   if (!targets.length) return null;
@@ -192,7 +196,7 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
                 {here && t && here !== t.from && (
                   <span className="task-warn">
                     {' · '}
-                    <Inline text={`you are on ${name(here)} now: ${chain.includes(t.from) ? `\`exit\` back to ${name(t.from)}` : `\`ssh ${t.from}\` first`}`} />
+                    <Inline text={`you are on ${name(here)} now: ${chain.includes(t.from) ? `\`exit\` back to ${name(t.from)}` : `${[...(t.go ?? [`ssh ${t.from}`])].filter((_, i) => i >= chain.length - 1).map((g) => `\`${g}\``).join(', then ') || `\`ssh ${t.from}\``} first`}`} />
                   </span>
                 )}
               </div>
@@ -203,6 +207,7 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
               </div>
             </>
           )}
+          {next && <button className="btn" onClick={next.play}>Next level: {next.title}</button>}
           {achieved.size === targets.length && <div className="goal-sub">All tasks done. Replay any of them, or keep exploring: every command works.</div>}
           {achieved.size > 0 && <button className="task-reset" onClick={onReset}>Reset progress</button>}
         </div>

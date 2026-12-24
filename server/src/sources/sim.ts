@@ -5,7 +5,7 @@ import type { ShellInfo, Zone } from '../../../shared/protocol.ts';
 import { lookupService } from '../../../shared/services.ts';
 import { parseCommand } from '../commandLog.ts';
 import { edgeId } from '../correlate.ts';
-import type { Level, LevelMachine } from '../level.ts';
+import { resolveRecord, type Level, type LevelMachine } from '../level.ts';
 import type { BareNode, MachineSource } from './source.ts';
 
 interface SimService {
@@ -13,12 +13,19 @@ interface SimService {
   port: number;
   transport: 'tcp' | 'udp';
   running: boolean;
+  bind?: string;
 }
 
 interface SimMachine {
   def: LevelMachine;
   running: boolean;
   services: SimService[];
+  /** Ports dropped by the firewall (iptables can change it). */
+  drop: Set<number>;
+  /** ssh -L tunnels: local port → where they come out. */
+  tunnels: Map<number, { via: string; host: string; port: number }>;
+  /** What redis-server stores. */
+  redis: Map<string, string>;
 }
 
 interface SimConn {
@@ -70,8 +77,11 @@ const HELP = `Commands you can try:
   curl http://host[:port]/      fetch a web page (one quick connection)
   ping [-c n] host              ICMP echo — no ports involved
   nc -zv host port              check if a port is open
-  psql -h host -U user          connect to PostgreSQL (\\q to quit)
+  dig [@server] name | -x ip    ask a DNS server
+  psql -h host -U user [-c sql] connect to PostgreSQL (\\q to quit)
+  redis-cli -h host ping|set|get
   systemctl start|stop|status <service>   e.g. nginx, sshd, postgres
+  iptables -L | -D ...          firewall rules
   ss -tunap                     list this machine's sockets (what the map reads!)
   ip a | hostname | whoami | clear | exit
 `;
@@ -94,7 +104,11 @@ export class SimSource implements MachineSource, ShellRunner {
           port: s.port,
           transport: s.transport ?? 'tcp',
           running: s.running ?? true,
+          bind: s.bind,
         })),
+        drop: new Set(m.firewall?.drop ?? []),
+        tunnels: new Map(),
+        redis: new Map(),
       });
       if (m.terminal) this.tabs.set(m.id, { id: m.id, hops: [{ machine: m.id, user: m.user, conn: null }] });
     }
@@ -169,6 +183,8 @@ export class SimSource implements MachineSource, ShellRunner {
   private reach(from: string, host: string, port: number | null): Reach {
     let target: string | undefined;
     let viaIp: string | undefined;
+    const record = this.lookupName(from, host);
+    if (record) return this.reach(from, record, port);
     if (host === 'localhost' || host === '127.0.0.1') target = from;
     else if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
       viaIp = host;
@@ -184,8 +200,8 @@ export class SimSource implements MachineSource, ShellRunner {
     const m = this.machines.get(target)!;
     if (!m.running) return { ok: false, reason: 'no-route', target, ip };
     if (port == null) return { ok: true, target, ip };
-    if (target !== from && m.def.firewall?.drop?.includes(port)) return { ok: false, reason: 'timeout', target, ip };
-    if (!m.services.some((s) => s.running && s.port === port && s.transport === 'tcp'))
+    if (target !== from && m.drop.has(port)) return { ok: false, reason: 'timeout', target, ip };
+    if (!m.services.some((s) => s.running && s.port === port && s.transport === 'tcp' && (target === from || !s.bind)))
       return { ok: false, reason: 'refused', target, ip };
     return { ok: true, target, ip };
   }
@@ -236,7 +252,7 @@ export class SimSource implements MachineSource, ShellRunner {
     for (const s of m.services) {
       if (!s.running) continue;
       const state = s.transport === 'udp' ? 'UNCONN' : 'LISTEN';
-      lines.push(`${s.transport}   ${state} 0      128    0.0.0.0:${s.port}  0.0.0.0:*  users:(("${s.name}",pid=${pid++},fd=3))`);
+      lines.push(`${s.transport}   ${state} 0      128    ${s.bind ?? '0.0.0.0'}:${s.port}  0.0.0.0:*  users:(("${s.name}",pid=${pid++},fd=3))`);
     }
     if (!listenOnly) {
       for (const c of this.conns) {
@@ -274,7 +290,7 @@ export class SimSource implements MachineSource, ShellRunner {
     if (!tab) return { machine: tabId, output: 'no such terminal\n', exitCode: 1, log: false };
     const top = tab.hops[tab.hops.length - 1];
     const here = top.machine;
-    const res = (output: string, exitCode = 0, log = false): RunResult => ({ machine: here, output, exitCode, log });
+    const res = (output: string, exitCode = 0, log = true): RunResult => ({ machine: here, output, exitCode, log });
     const trimmed = line.trim();
     // Every keystroke over ssh travels through all the hops.
     for (const h of tab.hops) this.addTraffic(h.conn, trimmed.length + 40, 120);
@@ -282,7 +298,7 @@ export class SimSource implements MachineSource, ShellRunner {
     if (top.app?.kind === 'psql') return this.runPsql(tab, top, trimmed);
     if (!trimmed) return res('');
 
-    const [cmd, ...args] = trimmed.split(/\s+/);
+    const [cmd, ...args] = trimmed.replace(/^sudo\s+/, '').split(/\s+/);
     switch (cmd) {
       case 'help':
         return res(HELP);
@@ -312,6 +328,14 @@ export class SimSource implements MachineSource, ShellRunner {
         return this.runService(here, cmd === 'service' ? [args[1], args[0]] : args, res);
       case 'ssh':
         return this.runSsh(tab, here, trimmed);
+      case 'dig':
+      case 'nslookup':
+      case 'host':
+        return this.runDig(here, trimmed, cmd);
+      case 'redis-cli':
+        return this.runRedis(here, trimmed);
+      case 'iptables':
+        return this.runIptables(here, args, res);
       case 'curl':
       case 'wget':
         return this.runCurl(here, trimmed, cmd);
@@ -365,7 +389,91 @@ export class SimSource implements MachineSource, ShellRunner {
     }
   }
 
+  /** Asks the level's DNS machine, like a machine whose resolver points at it. */
+  private lookupName(from: string, name: string): string | null {
+    const dns = this.level.machines.find((m) => m.kind === 'dns');
+    if (!dns || !this.level.dns_records) return null;
+    const m = this.machines.get(dns.id)!;
+    if (from !== dns.id && !this.shared(from, dns.id).length) return null;
+    return m.services.some((s) => s.name === 'dnsmasq' && s.running) ? resolveRecord(this.level, name) : null;
+  }
+
+  private runDig(here: string, line: string, tool: string): RunResult {
+    const out = (o: string, code = 0): RunResult => ({ machine: here, output: o, exitCode: code, log: true });
+    const p = parseCommand(line);
+    if (!p) return out(`usage: ${tool} [@server] name\n`, 1);
+    const reverse = /\s-x\s*\S/.test(line);
+    const short = /\+short/.test(line);
+    if (p.server) {
+      const r = this.reach(here, p.server, null);
+      const up = r.ok && this.machines.get(r.target)!.services.some((s) => s.name === 'dnsmasq' && s.running);
+      if (!up) return out(`;; communications error to ${p.server}#53: connection refused\n;; no servers could be reached\n`, 9);
+    }
+    const records = this.level.dns_records ?? {};
+    const answers: [string, string, string][] = [];
+    const wanted = reverse ? p.host.split('.').reverse().join('.') + '.in-addr.arpa' : p.host;
+    if (reverse) {
+      const name = Object.keys(records).find((n) => records[n] === p.host);
+      if (name) answers.push([wanted, 'PTR', `${name}.`]);
+    } else {
+      let cur = p.host;
+      while (records[cur] && !/^[\d.]+$/.test(records[cur])) {
+        answers.push([cur, 'CNAME', `${records[cur]}.`]);
+        cur = records[cur];
+      }
+      const ip = records[cur] ?? (this.machines.has(cur) && this.shared(here, cur).length ? this.ipOn(cur, here) : null);
+      if (ip) answers.push([cur, 'A', ip]);
+    }
+    if (tool !== 'dig') return answers.length ? out(answers.map(([n, , v]) => `${n} has address ${v}\n`).join('')) : out(`Host ${p.host} not found: 3(NXDOMAIN)\n`, 1);
+    if (short) return out(answers.map(([, , v]) => v + '\n').join(''));
+    return out(
+      `; <<>> DiG <<>> ${line.replace(/^dig\s*/, '')}\n;; ->>HEADER<<- opcode: QUERY, status: ${answers.length ? 'NOERROR' : 'NXDOMAIN'}, id: 4242\n\n;; QUESTION SECTION:\n;${wanted}.\t\tIN\t${reverse ? 'PTR' : 'A'}\n` +
+      (answers.length ? `\n;; ANSWER SECTION:\n${answers.map(([n, t, v]) => `${n}.\t0\tIN\t${t}\t${v}\n`).join('')}` : '') +
+      `\n;; SERVER: ${p.server ?? '127.0.0.11'}#53\n`);
+  }
+
+  private runRedis(here: string, line: string): RunResult {
+    const out = (o: string, code = 0): RunResult => ({ machine: here, output: o, exitCode: code, log: true });
+    const p = parseCommand(line);
+    if (!p) return out('Could not connect to Redis at 127.0.0.1:6379: Connection refused\n', 1);
+    const r = this.reach(here, p.host, p.port!);
+    if (!r.ok) {
+      const why = { 'unknown-host': 'Name or service not known', 'no-route': 'No route to host', timeout: 'Connection timed out', refused: 'Connection refused' }[r.reason];
+      return out(`Could not connect to Redis at ${p.host}:${p.port}: ${why}\n`, 1);
+    }
+    const args = line.split(/\s+/).slice(1);
+    const cut = args.indexOf('-h');
+    args.splice(cut, 2);
+    const [verb = '', key, ...val] = args;
+    const db = this.machines.get(r.target)!.redis;
+    switch (verb.toLowerCase()) {
+      case 'ping': return out('PONG\n');
+      case 'set': db.set(key, val.join(' ')); return out('OK\n');
+      case 'get': return out(db.has(key) ? `"${db.get(key)}"\n` : '(nil)\n');
+      case 'incr': db.set(key, String(Number(db.get(key) ?? 0) + 1)); return out(`(integer) ${db.get(key)}\n`);
+      case 'keys': return out([...db.keys()].map((k, i) => `${i + 1}) "${k}"\n`).join('') || '(empty array)\n');
+      case '': return { ...out('Interactive redis-cli isn\'t simulated: put the command on the line, e.g. redis-cli -h cache-01 ping\n', 1), log: false };
+      default: return out(`(error) ERR unknown command '${verb}'\n`, 1);
+    }
+  }
+
+  private runIptables(here: string, args: string[], res: (o: string, c?: number) => RunResult) {
+    const { drop } = this.machines.get(here)!;
+    if (args.includes('-L') || args.includes('-S')) {
+      return res('Chain INPUT (policy ACCEPT)\ntarget     prot opt source               destination\n' +
+        [...drop].map((p) => `DROP       tcp  --  0.0.0.0/0            0.0.0.0/0            tcp dpt:${p}\n`).join(''));
+    }
+    const port = Number(args[args.indexOf('--dport') + 1]);
+    if (args.includes('-F')) drop.clear();
+    else if (args.includes('-D') && drop.has(port)) drop.delete(port);
+    else if ((args.includes('-A') || args.includes('-I')) && port && args.includes('DROP')) drop.add(port);
+    else return res('iptables: Bad rule (does a matching rule exist in that chain?).\n', 1);
+    return res('');
+  }
+
   private runSsh(tab: Tab, here: string, line: string): RunResult {
+    const jump = line.match(/\s-J\s*(?:\S+@)?([^\s:]+)(?::(\d+))?/);
+    if (jump) return this.runSshJump(tab, here, line, jump[1], Number(jump[2] ?? 22));
     const p = parseCommand(line);
     if (!p) return { machine: here, output: 'usage: ssh [user@]host [-p port]\n', exitCode: 255, log: false };
     const userPart = line.match(/(\S+)@/)?.[1];
@@ -385,18 +493,55 @@ export class SimSource implements MachineSource, ShellRunner {
     }
     const user = userPart ?? tab.hops[tab.hops.length - 1].user;
     const conn = this.open(here, r.target, r.ip, p.port!, 'ssh');
+    const tunnel = line.match(/\s-\w*L\s*(\d+):([^:\s]+):(\d+)/);
+    if (tunnel) this.machines.get(here)!.tunnels.set(Number(tunnel[1]), { via: r.target, host: tunnel[2], port: Number(tunnel[3]) });
+    if (/\s-\w*N/.test(line)) return { machine: here, output: '', exitCode: 0, log: true }; // no shell: the connection just stays open
     tab.hops.push({ machine: r.target, user, conn });
-    const target = this.machines.get(r.target)!;
     return {
       machine: here,
-      output: `Welcome to ${r.target} (Debian GNU/Linux)\n${target.def.password ? '' : ''}Last login: just now from ${conn.clientIp}\n`,
+      output: `Welcome to ${r.target} (Debian GNU/Linux)\nLast login: just now from ${conn.clientIp}\n`,
       exitCode: 0,
       log: true,
     };
   }
 
+  /** ssh -J bastion host [command]: the second hop is made by the bastion. */
+  private runSshJump(tab: Tab, here: string, line: string, via: string, viaPort: number): RunResult {
+    const fail = (msg: string): RunResult => ({ machine: here, output: msg, exitCode: 255, log: false });
+    const words = line.replace(/\s-J\s*\S+/, '').split(/\s+/).slice(1);
+    const host = words[0]?.split('@').pop();
+    if (!host) return fail('usage: ssh -J bastion[:port] host [command]\n');
+    const first = this.reach(here, via, viaPort);
+    if (!first.ok) return fail(`ssh: connect to host ${via} port ${viaPort}: ${first.reason === 'timeout' ? 'Connection timed out' : 'Connection refused'}\nkex_exchange_identification: Connection closed by remote host\n`);
+    const second = this.reach(first.target, host, 22);
+    if (!second.ok) return fail(`channel 0: open failed: connect failed: ${second.reason === 'unknown-host' ? 'Name or service not known' : 'Connection refused'}\n`);
+    const cmd = words.slice(1).join(' ');
+    if (cmd) return { machine: here, output: cmd === 'hostname' ? `${second.target}\n` : 'Only `hostname` is simulated as a remote command.\n', exitCode: 0, log: true };
+    const conn = this.open(here, first.target, first.ip, viaPort, 'ssh');
+    tab.hops.push({ machine: second.target, user: tab.hops[tab.hops.length - 1].user, conn });
+    return { machine: here, output: `Welcome to ${second.target} (Debian GNU/Linux)\n`, exitCode: 0, log: true };
+  }
+
+  /** haproxy: next backend in turn whose web server is up. */
+  private turn = 0;
+  private backend(proxy: string): string | null {
+    const up = (this.machines.get(proxy)!.def.backends ?? []).filter((b) => this.reach(proxy, b, 80).ok);
+    return up.length ? up[this.turn++ % up.length] : null;
+  }
+
   private runCurl(here: string, line: string, tool: string): RunResult {
+    // Several URLs: one request each, like the real curl.
+    const urls = line.split(/\s+/).filter((w) => /^https?:\/\//.test(w));
+    if (urls.length > 1) {
+      const rest = line.split(/\s+/).filter((w) => !urls.includes(w)).join(' ');
+      const all = urls.map((u) => this.runCurl(here, `${rest} ${u}`, tool));
+      return { ...all[all.length - 1], output: all.map((r) => r.output).join('') };
+    }
     const p = parseCommand(line);
+    if (p && (p.host === 'localhost' || p.host === '127.0.0.1')) {
+      const t = this.machines.get(here)!.tunnels.get(p.port!);
+      if (t && this.reach(t.via, t.host, t.port).ok) return { machine: here, output: this.page(t.host, t.port), exitCode: 0, log: true };
+    }
     if (!p) return { machine: here, output: `${tool}: try '${tool} http://web-01/'\n`, exitCode: 2, log: false };
     const r = this.reach(here, p.host, p.port!);
     const out = (o: string, code: number): RunResult => ({ machine: here, output: o, exitCode: code, log: true });
@@ -418,11 +563,36 @@ export class SimSource implements MachineSource, ShellRunner {
       }
     }
     const svc = this.machines.get(r.target)!.services.find((s) => s.port === p.port)!;
+    const name = this.level.dns_records?.[p.host] ? p.host : null;
+    const flag = (f: string) => new RegExp(`\\s-[a-zA-Z]*${f}`).test(line.replace(/\s--\S+/g, ''));
+    if (svc.name === 'haproxy') {
+      const b = this.backend(r.target);
+      return b ? out(this.page(b, 80), 0) : out('<html><body><h1>503 Service Unavailable</h1>\nNo server is available to handle this request.\n</body></html>\n', 0);
+    }
+    if (p.port === 443) {
+      const trusted = /--cacert\s+\/etc\/netgame\/ca\.crt/.test(line);
+      if (!flag('k')) {
+        if (!trusted) return out('curl: (60) SSL certificate problem: unable to get local issuer certificate\nMore details here: https://curl.se/docs/sslcerts.html\n', 60);
+        if (name !== 'shop.lab') return out(`curl: (60) SSL: no alternative certificate subject name matches target host name '${p.host}'\n`, 60);
+      }
+      const tls = '* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384\n* Server certificate:\n*  subject: CN=shop.lab\n*  start date: Jan  1 00:00:00 2026 GMT\n*  expire date: Jan  1 00:00:00 2036 GMT\n*  issuer: CN=netgame lab CA\n';
+      return out((flag('v') ? tls : '') + this.page(r.target, 443), 0);
+    }
+    if (svc.name === 'nginx' && this.machines.get(r.target)!.services.some((s) => s.port === 443)) {
+      const head = `HTTP/1.1 301 Moved Permanently\nServer: nginx\nLocation: https://${p.host}/\n\n`;
+      if (/\s-\w*L/.test(line)) return this.runCurl(here, line.replace('http://', 'https://'), tool);
+      return out(flag('I') ? head : '<html><head><title>301 Moved Permanently</title></head></html>\n', 0);
+    }
+    if (flag('I') && svc.name === 'nginx') return out('HTTP/1.1 200 OK\nServer: nginx\nContent-Type: text/html\n\n', 0);
     if (!['nginx', 'apache2', 'httpd', 'node'].includes(svc.name))
       return out(`curl: (52) Empty reply from server\n`, 52); // connected, but it doesn't speak HTTP
-    const body = `<!doctype html>\n<html><body><h1>Hello from ${r.target}</h1><p>Served by ${svc.name} on port ${p.port}.</p></body></html>\n`;
+    const body = this.page(r.target, p.port!);
     if (tool === 'wget') return out(`Connecting to ${p.host} (${r.ip}):${p.port}... connected.\nHTTP request sent, awaiting response... 200 OK\nSaving to: 'index.html'\n`, 0);
     return out(body, 0);
+  }
+
+  private page(machine: string, port: number) {
+    return `<!doctype html><html><body><h1>Hello from ${machine}</h1><p>Served by nginx on port ${port}.</p></body></html>\n`;
   }
 
   private runPing(here: string, line: string): RunResult {
@@ -482,6 +652,8 @@ export class SimSource implements MachineSource, ShellRunner {
     }
     const user = line.match(/-U\s*(\S+)/)?.[1] ?? tab.hops[tab.hops.length - 1].user;
     const db = line.match(/-d\s*(\S+)/)?.[1] ?? user;
+    const sql = line.match(/\s-c\s*(?:"([^"]*)"|'([^']*)'|(\S+))/);
+    if (sql) return /^select/i.test(sql[1] ?? sql[2] ?? sql[3]) ? out(' ?column? \n----------\n        1\n(1 row)\n\n', 0) : out('ERROR:  only SELECT is simulated\n', 1);
     const conn = this.open(here, r.target, r.ip, p.port!, 'psql');
     const top = tab.hops[tab.hops.length - 1];
     top.app = { kind: 'psql', conn, db, user };

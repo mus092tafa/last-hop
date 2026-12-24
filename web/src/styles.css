@@ -362,6 +362,32 @@ svg.lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
 .log .no { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--cat, var(--line-2)); color: #061224; font-weight: 700; font-size: 10px; }
 .log .proto { color: var(--cat); font-weight: 700; }
 
+/* ---------- levels, guide ---------- */
+.top-actions { display: flex; gap: 8px; margin-left: auto; margin-right: 20px; }
+.top-btn { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 3px; padding: 6px 14px; font-size: 11px; letter-spacing: 0.12em; font-weight: 700; }
+.top-btn:hover, .top-btn.on { border-color: var(--accent); color: var(--accent); }
+.panel-title .x { margin-left: auto; background: none; border: 0; font-size: 18px; line-height: 1; color: var(--muted); }
+.modal-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.levels { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 60px); box-shadow: var(--shadow); }
+.levels-list { overflow: auto; }
+.level-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.level-row.on { background: var(--panel-2); }
+.level-row .task-step { display: grid; place-items: center; flex: none; }
+.level-row .chip { min-width: 66px; padding: 4px 10px; }
+.level-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.level-text span { font-size: 11px; }
+.levels-foot { padding: 10px 14px; }
+.loading { padding: 20px 26px; gap: 10px; max-width: min(640px, calc(100vw - 32px)); box-shadow: var(--shadow); }
+.loading pre { white-space: pre-wrap; margin: 0; color: var(--c-fail); }
+.guide {
+  position: fixed; z-index: 40; width: 720px; height: 560px; min-width: 340px; min-height: 260px;
+  max-width: calc(100vw - 16px); max-height: calc(100vh - 60px); resize: both; box-shadow: var(--shadow); border-color: var(--line-2);
+}
+.guide-title { cursor: move; user-select: none; touch-action: none; }
+.guide-sub { font-weight: 400; letter-spacing: 0.02em; font-size: 11px; }
+.guide-intro { padding: 18px 20px; overflow: auto; max-width: 60ch; }
+.guide-error { color: var(--c-fail); white-space: pre-wrap; }
+
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
   body { overflow: auto; }

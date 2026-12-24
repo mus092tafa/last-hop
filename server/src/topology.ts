@@ -5,7 +5,12 @@ export class TopologyIndex {
   readonly ipToMachine = new Map<string, string>();
   private byId = new Map<string, MapNode>();
 
-  constructor(readonly zones: Zone[], readonly nodes: MapNode[]) {
+  constructor(
+    readonly zones: Zone[],
+    readonly nodes: MapNode[],
+    /** DNS records of the level: name → IP (null when unknown). */
+    private record: (name: string) => string | null = () => null,
+  ) {
     for (const n of nodes) {
       this.byId.set(n.id, n);
       for (const i of n.ifaces) this.ipToMachine.set(i.ip, n.id);
@@ -25,7 +30,8 @@ export class TopologyIndex {
   }
 
   /** Machine owning this name or IP, wherever it is. */
-  lookupAnywhere(name: string): string | null {
+  lookupAnywhere(raw: string): string | null {
+    const name = this.record(raw) ?? raw;
     if (this.ipToMachine.has(name)) return this.ipToMachine.get(name)!;
     for (const n of this.nodes) if (n.id === name || n.hostname === name) return n.id;
     return null;

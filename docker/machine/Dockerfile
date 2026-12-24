@@ -5,7 +5,7 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       iproute2 procps iputils-ping netcat-openbsd telnet curl wget ca-certificates dnsutils \
       openssh-server openssh-client \
-      nginx-light postgresql postgresql-client dnsmasq iptables sudo less \
+      nginx-light postgresql postgresql-client dnsmasq haproxy redis-server redis-tools iptables sudo less vim-tiny nano openssl \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/nginx/sites-enabled/default
 
@@ -18,9 +18,16 @@ RUN useradd -m -s /bin/bash dev \
  && printf 'Host *\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n' > /home/dev/.ssh/config \
  && chown -R dev:dev /home/dev/.ssh && chmod 700 /home/dev/.ssh && chmod 600 /home/dev/.ssh/* \
  && printf 'PasswordAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/netgame.conf \
- && echo 'dev ALL=(ALL) NOPASSWD: /usr/bin/systemctl, /usr/sbin/service, /usr/local/bin/svc' > /etc/sudoers.d/dev
+ && echo 'dev ALL=(ALL) NOPASSWD: /usr/local/bin/systemctl, /usr/bin/systemctl, /usr/sbin/service, /usr/local/bin/svc, /usr/sbin/iptables' > /etc/sudoers.d/dev
 
-COPY nginx.conf /etc/nginx/conf.d/netgame.conf
+# HTTPS level: a small certificate authority of our own, and a certificate it signed for shop.lab.
+# Machines don't trust this CA by default; that's what the level is about.
+RUN mkdir -p /etc/netgame && cd /etc/netgame \
+ && openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj '/CN=netgame lab CA' -keyout ca.key -out ca.crt 2>/dev/null \
+ && openssl req -newkey rsa:2048 -nodes -subj '/CN=shop.lab' -keyout shop.key -out shop.csr 2>/dev/null \
+ && echo 'subjectAltName=DNS:shop.lab' > san && openssl x509 -req -in shop.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 -extfile san -out shop.crt 2>/dev/null \
+ && rm -f ca.key shop.csr san && chmod 644 *.crt
+
 COPY entrypoint.sh svc /usr/local/bin/
 # Shell hook that reports each command to the game server (see netgame-shell.sh).
 COPY netgame-shell.sh /etc/netgame-shell.sh

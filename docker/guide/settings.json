@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": ["Read(//home/player/**)", "Read(//proc/**)"]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "cat /game/live/state.md" }] }
+    ]
+  }
+}

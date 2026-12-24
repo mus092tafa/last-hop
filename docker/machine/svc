@@ -2,12 +2,17 @@
 # Tiny stand-in for systemctl (containers have no systemd): systemctl start|stop|restart|status <name>
 action="$1"; name="${2%.service}"
 [ "$(id -u)" = 0 ] || exec sudo /usr/local/bin/svc "$@"
+SSH_PORT=22
+[ -r /etc/netgame.env ] && . /etc/netgame.env
 case "$name" in
-  sshd|ssh)   start() { /usr/sbin/sshd; };                 stop() { pkill -x sshd -o; };  pat='sshd: /usr/sbin/sshd' ;;
+  sshd|ssh)   start() { /usr/sbin/sshd -p "$SSH_PORT"; };                 stop() { pkill -x sshd -o; };  pat='sshd: /usr/sbin/sshd' ;;
   nginx)      start() { nginx; };                          stop() { nginx -s stop; };     pat='nginx: master' ;;
   postgres|postgresql)
               start() { pg_ctlcluster 15 main start; };    stop() { pg_ctlcluster 15 main stop; }; pat='postgres -D' ;;
   dnsmasq)    start() { dnsmasq; };                        stop() { pkill -x dnsmasq; };  pat='^dnsmasq' ;;
+  haproxy)    start() { haproxy -D -f /etc/haproxy/haproxy.cfg -p /run/haproxy.pid; }; stop() { pkill -x haproxy; }; pat='^haproxy' ;;
+  redis|redis-server)
+              start() { redis-server --daemonize yes --bind 0.0.0.0 --protected-mode no --save '' >/dev/null; }; stop() { pkill -x redis-server; }; pat='^redis-server' ;;
   *) echo "Failed to $action $name.service: Unit $name.service not found."; exit 5 ;;
 esac
 running() { pgrep -f "$pat" >/dev/null; }

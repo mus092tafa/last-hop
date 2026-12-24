@@ -1,0 +1,79 @@
+id: 02-names
+title: What's in a name
+topic: DNS records, reverse lookups, stale entries
+brief: >
+  Machines find each other by IP address, but people use names. The machine "dns" keeps the office's
+  phone book. Ask it questions with `dig`, and find the entry that leads nowhere.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: root
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  intranet.lab: 10.10.0.20
+  www.lab: intranet.lab
+  old.lab: 10.10.0.99     # nobody has this address any more
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask the DNS server for an address"
+    command: dig @dns intranet.lab
+    match: '^dig\b.*intranet\.lab'
+    expect: '10\.10\.0\.20'
+    about: "`dig` asks a DNS server a question and shows the whole answer. Look for the ANSWER SECTION: the `A` record gives the IP address of intranet.lab. Which machine on the map has that address?"
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Follow an alias"
+    command: dig @dns www.lab
+    match: '^dig\b.*www\.lab'
+    expect: 'CNAME\s+intranet\.lab'
+    about: "Some names are only nicknames. A `CNAME` record says \"look up this other name instead\". You get two answers: www.lab is really intranet.lab, and intranet.lab has the address."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Turn an address back into a name"
+    command: dig @dns -x 10.10.0.20 +short
+    match: '^dig\b.*-x\s*10\.10\.0\.20'
+    expect: 'intranet\.lab'
+    about: "A reverse lookup goes the other way: from IP to name (a `PTR` record). Handy when a log only shows addresses. `+short` prints only the answer."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for a name that doesn't exist"
+    command: dig @dns printer.lab
+    match: '^dig\b'
+    expect: 'status: NXDOMAIN'
+    about: "The server answers, but the answer is NXDOMAIN: \"non-existent domain\". That is different from no answer at all. NXDOMAIN means the DNS server works and the *name* is wrong."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Visit the site by its name"
+    command: curl http://intranet.lab/
+    about: "Now let curl do both steps: first it asks DNS for intranet.lab, then it connects to that address on port 80. Watch the short DNS flash before the HTTP line."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Find the stale record"
+    command: curl -m 5 http://old.lab/
+    match: '^curl\b.*old\.lab'
+    fails: true
+    about: "old.lab does resolve, but the server it points at is long gone. The lookup works and the connection fails. In real life this happens after a server moves and nobody updates DNS. Compare with `dig @dns old.lab`: is that address on the map?"

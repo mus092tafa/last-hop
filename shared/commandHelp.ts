@@ -69,6 +69,7 @@ const TOOLS: Record<string, Tool> = {
       '-i': { value: 'file', help: (v) => `use the private key in \`${v}\` to prove who you are.` },
       '-v': { help: () => 'verbose: print every step of the connection. Handy for seeing *why* a login fails.' },
       '-J': { value: 'host', help: (v) => `jump: connect to ${v} first and hop through it (the network-crossing trick, in one command).` },
+      '-f': { help: () => 'go to the background once connected, so you get your prompt back.' },
       '-N': { help: () => "don't start a shell, only keep the connection open (used for tunnels)." },
       '-L': { value: 'spec', help: (v) => `local port forward (${v}): a port on this machine is tunnelled through SSH to a port on the other side.` },
       '-o': { value: 'option', help: (v) => `set an SSH option (\`${v}\`).` },
@@ -98,6 +99,7 @@ const TOOLS: Record<string, Tool> = {
       '-o': { value: 'file', help: (v) => `save the answer to \`${v}\` instead of printing it${v === '/dev/null' ? ' (`/dev/null` throws it away)' : ''}.` },
       '-m': { value: 'seconds', help: (v) => `give up after ${v} seconds. Without it, curl waits about two minutes when a firewall swallows the packets silently.` },
       '--max-time': { value: 'seconds', help: (v) => `give up after ${v} seconds. Without it, curl waits about two minutes when a firewall swallows the packets silently.` },
+      '--cacert': { value: 'file', help: (v) => `trust the certificate authority in \`${v}\` when checking the server's certificate.` },
       '--connect-timeout': { value: 'seconds', help: (v) => `give up if the connection isn't open after ${v} seconds.` },
       '-X': { value: 'method', help: (v) => `use the HTTP method ${v} instead of GET.` },
       '-H': { value: 'header', help: (v) => `send the extra header \`${v}\`.` },
@@ -170,6 +172,30 @@ const TOOLS: Record<string, Tool> = {
       ...(db ? [`the database to open (\`${db}\`), same as \`-d ${db}\`.`] : []),
       ...(user ? [`the user to log in as (\`${user}\`), same as \`-U ${user}\`.`] : []),
     ],
+  },
+  'redis-cli': {
+    summary: 'redis-cli sends commands to a Redis server (port 6379), a fast store that keeps its data in memory.',
+    opts: {
+      '-h': { value: 'host', help: (v) => `the machine Redis runs on (${v}). Without it, redis-cli tries this machine.` },
+      '-p': { value: 'port', help: (v) => `connect to port ${v} instead of 6379.` },
+    },
+    args: ([cmd, ...rest]) => {
+      const verbs: Record<string, string> = { ping: 'ask if the server is alive; it answers `PONG`.', set: 'store a value under a name.', get: 'read the value stored under a name.', incr: 'add 1 to a number and return the result.', keys: 'list the names that match a pattern.' };
+      return [...(cmd ? [verbs[cmd.toLowerCase()] ?? 'the Redis command to run.'] : []), ...rest.map((_, i) => (i === 0 ? 'the name (key).' : 'the value.'))];
+    },
+  },
+  iptables: {
+    summary: "iptables shows and changes the machine's firewall rules. Packets are checked against the rules from top to bottom.",
+    opts: {
+      '-L': { help: () => 'list the rules (of the chain named after it).' },
+      '-n': { help: () => 'numeric: show addresses and port numbers without looking up names.' },
+      '-A': { value: 'chain', help: (v) => `append a rule to the ${v} chain.` },
+      '-D': { value: 'chain', help: (v) => `delete the matching rule from the ${v} chain${v === 'INPUT' ? ' (incoming traffic)' : ''}.` },
+      '-p': { value: 'protocol', help: (v) => `only packets of this protocol (${v}).` },
+      '--dport': { value: 'port', help: (v) => `only packets going to port ${v}${portName(v)}.` },
+      '-j': { value: 'target', help: (v) => `what happens to them: ${v === 'DROP' ? '`DROP` throws them away without an answer' : `\`${v}\``}.` },
+    },
+    args: (args) => args.map((a) => (a === 'INPUT' ? 'the chain (rule list) for incoming traffic.' : 'an argument for iptables.')),
   },
   dig: {
     summary: 'dig asks a DNS server which IP address belongs to a name, and shows the full answer.',

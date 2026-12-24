@@ -1,0 +1,78 @@
+id: 04-bastion
+title: The guarded door
+topic: bastion hosts, other SSH ports, jumps, tunnels
+brief: >
+  app-01 lives on a private network. The only way in is the bastion: one well-guarded machine that sits on
+  both networks. Its SSH isn't on the usual port. Get in, then learn to do it in a single command.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: private, name: private, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bastion
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, private: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 2222 }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { private: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: app-01
+    port: 22
+    kind: unknown-host
+    label: "Try to go straight to app-01"
+    command: ssh app-01
+    about: "The laptop can't even find app-01: it's on another network. This is on purpose. Fewer machines you can reach directly means fewer machines to attack."
+  - from: laptop
+    to: bastion
+    port: 22
+    kind: refused
+    label: "Knock on the usual SSH port"
+    command: ssh bastion
+    about: "The bastion is up, but port 22 refuses. Look at its card on the map: which port does it listen on?"
+  - from: laptop
+    to: bastion
+    port: 2222
+    label: "Use the right port"
+    command: ssh -p 2222 bastion
+    about: "SSH can listen on any port. `-p` tells ssh which one to use. Moving the port keeps the logs quiet, but it's no real protection: keys are."
+  - from: bastion
+    to: app-01
+    port: 22
+    label: "Hop on to app-01"
+    command: ssh app-01
+    go: ["ssh -p 2222 bastion"]
+    about: "From the bastion you're on the private network, so app-01 is one normal `ssh` away. You now have two SSH connections in a row."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Do both hops in one command"
+    command: ssh -J bastion:2222 app-01 hostname
+    match: '^ssh\b.*-J'
+    expect: '^app-01'
+    about: "`-J` (jump) connects through the bastion for you. The last word is a command to run there: it prints `app-01`, so you know where you ended up. `exit` back to the laptop first."
+  - from: laptop
+    to: bastion
+    kind: command
+    label: "Dig a tunnel"
+    command: ssh -f -N -L 8080:app-01:80 -p 2222 bastion
+    match: '^ssh\b.*-L\s*8080:'
+    about: "`-L 8080:app-01:80` opens port 8080 on *your laptop*. Whatever goes in comes out at the bastion and goes on to app-01, port 80. `-N` means no shell, and `-f` puts it in the background."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Walk through the tunnel"
+    command: curl http://localhost:8080/
+    match: '^curl\b.*(localhost|127\.0\.0\.1):8080'
+    expect: 'Hello from app-01'
+    about: "You asked your own laptop, and app-01 answered. This is how people open private dashboards and databases from home without exposing them."

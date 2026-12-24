@@ -9,7 +9,7 @@ import { request, type RequestOptions } from 'node:http';
 import type { Socket } from 'node:net';
 import { StringDecoder } from 'node:string_decoder';
 import type { ShellInfo } from '../../../shared/protocol.ts';
-import type { Level } from '../level.ts';
+import { sshPort, type Level } from '../level.ts';
 import { ShellTap, type FinishedCommand } from '../shellTap.ts';
 
 const SCROLLBACK = 256 * 1024;
@@ -31,7 +31,7 @@ function killShells(container: string) {
 }
 
 /** Where the Docker daemon listens: $DOCKER_HOST, else the current `docker context`. */
-function dockerEndpoint(): Pick<RequestOptions, 'socketPath' | 'host' | 'port'> {
+export function dockerEndpoint(): Pick<RequestOptions, 'socketPath' | 'host' | 'port'> {
   let host = process.env.DOCKER_HOST ?? '';
   if (!host) {
     try {
@@ -47,7 +47,7 @@ function dockerEndpoint(): Pick<RequestOptions, 'socketPath' | 'host' | 'port'> 
   return { host: url.hostname, port: Number(url.port || 2375) };
 }
 
-function api<T>(endpoint: RequestOptions, method: string, path: string, body?: unknown): Promise<T> {
+export function api<T>(endpoint: RequestOptions, method: string, path: string, body?: unknown): Promise<T> {
   return new Promise((resolve, reject) => {
     const req = request({ ...endpoint, method, path, headers: { 'content-type': 'application/json' } }, (res) => {
       let data = '';
@@ -72,7 +72,7 @@ function dockerError(data: string): string {
 }
 
 /** Starts an exec and returns the raw TTY stream (stdin and stdout on one socket). */
-function attach(endpoint: RequestOptions, execId: string, cols: number, rows: number): Promise<Socket> {
+export function attach(endpoint: RequestOptions, execId: string, cols: number, rows: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const req = request({
       ...endpoint,
@@ -130,7 +130,7 @@ export class DockerTerminals {
   private cleaned = false;
 
   constructor(
-    level: Level,
+    private level: Level,
     /** Edge id of the live SSH connection between two machines, if polling has seen it. */
     private findEdge: (client: string, server: string, port: number) => string | null,
     private on: DockerTerminalEvents,
@@ -154,7 +154,7 @@ export class DockerTerminals {
       tab: s.tab,
       root: s.root,
       chain: s.chain,
-      hopEdges: s.chain.slice(1).map((m, i) => this.findEdge(s.chain[i], m, 22)),
+      hopEdges: s.chain.slice(1).map((m, i) => this.findEdge(s.chain[i], m, sshPort(this.level, m))),
       prompt: `${s.users[s.users.length - 1]}@${s.chain[s.chain.length - 1]}:~$ `,
     }));
   }

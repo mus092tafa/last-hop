@@ -1,0 +1,93 @@
+id: 07-data-layer
+title: Where the data lives
+topic: Redis, PostgreSQL, isolated data networks
+brief: >
+  An app server uses two data stores: Redis, a fast cache in memory, and PostgreSQL, the database. Both hide on
+  a data network that only app-01 can reach. The app shows errors. Find out which of the two is the problem.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: data, name: data, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, data: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { data: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis-server, port: 6379 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { data: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432, running: false }
+
+target_connections:
+  - from: laptop
+    to: cache-01
+    port: 6379
+    kind: unknown-host
+    label: "Check that the data is out of reach"
+    command: nc -zv -w 3 cache-01 6379
+    about: "The laptop can't find cache-01, and that's good. This Redis has no password, so the network is its only protection. `nc -z` just tests whether a port opens."
+  - from: laptop
+    to: app-01
+    port: 22
+    label: "Log in to the app server"
+    command: ssh app-01
+    about: "app-01 is on both networks. To see what the app sees, test from where the app runs."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Ping Redis"
+    command: redis-cli -h cache-01 ping
+    match: '^redis-cli\b.*ping'
+    expect: '^PONG'
+    about: "This isn't the network `ping`. It's a Redis command, and `PONG` means the program itself is alive, not just the machine. So the cache is fine."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Store something"
+    command: redis-cli -h cache-01 set visits 41
+    match: '^redis-cli\b.*\bset\b'
+    expect: '^OK'
+    about: "Redis stores values under names, like a dictionary shared over the network. Apps use it for sessions and counters."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Read it back, plus one"
+    command: redis-cli -h cache-01 incr visits
+    match: '^redis-cli\b.*\bincr\b'
+    expect: '\d+'
+    about: "`incr` adds one and returns the result in a single step, so two visitors at the same moment never overwrite each other's count."
+  - from: app-01
+    to: db-01
+    port: 5432
+    kind: refused
+    label: "Now try the database"
+    command: psql -h db-01 -U app -c 'SELECT 1'
+    about: "Here's the culprit: refused. `SELECT 1` is the smallest possible question to a database, a common way to check that it's alive."
+  - from: db-01
+    to: db-01
+    port: 5432
+    kind: service
+    label: "Start PostgreSQL"
+    command: sudo systemctl start postgres
+    go: ["ssh app-01", "ssh db-01"]
+    about: "Hop on to db-01 and start the database. Watch for the `5432` badge on its card."
+  - from: app-01
+    to: db-01
+    port: 5432
+    label: "Ask it again"
+    command: psql -h db-01 -U app -c 'SELECT 1'
+    about: "`exit` back to app-01 and repeat the same question. One row with a 1 in it: the app has its database back."

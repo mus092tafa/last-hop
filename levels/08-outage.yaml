@@ -1,0 +1,108 @@
+id: 08-outage
+title: Everything is on fire
+topic: finding faults layer by layer, firewall rules
+brief: >
+  The whole site is down, and there is more than one reason. Work from the outside in: load balancer, web
+  server, database. Fix one layer, test again, and see what the next error tells you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80, running: false }
+    backends: [web-01]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+    firewall: { drop: [5432] }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    port: 80
+    kind: refused
+    label: "Reproduce the outage"
+    command: curl http://lb-01/
+    about: "Refused at the front door. So the first problem is on lb-01 itself: nothing listens on port 80."
+  - from: lb-01
+    to: lb-01
+    port: 80
+    kind: service
+    label: "Start the load balancer"
+    command: sudo systemctl start haproxy
+    about: "Log in to lb-01 and start `haproxy`. One layer done."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Read the new error"
+    command: curl http://lb-01/
+    match: '^curl\b.*lb-01'
+    expect: '503 Service Unavailable'
+    about: "A different error is progress! `503` comes *from* the load balancer: it's alive, but has no healthy server to send you to. So look one step further in."
+  - from: web-01
+    to: web-01
+    port: 80
+    kind: service
+    label: "Start the web server"
+    command: sudo systemctl start nginx
+    go: ["ssh lb-01", "ssh web-01"]
+    about: "web-01 is only reachable from lb-01. Hop there and start nginx."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Get the page"
+    command: curl http://lb-01/
+    match: '^curl\b.*lb-01'
+    expect: 'Hello from web-01'
+    about: "The site is back. But the orders page still hangs, and that one needs the database."
+  - from: web-01
+    to: db-01
+    port: 5432
+    kind: timeout
+    label: "Test the database port"
+    command: nc -zv -w 3 db-01 5432
+    go: ["ssh lb-01", "ssh web-01"]
+    about: "No \"refused\" this time, just silence until `-w 3` gives up. Silence smells like a firewall: something throws the packets away without a word."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Find the firewall rule"
+    command: sudo iptables -L INPUT -n
+    match: 'iptables\s.*-[LS]'
+    expect: 'DROP.*5432|5432.*DROP'
+    go: ["ssh lb-01", "ssh web-01", "ssh db-01"]
+    about: "`iptables` shows the firewall rules of this machine. PostgreSQL runs fine, but a `DROP` rule for port 5432 swallows every packet. `INPUT` is the list for incoming traffic."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Remove the rule"
+    command: sudo iptables -D INPUT -p tcp --dport 5432 -j DROP
+    match: 'iptables\s.*-[DF]'
+    go: ["ssh lb-01", "ssh web-01", "ssh db-01"]
+    about: "`-D` deletes the rule that matches exactly this description. On a real server, first ask why it was there."
+  - from: web-01
+    to: db-01
+    port: 5432
+    label: "Confirm the last fix"
+    command: psql -h db-01 -U app -c 'SELECT 1'
+    go: ["ssh lb-01", "ssh web-01"]
+    about: "Back on web-01, ask the database a real question. When it answers, all three layers work. Outage over!"

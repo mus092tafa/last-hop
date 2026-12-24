@@ -4,14 +4,14 @@ import type { FailReason, MapEdge, MapEvent } from '../../shared/protocol.ts';
 import { lookupService } from '../../shared/services.ts';
 
 export interface ParsedCommand {
-  tool: 'ssh' | 'curl' | 'wget' | 'nc' | 'telnet' | 'ping' | 'psql' | 'mysql' | 'redis-cli';
+  tool: 'ssh' | 'curl' | 'wget' | 'nc' | 'telnet' | 'ping' | 'psql' | 'mysql' | 'redis-cli' | 'dig';
   host: string;
   port?: number; // undefined for ping
   /** One-shot tools whose success won't be visible to polling. */
   oneShot: boolean;
+  /** dig/nslookup/host: the DNS server that was named, if any. */
+  server?: string;
 }
-
-const URL_TOOLS = new Set(['curl', 'wget']);
 
 /** Splits a shell line into words, honoring simple quotes. Only the first command of a pipeline is used. */
 function words(line: string): string[] {
@@ -27,6 +27,7 @@ function words(line: string): string[] {
 
 /** Options that consume the next word, per tool (so we don't mistake their value for the host). */
 const OPTS_WITH_VALUE: Record<string, string> = {
+  // One letter per option that takes a value.
   ssh: 'bcDEeFIiJLlmOopQRSWw',
   curl: 'ABbcDdEeFHhKmoQrTUuXxYyz',
   wget: 'OoPaeTtUw',
@@ -36,7 +37,11 @@ const OPTS_WITH_VALUE: Record<string, string> = {
   psql: 'cdfhpUvL',
   mysql: 'hPpuDe',
   'redis-cli': 'hpanu',
+  dig: 'xtpbck',
 };
+
+/** Long options whose value is the next word (curl). */
+const LONG_WITH_VALUE = new Set(['cacert', 'capath', 'cert', 'key', 'max-time', 'connect-timeout', 'resolve', 'connect-to', 'request', 'header', 'data', 'output', 'user', 'write-out', 'user-agent', 'proxy']);
 
 function positional(args: string[], tool: string): { pos: string[]; flags: Map<string, string> } {
   const withValue = OPTS_WITH_VALUE[tool] ?? '';
@@ -47,7 +52,7 @@ function positional(args: string[], tool: string): { pos: string[]; flags: Map<s
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v !== undefined) flags.set(k, v);
-      else flags.set(k, '');
+      else flags.set(k, tool === 'curl' && LONG_WITH_VALUE.has(k) ? args[++i] ?? '' : '');
       continue;
     }
     if (a.startsWith('-') && a.length > 1) {
@@ -128,8 +133,16 @@ export function parseCommand(line: string): ParsedCommand | null {
       const oneShot = tool === 'psql' ? flags.has('c') : tool === 'mysql' ? flags.has('e') : pos.length > 0;
       return { tool, host, port: Number(portFlag || defPort), oneShot };
     }
+    case 'dig': {
+      const server = pos.find((p) => p.startsWith('@'))?.slice(1);
+      const types = /^(A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|ANY|IN)$/i;
+      const host = flags.get('x') ?? pos.find((p) => !/^[@+]/.test(p) && !types.test(p));
+      return host ? { tool, host, server, oneShot: true } : null;
+    }
+    case 'nslookup':
+    case 'host':
+      return pos[0] ? { tool: 'dig', host: pos[0], server: pos[1], oneShot: true } : null;
     default:
-      if (URL_TOOLS.has(tool)) return null;
       return null;
   }
 }
@@ -172,11 +185,20 @@ export function processCommandLog(
   const result: LogResult = { events: [], oneShotEdges: [] };
   const cmd = parseCommand(entry.line);
   if (!cmd) return result;
+  // A connection to yourself doesn't cross the network, so there is nothing to draw.
+  if (cmd.host === 'localhost' || cmd.host.startsWith('127.')) return result;
   const now = ctx.now();
+  if (cmd.tool === 'dig') {
+    const to = cmd.server ? ctx.resolve(cmd.server, entry.machine) : ctx.dnsServer;
+    const ok = entry.exitCode === 0 && !/NXDOMAIN|SERVFAIL|not found|can't find|no servers could be reached/i.test(entry.output) && entry.output.trim() !== '';
+    if (to && to !== entry.machine) result.events.push({ kind: 'dns', id: ctx.newId(), at: now, from: entry.machine, to, name: cmd.host, ok });
+    return result;
+  }
   // `curl -s` hides the error text; its exit code still says what happened.
   const curlCodes: Record<number, FailReason> = { 6: 'unknown-host', 7: 'refused', 28: 'timeout' };
-  const reason =
-    failureReason(entry.output, entry.exitCode) ?? (cmd.tool === 'curl' ? curlCodes[entry.exitCode] ?? null : null);
+  let reason =
+    // A web page or a verbose log may mention "refused"; exit code 0 means it worked.
+    (cmd.tool === 'curl' && entry.exitCode === 0 ? null : failureReason(entry.output, entry.exitCode)) ?? (cmd.tool === 'curl' ? curlCodes[entry.exitCode] ?? null : null);
   const isName = !IPV4.test(cmd.host) && !cmd.host.includes(':');
 
   // DNS lookup flash (only when the level has a DNS server and a name was typed).
@@ -193,6 +215,8 @@ export function processCommandLog(
   }
 
   const target = ctx.resolve(cmd.host, entry.machine) ?? ctx.lookupAnywhere(cmd.host);
+  // Debian's curl says "Couldn't connect" both for a closed port and for an address nobody has.
+  if (reason === 'refused' && !target) reason = 'no-route';
 
   if (cmd.tool === 'ping') {
     if (reason === 'unknown-host' || reason === 'no-route' || !target) {

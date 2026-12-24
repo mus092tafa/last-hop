@@ -1,13 +1,15 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
-import { edgeGoals, eventGoals } from '../../shared/goals.ts';
+import { edgeGoals, eventGoals, nodeGoals } from '../../shared/goals.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import { Engine } from '../src/engine.ts';
-import { loadLevel } from '../src/level.ts';
+import { composeFor } from '../src/compose.ts';
+import { loadLevels } from '../src/level.ts';
 import { SimSource } from '../src/sources/sim.ts';
 
-const level = loadLevel(resolve(import.meta.dirname, '../../levels/01-first-hops.yaml'));
+const levels = loadLevels(resolve(import.meta.dirname, '../../levels'));
+const level = levels[0];
 
 describe('command help', () => {
   it('explains every part of a psql command, and why it is there', () => {
@@ -40,36 +42,41 @@ describe('command help', () => {
   });
 });
 
-describe('level 01 goals', () => {
-  it('every goal has a command that reaches it in the simulator', async () => {
-    const targets = level.target_connections!;
-    const msgs: ServerMsg[] = [];
-    const engine = new Engine(level, new SimSource(level), (m) => msgs.push(m));
-    await engine.poll();
+describe.each(levels.map((l) => [l.id, l] as const))('level %s', (_id, lvl) => {
+  it('every task has a command that completes it in the simulator', async () => {
+    const targets = lvl.target_connections!;
     const reached = new Set<number>();
-    const collect = () => {
-      for (const m of msgs) {
-        if (m.type === 'edge-open') edgeGoals(targets, m.edge).forEach((i) => reached.add(i));
-        if (m.type === 'event') eventGoals(targets, m.event).forEach((i) => reached.add(i));
-      }
-      msgs.length = 0;
-    };
-    const run = async (line: string) => {
-      await engine.handle({ type: 'cmd', tab: 'laptop', line }, () => {});
-      collect();
-    };
-    // Goal commands are typed on their `from` machine: hop there first when needed.
+    const engine = new Engine(lvl, new SimSource(lvl), (m) => {
+      if (m.type === 'edge-open') edgeGoals(targets, m.edge).forEach((i) => reached.add(i));
+      if (m.type === 'event') eventGoals(targets, m.event).forEach((i) => reached.add(i));
+      if (m.type === 'node') nodeGoals(targets, m.node).forEach((i) => reached.add(i));
+      if (m.type === 'goals') m.done.forEach((i) => reached.add(i));
+    });
+    await engine.poll();
+    expect([...reached], 'nothing is done at the start').toEqual([]);
+    const run = (line: string) => engine.handle({ type: 'cmd', tab: 'laptop', line }, () => {});
     for (const [i, t] of targets.entries()) {
-      expect(t.command, `goal ${i} has a command`).toBeTruthy();
-      if (t.from !== 'laptop') await run(`ssh ${t.from}`);
+      expect(t.command, `task ${i} has a command`).toBeTruthy();
+      expect(reached.has(i), `task ${i} isn't done early: ${t.label}`).toBe(false);
+      const go = t.from === 'laptop' ? [] : t.go ?? [`ssh ${t.from}`];
+      for (const g of go) await run(g);
+      expect(engine.shells()[0].chain.at(-1), `task ${i} starts on ${t.from}`).toBe(t.from);
       await run(t.command!);
-      expect(reached.has(i), `goal ${i}: ${t.label}`).toBe(true);
-      if (t.command!.startsWith('psql')) await run('\\q');
-      if (t.command!.startsWith('ssh')) await run('exit');
-      if (t.from !== 'laptop') await run('exit');
+      expect(reached.has(i), `task ${i}: ${t.label}`).toBe(true);
+      if (/^psql/.test(t.command!)) await run('\\q');
+      while (engine.shells()[0].chain.length > 1) await run('exit');
     }
   });
 
+  it('becomes a valid set of containers', () => {
+    const spec = composeFor(lvl);
+    expect(Object.keys(spec.services)).toEqual(lvl.machines.map((m) => m.id));
+    const ips = Object.values(spec.services).flatMap((s) => Object.values(s.networks).map((n) => n.ipv4_address));
+    expect(new Set(ips).size).toBe(ips.length);
+  });
+});
+
+describe('tutor', () => {
   it('the tutor explains a command the first time it is used that way', async () => {
     const msgs: ServerMsg[] = [];
     const engine = new Engine(level, new SimSource(level), (m) => msgs.push(m));

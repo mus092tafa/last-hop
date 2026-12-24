@@ -1,0 +1,73 @@
+id: 06-https
+title: The padlock
+topic: HTTPS, redirects, certificates and who signs them
+brief: >
+  shop.lab uses HTTPS. The connection is encrypted, but encryption alone doesn't tell you *who* you are
+  talking to. That's what certificates are for. Read one, find out why curl doesn't trust it, and fix the
+  trust the right way.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: root
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }   # certificate for shop.lab, signed by the game's own CA
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock on the plain HTTP door"
+    command: curl -I http://shop.lab/
+    match: '^curl\b.*http://shop\.lab'
+    expect: '301 Moved'
+    about: "`-I` asks only for the headers. The answer is `301 Moved Permanently`, and `Location:` says where to go: the HTTPS address. Your browser follows such redirects without telling you."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Get turned away by curl"
+    command: curl https://shop.lab/
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'certificate problem'
+    about: "The connection to port 443 worked. It's *curl* that refuses to go on: the certificate was signed by an authority it doesn't know. Browsers show a big warning page for this."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the certificate"
+    command: curl -vk https://shop.lab/
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'subject:.*shop\.lab'
+    about: "`-v` shows the whole conversation. Find `subject` (who the certificate is for), `issuer` (who signed it) and `expire date`. `-k` skips the check, so use it to look around, never to send a password."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Trust the right authority"
+    command: curl --cacert /etc/netgame/ca.crt https://shop.lab/
+    match: '^curl\b.*--cacert.*https://shop\.lab'
+    expect: 'Hello from web-01'
+    about: "`--cacert` hands curl the lab's own authority certificate. Now the check passes for real. Companies do the same with their internal sites."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use the wrong name"
+    command: curl --cacert /etc/netgame/ca.crt https://web-01/
+    match: '^curl\b.*https://web-01'
+    expect: 'subject name'
+    about: "Same machine, same certificate, trusted authority, and still an error. The certificate says `shop.lab`, but you asked for `web-01`. A certificate is only good for the names written in it."

@@ -69,6 +69,7 @@ export function buildLines(
   // Only the picked task is drawn (plus one just reached, for its burst), so the map doesn't fill up with dotted lines.
   targets.forEach((t, i) => {
     if (i !== focus && !justAchieved.has(i)) return;
+    if (t.from === t.to) return; // a task on one machine: nothing to draw
     if (liveGoal.has(i)) return; // the real line is drawn instead
     const svc = lookupService(t.port ?? 0);
     const kind = t.kind ?? 'connect';
@@ -77,11 +78,13 @@ export function buildLines(
       a: t.from,
       b: t.to,
       kind: 'target',
-      cat: kind === 'ping' ? 'icmp' : kind === 'connect' ? svc.category : 'fail',
+      cat: kind === 'ping' ? 'icmp' : kind === 'connect' ? svc.category : kind === 'command' ? 'unknown' : 'fail',
       label:
         kind === 'ping' ? 'ICMP · ping'
         : kind === 'refused' ? `:${t.port} refused?`
         : kind === 'timeout' ? `:${t.port} blocked?`
+        : kind === 'unknown-host' ? 'reachable?'
+        : kind === 'command' ? 'task'
         : `:${t.port} ${svc.name}`,
       target: { t, i, achieved: achieved.has(i), just: justAchieved.has(i) },
     });

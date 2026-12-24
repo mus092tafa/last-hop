@@ -1,9 +1,9 @@
 // WebSocket client + map store. Applies the backend's diffs and keeps short-lived visuals
 // (fading edges, failed attempts, pings, DNS flashes) alive for their display time.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { edgeGoals, eventGoals } from '../../shared/goals.ts';
+import { edgeGoals, eventGoals, nodeGoals } from '../../shared/goals.ts';
 import type {
-  ClientMsg, LevelInfo, MapEdge, MapEvent, MapNode, ServerMsg, ShellInfo, TargetConnection, Zone,
+  ClientMsg, GuideStatus, LevelInfo, LevelSummary, MapEdge, MapEvent, MapNode, ServerMsg, ShellInfo, TargetConnection, Zone,
 } from '../../shared/protocol.ts';
 
 export interface ViewEdge extends MapEdge {
@@ -48,7 +48,16 @@ export interface NetState {
   shells: ShellInfo[];
   log: LogRow[];
   tutor: TutorMsg[];
+  levels: LevelSummary[];
+  /** A level is being set up (or failed to). */
+  loading: { id: string; title: string; error?: string } | null;
+  guide: GuideStatus;
+  /** Grows with every snapshot, so a restarted level gets new terminals. */
+  run: number;
 }
+
+/** Name of the guide's screen on the terminal bus. */
+export const GUIDE_TAB = '#guide';
 
 const FADE_MS = 2000;
 const EVENT_MS: Record<MapEvent['kind'], number> = { failed: 5000, ping: 2600, dns: 1400 };
@@ -68,6 +77,10 @@ const initial = (): NetState => ({
   shells: [],
   log: [],
   tutor: [],
+  levels: [],
+  loading: null,
+  guide: { state: 'off' },
+  run: 0,
 });
 
 let rowSeq = 0;
@@ -75,7 +88,7 @@ let tutorSeq = 1;
 
 /** Finished tasks are remembered per level in this browser. */
 const doneKey = (level: string) => `netgame.done.${level}`;
-function loadDone(level: string): Set<number> {
+export function loadDone(level: string): Set<number> {
   try {
     return new Set(JSON.parse(localStorage.getItem(doneKey(level)) ?? '[]') as number[]);
   } catch {
@@ -104,6 +117,11 @@ export class TermBus {
     const cur = reset ? '' : this.buffers.get(tab) ?? '';
     this.buffers.set(tab, (cur + text).slice(-TERM_KEEP));
     this.listeners.forEach((l) => l(tab, text, reset));
+  }
+
+  /** A new level: forget the machines' terminals (the guide stays). */
+  clear() {
+    for (const tab of [...this.buffers.keys()]) if (tab !== GUIDE_TAB) this.write(tab, '', true);
   }
 
   read(tab: string) {
@@ -169,11 +187,15 @@ export function useNetwork() {
               targets: msg.targets,
               achieved: new Set([...loadDone(msg.level.id)].filter((i) => i < msg.targets.length)),
               shells: msg.shells,
-              tutor: prev.tutor.length
+              levels: msg.levels,
+              guide: prev.guide,
+              run: prev.run + 1,
+              tutor: prev.level?.id === msg.level.id && prev.tutor.length
                 ? prev.tutor
-                : [{ id: 1, from: 'tutor', text: `**${msg.level.title}**\n\n${msg.level.brief}\n\n${msg.terminal === 'pty' ? 'The terminal is a real bash shell on your laptop: anything you type runs for real.' : 'Type `help` in the terminal to see what you can do.'} Hover any line on the map, or press "Explain this" on it, and I'll walk you through it.` }],
+                : [{ id: ++tutorSeq, from: 'tutor', text: `**${msg.level.title}**\n\n${msg.level.brief}\n\n${msg.terminal === 'pty' ? 'The terminal is a real bash shell on your laptop: anything you type runs for real.' : 'Type `help` in the terminal to see what you can do.'} Hover any line on the map, or press "Explain this" on it, and I'll walk you through it.` }],
             });
             msg.edges.forEach((e) => achieve(edgeGoals(s.targets, e)));
+            msg.nodes.forEach((n) => achieve(nodeGoals(s.targets, n)));
             break;
           }
           case 'zones':
@@ -181,6 +203,7 @@ export function useNetwork() {
             break;
           case 'node':
             s.nodes = new Map(s.nodes).set(msg.node.id, msg.node);
+            achieve(nodeGoals(s.targets, msg.node));
             break;
           case 'node-removed': {
             s.nodes = new Map(s.nodes);
@@ -260,6 +283,16 @@ export function useNetwork() {
           case 'shells':
             s.shells = msg.shells;
             break;
+          case 'goals':
+            achieve(msg.done);
+            break;
+          case 'level-loading':
+            s.loading = { id: msg.id, title: msg.title, error: msg.error };
+            break;
+          case 'guide-status':
+            s.guide = msg.status;
+            break;
+          case 'guide-term':
           case 'term':
             break; // handled outside React state (see onMessage)
           case 'tutor':
@@ -283,7 +316,12 @@ export function useNetwork() {
         const msg = JSON.parse(e.data) as ServerMsg;
         // The simulator's `clear` sends '\x1bclear'.
         if (msg.type === 'term') term.write(msg.tab, msg.text === '\x1bclear' ? '' : msg.text, !!msg.replay || msg.text === '\x1bclear');
-        else apply(msg);
+        else if (msg.type === 'guide-term') term.write(GUIDE_TAB, msg.text, !!msg.replay);
+        else {
+          // The simulator's terminals start empty on every (re)start; real shells send their own history.
+          if (msg.type === 'level-loading') term.clear();
+          apply(msg);
+        }
       };
       ws.onclose = () => {
         setState((p) => ({ ...p, connected: false }));

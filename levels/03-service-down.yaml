@@ -1,0 +1,86 @@
+id: 03-service-down
+title: Nobody home
+topic: services, listening ports, bind addresses
+brief: >
+  Two web servers, two different problems, and both answer "connection refused". On web-01 the web server
+  isn't running. On app-01 it is running, but it only listens to itself. Find out which is which, and
+  bring web-01 back.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000, bind: 127.0.0.1 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 80
+    kind: refused
+    label: "See what the users see"
+    command: curl http://web-01/
+    about: "Start by reproducing the problem. \"Refused\" already tells you a lot: the machine is up and the network works, but no program listens on port 80."
+  - from: laptop
+    to: web-01
+    port: 22
+    label: "Log in to web-01"
+    command: ssh web-01
+    about: "The web server is down, but SSH still works. Log in and look from the inside."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "List the listening ports"
+    command: ss -tln
+    match: '^ss\b.*l'
+    expect: ':22\b'
+    about: "`ss -tln` lists the TCP ports this machine listens on. You'll see 22 (SSH) but no 80. That proves it: nginx isn't running."
+  - from: web-01
+    to: web-01
+    port: 80
+    kind: service
+    label: "Start the web server"
+    command: sudo systemctl start nginx
+    about: "`systemctl` controls services. Start nginx and watch the `80` badge appear on web-01's card: the port is open again."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Check it from the laptop"
+    command: curl http://web-01/
+    about: "Always test the fix from where the users are, not only on the server. `exit` back to the laptop and fetch the page."
+  - from: laptop
+    to: app-01
+    port: 3000
+    kind: refused
+    label: "Now try app-01"
+    command: curl http://app-01:3000/
+    about: "Refused again. Same symptom as before, but is it the same cause? The team swears the app is running."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Look at the address, not just the port"
+    command: ss -tln
+    match: '^ss\b.*l'
+    expect: '127\.0\.0\.1:3000'
+    about: "Port 3000 *is* open, but look in front of the colon: `127.0.0.1:3000`. That's the loopback address, so only programs on app-01 itself can connect. `0.0.0.0:22` means \"on every address\"."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Prove it works from the inside"
+    command: curl http://localhost:3000/
+    match: '^curl\b.*(localhost|127\.0\.0\.1):3000'
+    expect: 'Hello from app-01'
+    about: "`localhost` means \"this machine\". From here the app answers. To open it to others you'd change the bind address in its config to 0.0.0.0. Sometimes loopback-only is on purpose, for safety."

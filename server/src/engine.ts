@@ -1,9 +1,10 @@
 // Polling loop: topology + `ss` from every machine → correlated edges → diffs.
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
-import type { ClientMsg, MapNode, ServerMsg } from '../../shared/protocol.ts';
+import { commandGoals } from '../../shared/goals.ts';
+import type { ClientMsg, LevelSummary, MapNode, ServerMsg } from '../../shared/protocol.ts';
 import { processCommandLog } from './commandLog.ts';
 import { correlate, listeningPorts } from './correlate.ts';
-import type { Level } from './level.ts';
+import { resolveRecord, type Level } from './level.ts';
 import { MapState } from './mapState.ts';
 import type { DockerTerminals } from './sources/dockerTerminal.ts';
 import type { MachineSource } from './sources/source.ts';
@@ -17,17 +18,21 @@ export class Engine {
   private topo = new TopologyIndex([], []);
   private seq = 0;
   private polling = false;
+  private stopped = false;
   private timer?: NodeJS.Timeout;
   /** Real shells (Docker mode). When set, it replaces the line-based `shell`. */
   private pty: DockerTerminals | null = null;
   /** Command signatures (tool + options) the tutor already explained. */
   private explained = new Set<string>();
+  /** Latest commands with their output, newest last (the guide reads them). */
+  readonly recent: { machine: string; line: string; output: string; exitCode: number }[] = [];
 
   constructor(
     private level: Level,
     private source: MachineSource,
     private broadcast: (msg: ServerMsg) => void,
     private shell: ShellRunner | null = source instanceof SimSource ? source : null,
+    private levels: LevelSummary[] = [],
   ) {
     this.state = new MapState(broadcast);
   }
@@ -39,18 +44,20 @@ export class Engine {
 
   stop() {
     clearInterval(this.timer);
+    this.stopped = true;
   }
 
   async poll() {
-    if (this.polling) return;
+    if (this.polling || this.stopped) return;
     this.polling = true;
     try {
       if (this.source instanceof SimSource) this.source.tickTraffic();
       const { zones, nodes: bare } = await this.source.topology();
       const raw = await Promise.all(bare.map((n) => (n.status === 'running' ? this.source.sockets(n.id) : '')));
       const sockets = bare.map((n, i) => ({ machine: n.id, entries: parseSs(raw[i]) }));
+      if (this.stopped) return; // the level was changed while we were reading it
       const nodes: MapNode[] = bare.map((n, i) => ({ ...n, listening: listeningPorts(sockets[i].entries) }));
-      this.topo = new TopologyIndex(zones, nodes);
+      this.topo = new TopologyIndex(zones, nodes, (name) => resolveRecord(this.level, name));
       this.state.setNodes(zones, nodes);
       this.state.applyEdges(correlate(sockets, this.topo.ipToMachine, Date.now()), Date.now());
     } catch (err) {
@@ -62,6 +69,10 @@ export class Engine {
 
   setTerminals(pty: DockerTerminals) {
     this.pty = pty;
+  }
+
+  get mode() {
+    return this.source.mode;
   }
 
   shells() {
@@ -103,6 +114,7 @@ export class Engine {
     return {
       type: 'snapshot',
       level: { id: this.level.id, title: this.level.title, brief: this.level.brief },
+      levels: this.levels,
       zones: this.state.zones,
       nodes: [...this.state.nodes.values()],
       edges: this.state.allEdges(),
@@ -115,6 +127,10 @@ export class Engine {
 
   /** A finished terminal command. Connection failures and one-shot connections become map events. */
   ingestCommand(entry: { machine: string; line: string; output: string; exitCode: number }) {
+    this.recent.push(entry);
+    if (this.recent.length > 15) this.recent.shift();
+    const done = commandGoals(this.level.target_connections ?? [], entry);
+    if (done.length) this.broadcast({ type: 'goals', done });
     const dns = this.level.machines.find((m) => m.kind === 'dns')?.id ?? null;
     const res = processCommandLog(entry, {
       resolve: (name, from) => this.topo.resolve(name, from),

@@ -18,6 +18,8 @@ interface Props {
   task: number;
   onTask: (i: number) => void;
   onResetProgress: () => void;
+  /** Set when every task is done and there is a level after this one. */
+  next?: { title: string; play: () => void };
 }
 
 const GHOST: Size = { w: 120, h: 64 };
@@ -43,7 +45,7 @@ type Drag =
   | { kind: 'node'; id: string; sx: number; sy: number; nx: number; ny: number; moved: boolean };
 
 export function NetworkMap({
-  state, activeTab, theme, onToggleTheme, onFocusMachine, onExplain, onExplainCommand, onTypeCommand, task, onTask, onResetProgress,
+  state, activeTab, theme, onToggleTheme, onFocusMachine, onExplain, onExplainCommand, onTypeCommand, task, onTask, onResetProgress, next,
 }: Props) {
   const levelId = state.level?.id ?? 'none';
   const nodes = useMemo(() => [...state.nodes.values()], [state.nodes]);
@@ -125,7 +127,7 @@ export function NetworkMap({
     const b = bounds(rects);
     if (!b) return;
     // Keep clear of the floating boxes: goals (top right) and legend (bottom strip).
-    const padL = 24, padR = state.targets.length && el.clientWidth > 900 ? 290 : 24, padT = 24, padB = 48;
+    const padL = 24, padR = state.targets.length && el.clientWidth > 900 ? 344 : 24, padT = 24, padB = 48;
     const W = el.clientWidth - padL - padR, H = el.clientHeight - padT - padB;
     const k = Math.min(1.25, Math.max(0.3, Math.min(W / b.w, H / b.h)));
     setView({ k, x: padL + W / 2 - (b.x + b.w / 2) * k, y: padT + H / 2 - (b.y + b.h / 2) * k });
@@ -360,6 +362,7 @@ export function NetworkMap({
           onExplainCommand={onExplainCommand}
           onTypeCommand={onTypeCommand}
           onReset={onResetProgress}
+          next={next}
         />
         {selNode && (
           <DetailsPanel

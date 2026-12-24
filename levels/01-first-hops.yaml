@@ -1,5 +1,6 @@
 id: 01-first-hops
 title: First hops
+topic: ping, ports, refused vs blocked, SSH
 brief: >
   Your laptop is on the office network. The database lives on a separate backend network
   that your laptop can't reach directly. web-01 sits in both networks.
@@ -37,7 +38,7 @@ machines:
       - { name: sshd, port: 22 }
       - { name: nginx, port: 80 }
     firewall:
-      drop: [443, 8443]   # simulator: these ports silently time out
+      drop: [443, 8443]
 
   - id: db-01
     kind: database

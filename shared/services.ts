@@ -38,6 +38,7 @@ const PROCESS_TABLE: Record<string, ServiceDef> = {
   postgres: { name: 'PostgreSQL', category: 'db' },
   mysqld: { name: 'MySQL', category: 'db' },
   'redis-server': { name: 'Redis', category: 'db' },
+  haproxy: { name: 'HTTP', category: 'http' },
   dnsmasq: { name: 'DNS', category: 'dns' },
   named: { name: 'DNS', category: 'dns' },
 };

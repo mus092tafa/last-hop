@@ -86,9 +86,18 @@ export interface TargetConnection {
   port?: number;
   /**
    * What reaches it: a working connection (default), a ping that gets replies,
-   * or an attempt that fails in a particular way (to learn what each failure looks like).
+   * an attempt that fails in a particular way (to learn what each failure looks like),
+   * 'service' (`to` starts listening on `port`), or 'command': a command typed on `from` that
+   * matches `match` and whose output matches `expect` (without `expect`: that exits with 0).
    */
-  kind?: 'connect' | 'ping' | 'refused' | 'timeout';
+  kind?: 'connect' | 'ping' | 'refused' | 'timeout' | 'unknown-host' | 'service' | 'command';
+  /** kind 'command': regular expressions on the typed line and on its output. */
+  match?: string;
+  expect?: string;
+  /** kind 'command': the command must fail (non-zero exit code). */
+  fails?: boolean;
+  /** How to get from the terminal's machine to `from`, when a plain `ssh <from>` isn't enough. */
+  go?: string[];
   label: string;
   /** A command that does it, typed on `from`. The tasks panel can explain each part of it. */
   command?: string;
@@ -113,10 +122,27 @@ export interface LevelInfo {
   brief: string;
 }
 
+/** Entry of the level menu. */
+export interface LevelSummary {
+  id: string;
+  title: string;
+  /** What it teaches, in a few words. */
+  topic: string;
+  tasks: number;
+}
+
+/** The guide window: Claude Code, running in its own container. */
+export interface GuideStatus {
+  state: 'off' | 'preparing' | 'running' | 'error';
+  /** Progress or what went wrong. */
+  text?: string;
+}
+
 export type ServerMsg =
   | {
       type: 'snapshot';
       level: LevelInfo;
+      levels: LevelSummary[];
       zones: Zone[];
       nodes: MapNode[];
       edges: MapEdge[];
@@ -136,13 +162,26 @@ export type ServerMsg =
   | { type: 'shells'; shells: ShellInfo[] }
   /** Terminal output. `replay` = the recent history of a real shell, sent on connect (replaces the screen). */
   | { type: 'term'; tab: string; text: string; replay?: boolean }
-  | { type: 'tutor'; text: string };
+  | { type: 'tutor'; text: string }
+  /** Tasks that a finished command completed (kind 'command'). */
+  | { type: 'goals'; done: number[] }
+  /** A level is being set up (`id`), or that failed (`error`). A snapshot follows when it's ready. */
+  | { type: 'level-loading'; id: string; title: string; error?: string }
+  | { type: 'guide-status'; status: GuideStatus }
+  | { type: 'guide-term'; text: string; replay?: boolean };
 
 export type ClientMsg =
   | { type: 'cmd'; tab: string; line: string }
   /** Keystrokes / pasted text for a real shell. */
   | { type: 'term-input'; tab: string; data: string }
   | { type: 'term-resize'; tab: string; cols: number; rows: number }
+  /** Play a level. The current level's id sets it up again from scratch. */
+  | { type: 'level'; id: string }
+  /** The browser keeps the progress; the guide wants to know it. */
+  | { type: 'progress'; level: string; done: number[]; task: number }
+  | { type: 'guide-open' }
+  | { type: 'guide-input'; data: string }
+  | { type: 'guide-resize'; cols: number; rows: number }
   /** Ask the tutor about a connection (payload is what the map tooltip shows). */
   | { type: 'explain'; edge?: MapEdge; event?: MapEvent }
   /** For an external terminal backend: report a finished command so failures reach the map. */

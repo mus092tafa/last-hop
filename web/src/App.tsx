@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
+import { Guide } from './panels/Guide.tsx';
+import { Levels } from './panels/Levels.tsx';
 import { ConnectionLog } from './panels/ConnectionLog.tsx';
 import { Terminal } from './panels/Terminal.tsx';
 import { Tutor } from './panels/Tutor.tsx';
-import { useNetwork } from './useNetwork.ts';
+import { loadDone, useNetwork } from './useNetwork.ts';
 
 function readPref<T>(key: string, fallback: T): T {
   try {
@@ -48,6 +50,8 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => readPref('netgame.theme', 'dark'));
   const [sizes, setSizes] = useState(() => readPref('netgame.panels', { side: 440, tutor: 260, log: 190 }));
   const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [showLevels, setShowLevels] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [start] = useState(Date.now());
   // Lets the tasks panel type into the terminal: tab → (command, press Enter?).
   const terminals = useRef(new Map<string, (cmd: string, enter: boolean) => void>()).current;
@@ -81,6 +85,25 @@ export function App() {
     return () => clearTimeout(t);
   }, [state.justAchieved, state.achieved, state.targets.length, task, pick]);
 
+  // The guide's instructions include what the player has finished; only the browser knows that.
+  useEffect(() => {
+    if (state.connected && levelId) send({ type: 'progress', level: levelId, done: [...state.achieved], task });
+  }, [state.connected, levelId, state.achieved, task, send]);
+
+  const levelIndex = state.levels.findIndex((l) => l.id === levelId);
+  const nextLevel = state.targets.length > 0 && state.achieved.size === state.targets.length ? state.levels[levelIndex + 1] : undefined;
+  const play = useCallback(
+    (id: string) => {
+      setShowLevels(false);
+      send({ type: 'level', id });
+    },
+    [send],
+  );
+  const suggestions = useMemo(
+    () => [...new Set([...state.targets.flatMap((t) => [...(t.go ?? []), ...(t.command ? [t.command] : [])]), 'ss -tunap', 'exit'])].filter((c) => c.length < 34).slice(0, 10),
+    [state.targets],
+  );
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     writePref('netgame.theme', theme);
@@ -110,8 +133,12 @@ export function App() {
           <span className="brand-mark">◇</span>
           <div>
             <div className="brand-name">NETWORK <i>GAME</i></div>
-            <div className="brand-sub">{state.level ? `LEVEL · ${state.level.title.toUpperCase()}` : 'CONNECTING…'}</div>
+            <div className="brand-sub">{state.level ? `LEVEL ${levelIndex + 1} · ${state.level.title.toUpperCase()}` : 'CONNECTING…'}</div>
           </div>
+        </div>
+        <div className="top-actions">
+          <button className="top-btn" onClick={() => setShowLevels(true)}>LEVELS</button>
+          <button className={`top-btn ${showGuide ? 'on' : ''}`} onClick={() => setShowGuide((g) => !g)}>✦ GUIDE</button>
         </div>
         <div className="top-status">
           <span className={`conn-dot ${state.connected ? 'ok' : ''}`} /> {state.connected ? `LIVE · ${state.mode?.toUpperCase()}` : 'OFFLINE'}
@@ -136,6 +163,7 @@ export function App() {
             }}
             task={task}
             onTask={pick}
+            next={nextLevel && { title: nextLevel.title, play: () => play(nextLevel.id) }}
             onResetProgress={() => {
               resetProgress();
               pick(0);
@@ -147,6 +175,8 @@ export function App() {
         <Splitter dir="col" onDrag={(d) => resize('side', -d, 300, 900)} />
         <section className="right" style={{ gridTemplateRows: `1fr 6px ${sizes.tutor}px` }}>
           <Terminal
+            key={state.run}
+            suggestions={suggestions}
             shells={state.shells}
             active={activeTab}
             onActive={setActiveTab}
@@ -160,6 +190,25 @@ export function App() {
           <Tutor messages={state.tutor} />
         </section>
       </main>
+      {showGuide && <Guide status={state.guide} bus={term} theme={theme} send={send} onClose={() => setShowGuide(false)} />}
+      {showLevels && (
+        <Levels levels={state.levels} current={levelId} doneOf={(id) => loadDone(id).size} mode={state.mode} onPlay={play} onClose={() => setShowLevels(false)} />
+      )}
+      {state.loading && (
+        <div className="modal-back">
+          <div className="panel loading">
+            {state.loading.error ? (
+              <>
+                <b>Couldn't start "{state.loading.title}"</b>
+                <pre>{state.loading.error}</pre>
+                <button className="btn" onClick={() => play(state.loading!.id)}>Try again</button>
+              </>
+            ) : (
+              <span>Setting up the machines for "{state.loading.title}"…</span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

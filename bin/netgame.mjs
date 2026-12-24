@@ -4,13 +4,19 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { get } from 'node:http';
-import { homedir, platform } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { homedir, platform, userInfo } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const IS_WIN = platform() === 'win32';
-const COMPOSE_FILE = join(ROOT, 'docker', 'compose.yaml');
+const IMAGE = 'netgame/machine:latest';
+
+// A terminal opened before Docker Desktop was installed doesn't have it on its PATH yet.
+if (IS_WIN) {
+  const bin = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Docker', 'Docker', 'resources', 'bin');
+  if (existsSync(bin)) process.env.PATH += delimiter + bin;
+}
 
 // ---------- output helpers ----------
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -28,14 +34,15 @@ const fail = (msg, hint) => {
 const HELP = `${bold('netgame')} — learn networking by playing
 
 ${bold('Usage')}
-  netgame [start] [options]   start the game and open it in your browser
+  netgame start [options]     start everything (Docker, machines, browser) and play
   netgame stop                remove the game's Docker containers and networks
+                              (the guide's sign-in is kept)
   netgame status              show whether Docker and the containers are ready
-  netgame install             put the \`netgame\` command on your PATH
+  netgame install             put \`netgame\` (and \`net-game\`) on your PATH and prepare everything
   netgame help
 
 ${bold('Options')}
-  --docker        real machines in Docker containers (default when Docker works)
+  --docker        real machines in Docker containers, or fail (default: Docker, else simulator)
   --sim           built-in simulator, no Docker needed
   --port <n>      port for the game (default 8787)
   --no-open       don't open a browser
@@ -43,16 +50,20 @@ ${bold('Options')}
 `;
 
 // ---------- small process helpers ----------
+/** On Windows npm is a .cmd file, which only a shell can start. Its arguments here are fixed words, so joining them is safe. */
+const spawnIt = (cmd, args, opts) =>
+  IS_WIN && cmd === 'npm' ? spawnSync([cmd, ...args].join(' '), { ...opts, shell: true }) : spawnSync(cmd, args, opts);
 function run(cmd, args, opts = {}) {
-  return spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', shell: IS_WIN && cmd === 'npm', ...opts });
+  return spawnIt(cmd, args, { cwd: ROOT, encoding: 'utf8', ...opts });
 }
 function runVisible(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: IS_WIN && cmd === 'npm', ...opts });
+  const r = spawnIt(cmd, args, { cwd: ROOT, stdio: 'inherit', ...opts });
   return r.status === 0;
 }
+/** Is this program on the PATH? (Not with `which`: a minimal Arch doesn't have it.) */
 const has = (cmd) => {
-  const r = spawnSync(IS_WIN ? 'where' : 'which', [cmd], { encoding: 'utf8' });
-  return r.status === 0;
+  if (IS_WIN) return spawnSync('where', [cmd]).status === 0;
+  return (process.env.PATH ?? '').split(delimiter).some((dir) => dir && existsSync(join(dir, cmd)));
 };
 
 // ---------- checks ----------
@@ -98,7 +109,7 @@ function ensureWebBuild(force) {
 /** Returns { ok, compose, problem, hint }. */
 function dockerState() {
   if (!has('docker')) {
-    return { ok: false, problem: 'Docker is not installed.',
+    return { ok: false, reason: 'missing', problem: 'Docker is not installed.',
       hint: IS_WIN ? 'Install Docker Desktop: https://www.docker.com/products/docker-desktop/'
         : 'Arch/Omarchy:  sudo pacman -S docker docker-compose && sudo systemctl enable --now docker.service\n              sudo usermod -aG docker $USER   (then log out and back in)' };
   }
@@ -106,21 +117,75 @@ function dockerState() {
   if (info.status !== 0) {
     const err = `${info.stderr}`.toLowerCase();
     if (err.includes('permission denied'))
-      return { ok: false, problem: 'Your user is not allowed to use Docker.',
+      return { ok: false, reason: 'permission', problem: 'Your user is not allowed to use Docker.',
         hint: 'sudo usermod -aG docker $USER   then log out and back in (or run: newgrp docker)' };
-    return { ok: false, problem: 'Docker is installed but not running.',
+    return { ok: false, reason: 'stopped', problem: 'Docker is installed but not running.',
       hint: IS_WIN || platform() === 'darwin' ? 'Start Docker Desktop and try again.' : 'sudo systemctl enable --now docker.service' };
   }
-  if (run('docker', ['compose', 'version']).status === 0) return { ok: true, compose: ['docker', ['compose']] };
-  if (has('docker-compose')) return { ok: true, compose: ['docker-compose', []] };
-  return { ok: false, problem: 'Docker Compose is missing.', hint: 'Arch/Omarchy:  sudo pacman -S docker-compose' };
+  if (run('docker', ['compose', 'version']).status === 0) return { ok: true };
+  if (has('docker-compose')) return { ok: true };
+  return { ok: false, reason: 'compose', problem: 'Docker Compose is missing.', hint: 'Arch/Omarchy:  sudo pacman -S docker-compose' };
 }
 
-function compose(state, args, visible = true) {
-  const [cmd, pre] = state.compose;
-  const full = [...pre, '-f', COMPOSE_FILE, ...args];
-  return visible ? runVisible(cmd, full) : run(cmd, full);
+/** Starts Docker when it's installed but not running. True once it answers. */
+async function startDocker() {
+  const up = () => run('docker', ['info']).status === 0;
+  if (IS_WIN || platform() === 'darwin') {
+    step('Starting Docker Desktop (this can take a minute)…');
+    // Newer versions have a command for it; older ones are opened like any app.
+    if (run('docker', ['desktop', 'start'], { timeout: 180_000 }).status !== 0) {
+      const exe = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Docker', 'Docker', 'Docker Desktop.exe');
+      if (!IS_WIN) run('open', ['-a', 'Docker']);
+      else if (existsSync(exe)) spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
+      else return false;
+    }
+  } else {
+    if (!has('systemctl')) return false;
+    step('Starting Docker (it may ask for your password)…');
+    if (!runVisible('sudo', ['systemctl', 'start', 'docker'])) return false;
+  }
+  for (const end = Date.now() + 180_000; Date.now() < end; await new Promise((r) => setTimeout(r, 1500))) if (up()) return true;
+  return false;
 }
+
+/**
+ * Linux: right after installation the user is in the "docker" group, but this login doesn't know it yet.
+ * `sg docker` (or `newgrp docker -c`) runs the command with the new group, so nobody has to log out first.
+ */
+function retryWithDockerGroup() {
+  if (platform() !== 'linux' || process.env.NETGAME_SG) return;
+  // Debian, Ubuntu and Fedora have `sg`. Arch only has `newgrp`, which can run a command there.
+  const [tool, flags] = has('sg') ? ['sg', ['docker', '-c']] : ['newgrp', ['docker', '-c']];
+  if (!has(tool)) return;
+  const line = run('getent', ['group', 'docker']).stdout ?? '';
+  if (!line.trim().split(':').pop().split(',').includes(userInfo().username)) return;
+  const quote = (a) => `'${a.replace(/'/g, "'\\''")}'`;
+  const r = spawnSync(tool, [...flags, [process.execPath, ...process.argv.slice(1)].map(quote).join(' ')], {
+    stdio: 'inherit', env: { ...process.env, NETGAME_SG: '1' },
+  });
+  process.exit(r.status ?? 1);
+}
+
+/** Docker's state after trying to fix what can be fixed. */
+async function readyDocker() {
+  let d = dockerState();
+  if (d.reason === 'permission') retryWithDockerGroup();
+  if (d.reason === 'stopped' && (await startDocker())) {
+    d = dockerState();
+    if (d.reason === 'permission') retryWithDockerGroup();
+  }
+  return d;
+}
+
+function ensureImage(force) {
+  const missing = run('docker', ['image', 'inspect', IMAGE]).status !== 0;
+  if (!missing && !force && !imageOutdated()) return;
+  step(missing ? 'Building the game\'s machine image (first time only, a few minutes)…' : 'Rebuilding the machine image…');
+  if (!runVisible('docker', ['build', '-t', IMAGE, join(ROOT, 'docker', 'machine')])) fail('Building the machine image failed (see the output above).');
+  ok('Machine image ready');
+}
+
+const tsx = () => join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 
 /** True when docker/machine/ changed after the image was built (e.g. after `git pull`). */
 function imageOutdated() {
@@ -177,28 +242,18 @@ async function start(opts) {
   ensureWebBuild(opts.rebuild);
 
   let mode = opts.mode;
-  const docker = mode === 'sim' ? null : dockerState();
+  const docker = mode === 'sim' ? null : await readyDocker();
   if (mode === 'docker' && !docker.ok) fail(docker.problem, `${docker.hint}\n\nOr play without Docker:  netgame --sim`);
   if (!mode) {
     mode = docker.ok ? 'docker' : 'sim';
     if (!docker.ok) warn(`${docker.problem} Using the built-in simulator instead.\n  ${dim(`To use real machines: ${docker.hint.split('\n')[0]}`)}`);
   }
 
-  if (mode === 'docker') {
-    step('Starting the machines in Docker (the first time builds the image, a few minutes)…');
-    const args = ['up', '-d', '--remove-orphans'];
-    if (opts.rebuild || imageOutdated()) {
-      if (!opts.rebuild) step('The machine image is out of date, rebuilding it…');
-      args.push('--build');
-    }
-    if (!compose(docker, args)) fail('Starting the Docker machines failed (see the output above).');
-    ok(`Machines running: ${containersUp().join(', ')}`);
-  }
+  if (mode === 'docker') ensureImage(opts.rebuild);
 
   const url = `http://localhost:${opts.port}`;
   step(`Starting the game server (${mode === 'docker' ? 'real Docker machines' : 'simulator'})…`);
-  const tsx = join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-  const serverArgs = [tsx, join(ROOT, 'server', 'src', 'index.ts')];
+  const serverArgs = [tsx(), join(ROOT, 'server', 'src', 'index.ts')];
   if (mode === 'docker') serverArgs.push('--docker');
   const server = spawn(process.execPath, serverArgs, {
     cwd: ROOT,
@@ -227,7 +282,7 @@ async function start(opts) {
     fail(`The game server didn't answer on ${url}.`);
   }
   console.log('');
-  console.log(`  ${bold(green('Network Game is running'))}  →  ${bold(cyan(url))}`);
+  console.log(`  ${bold(green('netgame is running'))}  →  ${bold(cyan(url))}`);
   console.log(`  ${dim('Press Ctrl+C to stop.')}${mode === 'docker' ? dim(' The machines keep running; `netgame stop` removes them.') : ''}`);
   console.log('');
   if (opts.open && !openBrowser(url)) warn(`Couldn't open a browser. Open ${url} yourself.`);
@@ -237,7 +292,11 @@ function stopCmd() {
   const docker = dockerState();
   if (!docker.ok) fail(docker.problem, docker.hint);
   step('Removing the game machines…');
-  if (!compose(docker, ['down', '--remove-orphans'])) fail('docker compose down failed.');
+  const ids = (args) => (run('docker', args).stdout ?? '').split(/\s+/).filter(Boolean);
+  const boxes = [...ids(['ps', '-aq', '--filter', 'label=netgame.level']), ...ids(['ps', '-aq', '--filter', 'label=netgame.guide'])];
+  if (boxes.length && run('docker', ['rm', '-f', ...boxes]).status !== 0) fail('Removing the containers failed.');
+  const nets = ids(['network', 'ls', '-q', '--filter', 'label=com.docker.compose.project=netgame']);
+  if (nets.length) run('docker', ['network', 'rm', ...nets]);
   ok('Stopped');
 }
 
@@ -251,28 +310,45 @@ function status() {
   else {
     const up = containersUp();
     console.log(`machines ${up.length ? green(up.join(', ')) : dim('not running')}`);
+    console.log(`guide    ${run('docker', ['image', 'inspect', 'netgame/guide:latest']).status === 0 ? green('built') : dim('not built yet')}`);
   }
 }
 
-function install() {
+/** Everything the first `netgame start` would otherwise have to do. */
+async function prepare() {
+  ensureDeps(false);
+  ensureWebBuild(false);
+  const docker = await readyDocker();
+  if (!docker.ok) return warn(`${docker.problem}\n  ${dim(docker.hint)}\n  ${dim('Until then the game uses its built-in simulator.')}`);
+  ensureImage(false);
+  step('Building the guide (Claude Code in its own container)…');
+  const r = run(process.execPath, [tsx(), join(ROOT, 'server', 'src', 'index.ts'), '--prepare-guide']);
+  if (r.status === 0) ok('Guide ready');
+  else warn('The guide could not be built. The game works without it and tries again when you open the guide.');
+}
+
+function link() {
   if (IS_WIN) {
     step('Linking `netgame` with npm…');
     if (!runVisible('npm', ['link'])) fail('npm link failed.');
-    ok('Done. Open a new terminal and run: netgame');
+    ok('Command installed: netgame start');
     return;
   }
   const binDir = join(homedir(), '.local', 'bin');
-  const target = join(binDir, 'netgame');
   mkdirSync(binDir, { recursive: true });
-  try {
-    if (lstatSync(target)) unlinkSync(target);
-  } catch {
-    /* nothing there */
+  for (const name of ['netgame', 'net-game']) {
+    const target = join(binDir, name);
+    try {
+      if (lstatSync(target)) unlinkSync(target);
+    } catch {
+      /* nothing there */
+    }
+    symlinkSync(join(ROOT, 'netgame'), target);
   }
-  symlinkSync(join(ROOT, 'netgame'), target);
-  ok(`Linked ${target} → ${join(ROOT, 'netgame')}`);
+  ok(`Commands installed in ${binDir}: netgame, net-game`);
   const onPath = (process.env.PATH ?? '').split(':').some((p) => resolve(p) === binDir);
-  if (onPath) ok('Run it from anywhere: netgame');
+  if (process.env.NETGAME_INSTALLER) return; // the installer sorts out the PATH
+  if (onPath) ok('Run it from anywhere: netgame start');
   else warn(`${binDir} is not on your PATH. Add this to ~/.bashrc (or your shell's rc file):\n  export PATH="$HOME/.local/bin:$PATH"`);
 }
 
@@ -307,7 +383,9 @@ switch (opts.cmd) {
     status();
     break;
   case 'install':
-    install();
+    checkNode();
+    link(); // first, because preparing can hand over to a new process (see retryWithDockerGroup)
+    await prepare();
     break;
   default:
     await start(opts);
