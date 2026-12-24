@@ -29,7 +29,7 @@ function words(line: string): string[] {
 const OPTS_WITH_VALUE: Record<string, string> = {
   // One letter per option that takes a value.
   ssh: 'bcDEeFIiJLlmOopQRSWw',
-  curl: 'ABbcDdEeFHhKmoQrTUuXxYyz',
+  curl: 'AbCcDdEeFHhKmoPQrTtUuwXxYyz',
   wget: 'OoPaeTtUw',
   nc: 'IOPpqsTVwXx',
   ping: 'cIiltswWQ',

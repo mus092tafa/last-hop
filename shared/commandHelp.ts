@@ -184,18 +184,56 @@ const TOOLS: Record<string, Tool> = {
       return [...(cmd ? [verbs[cmd.toLowerCase()] ?? 'the Redis command to run.'] : []), ...rest.map((_, i) => (i === 0 ? 'the name (key).' : 'the value.'))];
     },
   },
+  tcpdump: {
+    summary: 'tcpdump prints the packets that pass a network card, as they pass. It needs administrator rights, because it shows everything.',
+    opts: {
+      '-n': { help: () => 'numeric: show addresses and ports, without looking up names.' },
+      '-c': { value: 'count', help: (v) => `stop after ${v} packets. Without it, tcpdump runs until you press Ctrl+C.` },
+      '-i': { value: 'interface', help: (v) => `listen on the network card ${v}.` },
+      '-A': { help: () => 'print the contents of each packet as text. Only useful when they aren\'t encrypted.' },
+      '-v': { help: () => 'verbose: show more details of each packet.' },
+    },
+    args: (args) => args.map((a, i) =>
+      a === 'port' ? 'filter: only packets from or to the port that follows.'
+      : a === 'host' ? 'filter: only packets of the machine that follows.'
+      : a === 'src' ? 'filter: look at the sender only.'
+      : a === 'dst' ? 'filter: look at the receiver only.'
+      : a === 'tcp' || a === 'udp' || a === 'icmp' ? `filter: only ${a.toUpperCase()} packets.`
+      : args[i - 1] === 'port' ? `the port${portName(a)}.` : args[i - 1] === 'host' ? 'the address of that machine.' : 'part of the filter.'),
+  },
+  traceroute: {
+    summary: 'traceroute shows each router a packet passes on its way. It sends packets that may only travel 1 hop, then 2, and so on, and notes who sends them back.',
+    opts: {
+      '-n': { help: () => 'numeric: show addresses, without looking up names.' },
+      '-w': { value: 'seconds', help: (v) => `wait at most ${v} second${v === '1' ? '' : 's'} for each answer. No answer shows as \`*\`.` },
+      '-m': { value: 'hops', help: (v) => `stop after ${v} hops.` },
+    },
+    args: ([host]) => (host ? [hostHelp(host)] : []),
+  },
+  ipcalc: {
+    summary: 'ipcalc does subnet arithmetic: from an address and a prefix length it works out the network, its first and last address, and how many machines fit.',
+    opts: {},
+    args: ([a]) => (a ? [`the address, and after the \`/\` how many of its 32 bits name the network. The remaining ${32 - Number(a.split('/')[1] ?? 24)} bits number the machines.`] : []),
+  },
+  echo: { summary: 'echo prints the text you give it. With `|` the text goes to the next program: `base64 -d` turns Base64 back into the original.', opts: {}, args: (args) => args.map(() => 'the text to print.') },
   iptables: {
     summary: "iptables shows and changes the machine's firewall rules. Packets are checked against the rules from top to bottom.",
     opts: {
+      '-t': { value: 'table', help: (v) => `use the ${v} table${v === 'nat' ? ': the rules that rewrite addresses' : ''}.` },
+      '-R': { value: 'chain', help: (v) => `replace a rule in the ${v} chain. The number after it says which one.` },
+      '-s': { value: 'source', help: (v) => `only packets that come from ${v}.` },
+      '-d': { value: 'destination', help: (v) => `only packets that go to ${v}.` },
+      '--line-numbers': { help: () => 'number the rules, so you can replace or delete one by its number.' },
+      '--to-destination': { value: 'address', help: (v) => `send the packets to ${v} instead.` },
       '-L': { help: () => 'list the rules (of the chain named after it).' },
       '-n': { help: () => 'numeric: show addresses and port numbers without looking up names.' },
       '-A': { value: 'chain', help: (v) => `append a rule to the ${v} chain.` },
       '-D': { value: 'chain', help: (v) => `delete the matching rule from the ${v} chain${v === 'INPUT' ? ' (incoming traffic)' : ''}.` },
       '-p': { value: 'protocol', help: (v) => `only packets of this protocol (${v}).` },
       '--dport': { value: 'port', help: (v) => `only packets going to port ${v}${portName(v)}.` },
-      '-j': { value: 'target', help: (v) => `what happens to them: ${v === 'DROP' ? '`DROP` throws them away without an answer' : `\`${v}\``}.` },
+      '-j': { value: 'target', help: (v) => `what happens to them: ${({ DROP: '`DROP` throws them away without an answer', REJECT: '`REJECT` blocks them and says so, so the sender sees "refused"', ACCEPT: '`ACCEPT` lets them in', DNAT: '`DNAT` changes where they go', MASQUERADE: "`MASQUERADE` puts this machine's address in place of the sender's" } as Record<string, string>)[v] ?? `\`${v}\``}.` },
     },
-    args: (args) => args.map((a) => (a === 'INPUT' ? 'the chain (rule list) for incoming traffic.' : 'an argument for iptables.')),
+    args: (args) => args.map((a) => (a === 'INPUT' ? 'the chain (rule list) for incoming traffic.' : a === 'PREROUTING' ? 'the chain for packets that just arrived.' : a === 'POSTROUTING' ? 'the chain for packets about to leave.' : /^\d+$/.test(a) ? 'the number of the rule.' : 'an argument for iptables.')),
   },
   dig: {
     summary: 'dig asks a DNS server which IP address belongs to a name, and shows the full answer.',
@@ -234,11 +272,20 @@ const TOOLS: Record<string, Tool> = {
   ip: {
     summary: "ip shows and changes the machine's network settings.",
     opts: {},
-    args: ([obj]) =>
-      obj
+    args: ([obj, verb, net, via, gw]) =>
+      /^r/.test(obj ?? '') && verb
+        ? [
+            '`route`: the routing table, which says where packets for each network go.',
+            ({ add: 'add a route.', del: 'remove a route.', get: "show which way a packet would take, without sending it." } as Record<string, string>)[verb] ?? 'what to do with it.',
+            ...(net ? [verb === 'get' ? 'the address you want to reach.' : 'the network the route is for.'] : []),
+            ...(via ? ['the next word is the gateway.'] : []),
+            ...(gw ? ['the router to hand the packets to. It must be in your own network.'] : []),
+          ]
+      : obj
         ? [
             /^a/.test(obj) ? "`addr`: list the network interfaces and their IP addresses. A machine in two networks has two."
             : /^r/.test(obj) ? '`route`: the routing table, which says where packets for each network go.'
+            : /^n/.test(obj) ? '`neigh`: the neighbour (ARP) table: machines this one has talked to directly, with their hardware addresses.'
             : /^l/.test(obj) ? '`link`: the network interfaces themselves (up/down, MAC address).'
             : 'what to show.',
           ]

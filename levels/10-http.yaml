@@ -1,0 +1,107 @@
+id: 10-http
+title: What the server said
+topic: HTTP status codes, redirects, methods, virtual hosts
+skills: [http]
+proves: Reads HTTP status codes and headers, and tests redirects, methods and virtual hosts
+brief: >
+  The connection works, and the web server answers. But what does it answer? A three-digit code says how it
+  went, and whose fault it was. This server has a page for every kind of answer.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: root
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    site: true # / /old /new /admin /report /orders, and a second site: blog.lab
+
+dns_records:
+  site.lab: 10.10.0.20
+  blog.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Get a page with its headers"
+    command: curl -i http://site.lab/
+    match: '^curl\b.*site\.lab/?(\s|$)'
+    expect: '^HTTP/1\.1 200'
+    about: "Before the page, a server sends headers. `-i` shows them. The first line has the status code: `200 OK` means here you go."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for a page that isn't there"
+    command: curl -i http://site.lab/nothing
+    match: '^curl\b.*site\.lab/'
+    expect: '\b404\b'
+    about: "Make up a path. Codes that start with 4 mean the *request* was the problem. The server is fine, and so is the network."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock on a forbidden door"
+    command: curl -i http://site.lab/admin
+    match: '^curl\b.*site\.lab/admin'
+    expect: '\b403\b'
+    about: "Try the path `/admin`. The page exists, but you may not see it. Don't confuse this with a refused *connection*: here the server answered you politely."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Find the page that is broken"
+    command: curl -i http://site.lab/report
+    match: '^curl\b.*site\.lab/report'
+    expect: '\b500\b'
+    about: "Now try `/report`. Codes that start with 5 mean the *server* failed. Changing your request won't help. Somebody has to read its logs."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Follow a page that moved"
+    command: curl -L http://site.lab/old
+    match: '^curl\b.*site\.lab/old'
+    expect: 'new page'
+    about: "`/old` answers with a 3xx code and a `Location` header: the new address. By default curl just shows you that. One option makes it follow."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send something instead of asking"
+    command: curl -X POST http://site.lab/orders
+    match: '^curl\b.*site\.lab/orders'
+    expect: 'Order received'
+    about: "Fetching a page uses the method `GET`. `/orders` only accepts `POST`, the method for sending data. Try it with GET first and read the code you get."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the neighbour site"
+    command: curl http://blog.lab/
+    match: '^curl\b.*//blog\.lab'
+    expect: 'Welcome to the blog'
+    about: "blog.lab has the same IP address as site.lab (check it with `dig`). One machine, one port, two websites."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Find out how it tells them apart"
+    command: "curl -H 'Host: blog.lab' http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'Welcome to the blog'
+    about: "Every request carries a `Host` header with the name you typed. Go to the bare IP address, but send that header yourself with `-H`, and you get the blog without any DNS."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Print only the status code"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://site.lab/"
+    match: '^curl\b.*site\.lab'
+    expect: '^\d{3}\s*$'
+    about: "Scripts that watch a website only need the number. Hide the progress (`-s`), throw the page away (`-o /dev/null`), and print one variable (`-w`)."

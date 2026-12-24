@@ -1,5 +1,5 @@
 // Which level goals a connection or an event reaches. Shared so the server tests can check levels.
-import type { MapEdge, MapEvent, MapNode, TargetConnection } from './protocol.ts';
+import type { MapEdge, MapEvent, MapNode, ServerMsg, TargetConnection } from './protocol.ts';
 
 /** Goals a working connection reaches. */
 export function edgeGoals(targets: TargetConnection[], e: MapEdge): number[] {
@@ -40,4 +40,15 @@ export function eventGoals(targets: TargetConnection[], ev: MapEvent): number[] 
       return -1;
     })
     .filter((i) => i >= 0);
+}
+
+/** Goals that a message to the browser means are reached. */
+export function goalsIn(targets: TargetConnection[], m: ServerMsg): number[] {
+  switch (m.type) {
+    case 'edge-open': return edgeGoals(targets, m.edge);
+    case 'event': return eventGoals(targets, m.event);
+    case 'node': return nodeGoals(targets, m.node);
+    case 'goals': return m.done;
+    default: return [];
+  }
 }

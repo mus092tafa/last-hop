@@ -17,7 +17,11 @@ interface Props {
   onTypeCommand: (command: string) => void;
   task: number;
   onTask: (i: number) => void;
-  onResetProgress: () => void;
+  /** Tasks whose command was shown, the level's score, and what to do about them. */
+  hints: Set<number>;
+  score: { now: number; best: number };
+  onHint: (task: number) => void;
+  onRetry: () => void;
   /** Set when every task is done and there is a level after this one. */
   next?: { title: string; play: () => void };
 }
@@ -45,7 +49,7 @@ type Drag =
   | { kind: 'node'; id: string; sx: number; sy: number; nx: number; ny: number; moved: boolean };
 
 export function NetworkMap({
-  state, activeTab, theme, onToggleTheme, onFocusMachine, onExplain, onExplainCommand, onTypeCommand, task, onTask, onResetProgress, next,
+  state, activeTab, theme, onToggleTheme, onFocusMachine, onExplain, onExplainCommand, onTypeCommand, task, onTask, hints, score, onHint, onRetry, next,
 }: Props) {
   const levelId = state.level?.id ?? 'none';
   const nodes = useMemo(() => [...state.nodes.values()], [state.nodes]);
@@ -361,7 +365,10 @@ export function NetworkMap({
           name={(id) => name(id)}
           onExplainCommand={onExplainCommand}
           onTypeCommand={onTypeCommand}
-          onReset={onResetProgress}
+          hints={hints}
+          score={score}
+          onHint={onHint}
+          onRetry={onRetry}
           next={next}
         />
         {selNode && (

@@ -1,6 +1,8 @@
 id: 03-service-down
 title: Nobody home
 topic: services, listening ports, bind addresses
+skills: [ports, troubleshooting]
+proves: "Diagnoses refused connections: stopped services and wrong bind addresses"
 brief: >
   Two web servers, two different problems, and both answer "connection refused". On web-01 the web server
   isn't running. On app-01 it is running, but it only listens to itself. Find out which is which, and

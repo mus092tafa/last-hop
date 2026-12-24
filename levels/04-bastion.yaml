@@ -1,6 +1,8 @@
 id: 04-bastion
 title: The guarded door
 topic: bastion hosts, other SSH ports, jumps, tunnels
+skills: [ssh]
+proves: Reaches private machines through a bastion with SSH jumps and tunnels
 brief: >
   app-01 lives on a private network. The only way in is the bastion: one well-guarded machine that sits on
   both networks. Its SSH isn't on the usual port. Get in, then learn to do it in a single command.

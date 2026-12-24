@@ -1,6 +1,8 @@
 id: 08-outage
 title: Everything is on fire
 topic: finding faults layer by layer, firewall rules
+skills: [troubleshooting, firewalls, scaling]
+proves: Restores a site with faults in several layers
 brief: >
   The whole site is down, and there is more than one reason. Work from the outside in: load balancer, web
   server, database. Fix one layer, test again, and see what the next error tells you.

@@ -1,6 +1,8 @@
 id: 05-load-balancer
 title: Sharing the load
 topic: load balancing, health checks, backends
+skills: [scaling, http]
+proves: Finds and repairs an unhealthy server behind a load balancer
 brief: >
   Visitors talk to lb-01, a load balancer (HAProxy). It passes each request to one of two web servers.
   The site looks fine, but one of the two has been dead for days and nobody noticed. Find it and fix it.

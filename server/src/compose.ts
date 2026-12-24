@@ -33,6 +33,18 @@ function environment(level: Level, m: LevelMachine): Record<string, string> {
   }
   if (names.includes('dnsmasq') && level.dns_records)
     env.DNS_RECORDS = Object.entries(level.dns_records).map(([n, v]) => `${n}=${v}`).join(' ');
+  const ipOf = (id: string) => {
+    const other = level.machines.find((x) => x.id === id);
+    const net = other && Object.keys(other.networks).find((n) => n in m.networks);
+    if (!net) throw new Error(`Level ${level.id}: ${m.id} shares no network with ${id}`);
+    return other.networks[net];
+  };
+  if (m.site) env.SITE = '1';
+  if (m.nat) env.NAT = m.nat.map((n) => `${n.port}=${ipOf(n.to)}:${n.to_port}`).join(' ');
+  if (m.chatter) {
+    env.CHATTER_URL = `http://${ipOf(m.chatter.to)}${m.chatter.path}`;
+    env.CHATTER_AUTH = m.chatter.auth;
+  }
   return env;
 }
 
@@ -49,12 +61,15 @@ export function composeFor(level: Level) {
       labels: { 'netgame.level': level.id, 'netgame.kind': m.kind },
       environment: environment(level, m),
       cap_add: ['NET_ADMIN'],
+      sysctls: { 'net.ipv4.ip_forward': '1' }, // routers pass packets on
       ...(dns && dns.id !== m.id && Object.keys(m.networks).some((n) => n in dns.networks)
         ? { dns: [Object.entries(dns.networks).find(([n]) => n in m.networks)![1]] } : {}),
       networks: Object.fromEntries(Object.entries(m.networks).map(([n, ip]) => [n, { ipv4_address: ip }])),
     }])),
     networks: Object.fromEntries(level.networks.map((n) => [n.id, {
       name: `netgame-${n.id}`,
+      // The machines route between networks themselves; Docker must not rewrite their addresses on the way.
+      driver_opts: { 'com.docker.network.bridge.enable_ip_masquerade': 'false' },
       ipam: { config: [{ subnet: n.subnet }] },
     }])),
   };

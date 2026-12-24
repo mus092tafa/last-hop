@@ -1,11 +1,13 @@
 id: 01-first-hops
 title: First hops
 topic: ping, ports, refused vs blocked, SSH
+skills: [ports, ssh]
+proves: Tells open, refused and blocked ports apart, and moves between machines with SSH
 brief: >
   Your laptop is on the office network. The database lives on a separate backend network
   that your laptop can't reach directly. web-01 sits in both networks.
   Pick a task in the TASKS box on the map (top right); the one you picked is drawn as a dotted line.
-  Each task shows a command that does it. Press "What does it mean?" to see what every part of the command is for.
+  Try to find the command yourself. "Show the command" helps when you are stuck, but the task is then worth fewer points.
 
 networks:
   - id: office

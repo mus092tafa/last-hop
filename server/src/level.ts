@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import type { LevelSummary, MachineKind, TargetConnection } from '../../shared/protocol.ts';
+import type { LevelSummary, MachineKind, Roadmap, TargetConnection } from '../../shared/protocol.ts';
 
 export interface LevelService {
   name: string; // process name, e.g. sshd
@@ -22,12 +22,22 @@ export interface LevelMachine {
   firewall?: { drop?: number[] }; // ports that silently time out (iptables DROP)
   /** haproxy: machines it spreads HTTP requests over (their port 80). */
   backends?: string[];
+  /** nginx serves the site of the HTTP level: several status codes, and a second host name. */
+  site?: boolean;
+  /** Router: ports passed on to another machine when the level starts (DNAT + masquerade). */
+  nat?: { port: number; to: string; to_port: number }[];
+  /** Keeps asking for a web page every 2 seconds, sending this login ("user:password"). */
+  chatter?: { to: string; path: string; auth: string };
 }
 
 export interface Level {
   id: string;
   title: string;
   topic: string;
+  /** Skill ids from roadmap.yaml that this level trains. */
+  skills: string[];
+  /** What finishing it shows, as a line on the CV. */
+  proves: string;
   brief: string;
   networks: { id: string; name?: string; subnet: string }[];
   machines: LevelMachine[];
@@ -44,12 +54,41 @@ export function loadLevel(path: string): Level {
   return level;
 }
 
-/** Every level in the folder, in play order (the file names start with a number). */
+const ROADMAP = 'roadmap.yaml';
+type RoadmapFile = { stages: { id: string; title: string; about: string; levels: string[] }[]; skills: Roadmap['skills'] };
+const readRoadmap = (dir: string) => parse(readFileSync(join(dir, ROADMAP), 'utf8')) as RoadmapFile;
+
+/** Every level in the folder, in the order of the road map. */
 export function loadLevels(dir: string): Level[] {
-  return readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => loadLevel(join(dir, f)));
+  const map = readRoadmap(dir);
+  const order = map.stages.flatMap((s) => s.levels);
+  const levels = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && f !== ROADMAP).map((f) => loadLevel(join(dir, f)));
+  const known = new Set(map.skills.map((s) => s.id));
+  for (const l of levels) {
+    if (order.filter((id) => id === l.id).length !== 1) throw new Error(`Level ${l.id} must be listed once in levels/${ROADMAP}`);
+    for (const s of l.skills ?? []) if (!known.has(s)) throw new Error(`Level ${l.id}: skill "${s}" isn't in levels/${ROADMAP}`);
+  }
+  return order.map((id) => levels.find((l) => l.id === id) ?? fail(`levels/${ROADMAP} lists ${id}, but there is no such level`));
+}
+const fail = (msg: string): never => {
+  throw new Error(msg);
+};
+
+/** The road map as the browser shows it. */
+export function loadRoadmap(dir: string, levels: Level[]): Roadmap {
+  const map = readRoadmap(dir);
+  return { skills: map.skills, stages: map.stages.map((s) => ({ ...s, levels: s.levels.map((id) => summary(levels.find((l) => l.id === id)!)) })) };
 }
 
-export const summary = (l: Level): LevelSummary => ({ id: l.id, title: l.title, topic: l.topic ?? '', tasks: l.target_connections?.length ?? 0 });
+/** Programs a level's tasks use, for the CV. */
+function tools(l: Level): string[] {
+  const names = (l.target_connections ?? []).flatMap((t) => (t.command ?? '').split('|').map((c) => c.trim().replace(/^sudo\s+/, '').split(/\s+/)[0]));
+  return [...new Set(names)].filter((n) => n && !['echo', 'exit'].includes(n));
+}
+
+export const summary = (l: Level): LevelSummary => ({
+  id: l.id, title: l.title, topic: l.topic ?? '', tasks: l.target_connections?.length ?? 0, skills: l.skills ?? [], proves: l.proves ?? '', tools: tools(l),
+});
 
 export function sshPort(level: Level, machine: string): number {
   return level.machines.find((m) => m.id === machine)?.services?.find((s) => s.name === 'sshd')?.port ?? 22;

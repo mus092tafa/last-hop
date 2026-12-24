@@ -1,0 +1,139 @@
+id: 15-final
+title: The final exam
+topic: DNS, NAT, firewall, database and packets in one outage
+skills: [troubleshooting, routing, firewalls, data, packets]
+proves: Restores a multi-network site alone, from the first error to the last unwanted visitor
+brief: >
+  portal.lab went down during a move. The name still points at the router gw-01, and the site and its database
+  live behind it. This time the tasks only say what to achieve. You know the tools.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: root
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    nat: [{ port: 8080, to: web-01, to_port: 80 }] # forwards the wrong port
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { drop: [80] }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432, running: false }
+  - id: old-box
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.66 }
+    chatter: { to: web-01, path: /backup, auth: "backup:autumn-rain" }
+
+dns_records:
+  portal.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: gw-01
+    port: 80
+    kind: refused
+    label: "Reproduce the outage"
+    command: curl -m 3 http://portal.lab/
+    about: "See what the visitors of portal.lab see."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Find out what the router forwards"
+    command: sudo iptables -t nat -L PREROUTING -n
+    match: 'iptables\s.*nat'
+    expect: 'dpt:8080'
+    about: "The router should pass web visitors on to web-01. Which port does it really forward?"
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Forward the right port"
+    command: sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to-destination 10.20.0.30:80
+    match: 'iptables\s.*PREROUTING.*--dport 80\b.*DNAT.*10\.20\.0\.30'
+    about: "Add what's missing. The masquerade rule is already there."
+  - from: laptop
+    to: gw-01
+    port: 80
+    kind: timeout
+    label: "Test, and meet the next error"
+    command: curl -m 3 http://portal.lab/
+    about: "Test as a visitor again. The error changed. What does this kind of error usually mean?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Remove what blocks the visitors"
+    command: sudo iptables -D INPUT -p tcp --dport 80 -j DROP
+    match: 'iptables\s.*-[DF]'
+    go: ["ssh gw-01", "ssh web-01"]
+    about: "Something on web-01 swallows the packets. Find it and take it out."
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Get the site back"
+    command: curl -m 3 http://portal.lab/
+    match: '^curl\b.*portal\.lab'
+    expect: 'Hello from web-01'
+    about: "The visitors should see the page now."
+  - from: web-01
+    to: db-01
+    port: 5432
+    kind: refused
+    label: "Check the database"
+    command: nc -zv -w 3 db-01 5432
+    go: ["ssh gw-01", "ssh web-01"]
+    about: "The site needs PostgreSQL on db-01. Test it from the machine that uses it."
+  - from: db-01
+    to: db-01
+    port: 5432
+    kind: service
+    label: "Bring the database back"
+    command: sudo systemctl start postgres
+    go: ["ssh gw-01", "ssh db-01"]
+    about: "You know what \"refused\" means. Fix it where the problem is."
+  - from: web-01
+    to: db-01
+    port: 5432
+    label: "Ask the database a question"
+    command: psql -h db-01 -U app -c 'SELECT 1'
+    go: ["ssh gw-01", "ssh web-01"]
+    about: "An open port isn't proof yet. Log in as user `app` and run a query."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the uninvited caller"
+    command: sudo tcpdump -n -c 6 tcp port 80
+    match: 'tcpdump\b'
+    expect: '10\.20\.0\.66'
+    go: ["ssh gw-01", "ssh web-01"]
+    about: "The site is slower than it should be. Listen to its web traffic: who keeps asking?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Show it the door"
+    command: sudo iptables -A INPUT -s 10.20.0.66 -j DROP
+    match: 'iptables\s.*INPUT.*10\.20\.0\.66.*(DROP|REJECT)'
+    go: ["ssh gw-01", "ssh web-01"]
+    about: "Block that caller, and nobody else."

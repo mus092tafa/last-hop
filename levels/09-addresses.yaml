@@ -1,0 +1,109 @@
+id: 09-addresses
+title: Who am I?
+topic: IP addresses, subnets, neighbours, default gateway
+skills: [addressing]
+proves: Reads a machine's addresses and routes, and works out what a subnet contains
+brief: >
+  Every machine has an address, and the address says which machines are close by. Find out who you are,
+  who your neighbours are, and what happens to a packet for somebody who isn't one.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find your own address"
+    command: ip addr
+    match: '^ip\b.*\ba'
+    expect: '10\.10\.0\.10/24'
+    about: "The `ip` tool shows a machine's network settings. Look for `inet` under `eth0`, your network card. `lo` is the loopback: the machine talking to itself."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Work out your subnet"
+    command: ipcalc 10.10.0.10/24
+    match: '^ipcalc\s.*10\.10\.0\.\d+/24'
+    expect: '254'
+    about: "The `/24` after the address means the first 24 bits (`10.10.0`) name the network and the rest names the machine. `ipcalc` does the arithmetic. How many machines fit?"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Cut the subnet into quarters"
+    command: ipcalc 10.10.0.0/26
+    match: '^ipcalc\s.*/26'
+    expect: '62'
+    about: "Two more bits for the network gives a `/26`: a quarter of the size. Two addresses are always reserved (the network itself and broadcast), so 64 becomes 62 usable ones."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Reach a neighbour by its number"
+    command: ping -c 2 10.10.0.20
+    match: '^ping\b.*10\.10\.0\.20'
+    expect: '\b0% packet loss'
+    about: "No name this time, so no DNS. 10.10.0.20 is in your own subnet, which means your laptop delivers the packet directly."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "See who you have met"
+    command: ip neigh
+    match: '^ip\s+n|^arp\b'
+    expect: '10\.10\.0\.20'
+    about: "To deliver directly, your laptop had to ask \"who has 10.10.0.20?\" and got a hardware (MAC) address back. That's ARP. The answers are kept in the neighbour table: `ip neigh`."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Call an address nobody has"
+    command: ping -c 1 -W 2 10.10.0.77
+    match: '^ping\b.*10\.10\.0\.\d+'
+    fails: true
+    about: "Pick a number in your subnet that no machine on the map uses. Your laptop asks who has it, and nobody answers, so the packet can't even leave."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find the way out"
+    command: ip route
+    match: '^ip\s+r\w*\s*$|^ip\s+r\w*\s+(show|list|ls)'
+    expect: 'default via 10\.10\.0\.1'
+    about: "The routing table says where packets go. Your own subnet goes straight out of `eth0`. Everything else goes to the `default` gateway."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Ask which way a packet would take"
+    command: ip route get 10.20.0.30
+    match: '^ip\s+r\w*\s+g\w*\s+10\.20\.'
+    expect: 'via 10\.10\.0\.1'
+    about: "db-01 lives at 10.20.0.30, in another subnet. `ip route get` shows the decision without sending anything. Compare it with the answer for 10.10.0.20."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Visit a machine with two addresses"
+    command: ip addr
+    match: '^ip\b.*\ba'
+    expect: '10\.20\.0\.20/24'
+    about: "web-01 stands in both coloured areas on the map. Log in and list its addresses: one network card per network."
+  - from: web-01
+    to: db-01
+    kind: command
+    label: "Reach db-01 from here"
+    command: ping -c 2 10.20.0.30
+    match: '^ping\b.*10\.20\.0\.30'
+    expect: '\b0% packet loss'
+    about: "For web-01, db-01 is a neighbour. Nothing about db-01 changed: what matters is where *you* are."

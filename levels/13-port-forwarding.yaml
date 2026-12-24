@@ -1,0 +1,78 @@
+id: 13-port-forwarding
+title: One door, many rooms
+topic: NAT, port forwarding, masquerading
+skills: [routing, firewalls]
+proves: Publishes a private server with port forwarding, and explains why NAT needs masquerading
+brief: >
+  web-01 sits on a private network that visitors can't reach. gw-01 is the only machine they see. Make the
+  router pass visitors on, the way your router at home does it for a game server.
+
+networks:
+  - { id: office, name: outside, subnet: 10.10.0.0/24 }
+  - { id: private, name: private, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, private: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { private: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: gw-01
+    port: 8080
+    kind: refused
+    label: "Knock on the router"
+    command: curl -m 3 http://gw-01:8080/
+    about: "We'll publish the site on port 8080 of the router. Try it first: nothing listens there, so it's refused."
+  - from: gw-01
+    to: web-01
+    port: 80
+    label: "Check the room behind the door"
+    command: curl http://web-01/
+    about: "Log in to gw-01 and fetch the page from there. Always make sure the server itself works before you forward anything to it."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Forward the port"
+    command: sudo iptables -t nat -A PREROUTING -p tcp --dport 8080 -j DNAT --to-destination 10.20.0.30:80
+    match: 'iptables\s.*PREROUTING.*8080.*DNAT.*10\.20\.0\.30'
+    about: "The `nat` table can rewrite addresses. `DNAT` (destination NAT) in the `PREROUTING` chain changes where an arriving packet goes: from port 8080 here to web-01's port 80."
+  - from: laptop
+    to: gw-01
+    port: 8080
+    kind: timeout
+    label: "Find out that it isn't enough"
+    command: curl -m 3 http://gw-01:8080/
+    about: "No longer refused, but no page either. The visitor's packet reaches web-01, still carrying the laptop's address. web-01 doesn't know the way to that network, so its answer gets lost."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Sign the packets with your own name"
+    command: sudo iptables -t nat -A POSTROUTING -d 10.20.0.30 -j MASQUERADE
+    match: 'iptables\s.*POSTROUTING.*MASQUERADE'
+    about: "`MASQUERADE` in the `POSTROUTING` chain replaces the sender's address with the router's own. web-01 answers the router, and the router passes it on."
+  - from: laptop
+    to: gw-01
+    port: 8080
+    label: "Visit the site"
+    command: curl -m 3 http://gw-01:8080/
+    about: "You asked gw-01, and web-01 answered. Docker's `-p 8080:80` does the same thing with the same two kinds of rules."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the forwarding table"
+    command: sudo iptables -t nat -L PREROUTING -n
+    match: 'iptables\s.*nat.*-[LS]|iptables\s.*-[LS].*nat'
+    expect: 'DNAT.*10\.20\.0\.30:80'
+    about: "List the rules of the `nat` table. A plain `iptables -L` doesn't show them, which has confused many people looking for a forwarded port."

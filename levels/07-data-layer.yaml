@@ -1,6 +1,8 @@
 id: 07-data-layer
 title: Where the data lives
 topic: Redis, PostgreSQL, isolated data networks
+skills: [data, ports]
+proves: Checks and restores Redis and PostgreSQL on an isolated network
 brief: >
   An app server uses two data stores: Redis, a fast cache in memory, and PostgreSQL, the database. Both hide on
   a data network that only app-01 can reach. The app shows errors. Find out which of the two is the problem.

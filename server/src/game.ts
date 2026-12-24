@@ -1,10 +1,12 @@
 // The running game: which level is being played, its machines, its terminals, and switching between levels.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ServerMsg } from '../../shared/protocol.ts';
+import { goalsIn } from '../../shared/goals.ts';
+import type { Roadmap, ServerMsg } from '../../shared/protocol.ts';
 import { startLevel } from './compose.ts';
 import { Engine } from './engine.ts';
-import { summary, type Level } from './level.ts';
+import type { Level } from './level.ts';
+import { ProgressStore } from './progress.ts';
 import { DockerSource } from './sources/docker.ts';
 import { DockerTerminals } from './sources/dockerTerminal.ts';
 import { SimSource } from './sources/sim.ts';
@@ -12,18 +14,25 @@ import { SimSource } from './sources/sim.ts';
 export class Game {
   level: Level;
   engine: Engine;
+  readonly progress: ProgressStore;
   private terminals: DockerTerminals | null = null;
   private busy = false;
   private loading: Extract<ServerMsg, { type: 'level-loading' }> | null = null;
 
   constructor(
     private levels: Level[],
+    private roadmap: Roadmap,
     private mode: 'sim' | 'docker',
     /** Folder for generated files (.netgame). */
     private dataDir: string,
     private broadcast: (msg: ServerMsg) => void,
     first?: string,
   ) {
+    this.progress = new ProgressStore(
+      join(dataDir, 'progress.json'),
+      new Map(levels.map((l) => [l.id, l.target_connections?.length ?? 0])),
+      (progress) => broadcast({ type: 'progress', progress }),
+    );
     const id = first ?? this.remembered();
     this.level = levels.find((l) => l.id === id) ?? levels[0];
     this.engine = this.build(this.level);
@@ -44,10 +53,13 @@ export class Game {
   private build(level: Level): Engine {
     // Messages from a level that was left (a poll still in flight) must not reach the browser.
     const send = (m: ServerMsg) => {
-      if (this.engine === undefined || this.engine === engine) this.broadcast(m);
+      if (this.engine !== undefined && this.engine !== engine) return;
+      this.broadcast(m);
+      const done = goalsIn(level.target_connections ?? [], m);
+      if (done.length) this.progress.done(level.id, done);
     };
     const source = this.mode === 'docker' ? new DockerSource(level) : new SimSource(level);
-    const engine: Engine = new Engine(level, source, send, undefined, this.levels.map(summary));
+    const engine: Engine = new Engine(level, source, send);
     if (this.mode === 'docker') {
       this.terminals = new DockerTerminals(level, (c, s, p) => engine.findEdge(c, s, p), {
         output: (tab, text) => send({ type: 'term', tab, text }),
@@ -66,14 +78,21 @@ export class Game {
 
   /** What a browser gets when it connects. */
   greet(): ServerMsg[] {
-    if (this.loading) return [this.engine.snapshot(), this.loading];
-    return [this.engine.snapshot(), ...this.engine.greet()];
+    const known: ServerMsg[] = [{ type: 'roadmap', roadmap: this.roadmap }, { type: 'progress', progress: this.progress.data }];
+    if (this.loading) return [...known, this.engine.snapshot(), this.loading];
+    return [...known, this.engine.snapshot(), ...this.engine.greet()];
   }
 
-  /** Plays a level from the start (also the current one: that resets its machines). */
-  async play(id: string) {
+  /** Plays a level from the start (also the current one: that resets its machines). `retry`: a new attempt at the score. */
+  async play(id: string, retry = false) {
     const level = this.levels.find((l) => l.id === id);
-    if (level) await this.load(level, true);
+    if (!level || this.busy) return;
+    // The old engine must be silent first, or what it still sees would count for the new attempt.
+    if (retry) {
+      this.engine.stop();
+      this.progress.retry(id);
+    }
+    await this.load(level, true);
   }
 
   private async load(level: Level, fresh: boolean) {

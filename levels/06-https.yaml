@@ -1,6 +1,8 @@
 id: 06-https
 title: The padlock
 topic: HTTPS, redirects, certificates and who signs them
+skills: [tls, http]
+proves: Inspects TLS certificates and fixes trust and name errors
 brief: >
   shop.lab uses HTTPS. The connection is encrypted, but encryption alone doesn't tell you *who* you are
   talking to. That's what certificates are for. Read one, find out why curl doesn't trust it, and fix the

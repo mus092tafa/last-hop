@@ -1,7 +1,7 @@
 // Polling loop: topology + `ss` from every machine → correlated edges → diffs.
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
 import { commandGoals } from '../../shared/goals.ts';
-import type { ClientMsg, LevelSummary, MapNode, ServerMsg } from '../../shared/protocol.ts';
+import type { ClientMsg, MapNode, ServerMsg } from '../../shared/protocol.ts';
 import { processCommandLog } from './commandLog.ts';
 import { correlate, listeningPorts } from './correlate.ts';
 import { resolveRecord, type Level } from './level.ts';
@@ -32,7 +32,6 @@ export class Engine {
     private source: MachineSource,
     private broadcast: (msg: ServerMsg) => void,
     private shell: ShellRunner | null = source instanceof SimSource ? source : null,
-    private levels: LevelSummary[] = [],
   ) {
     this.state = new MapState(broadcast);
   }
@@ -114,7 +113,6 @@ export class Engine {
     return {
       type: 'snapshot',
       level: { id: this.level.id, title: this.level.title, brief: this.level.brief },
-      levels: this.levels,
       zones: this.state.zones,
       nodes: [...this.state.nodes.values()],
       edges: this.state.allEdges(),

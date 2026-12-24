@@ -1,0 +1,79 @@
+id: 14-packets
+title: Listening in
+topic: tcpdump, TCP handshakes, passwords in plain text
+skills: [packets, firewalls]
+proves: Captures traffic with tcpdump and shows what unencrypted HTTP gives away
+brief: >
+  Something keeps calling web-01, day and night. The logs don't say what it is. Look at the packets
+  themselves, and find out who it is and what secret it shouts across the network.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: old-box
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    chatter: { to: web-01, path: /backup, auth: "backup:autumn-rain" } # asks for this page every 2 seconds
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 22
+    label: "Go to where the packets arrive"
+    command: ssh web-01
+    about: "You can only capture packets that pass your own network card. So log in to web-01 and listen there."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Catch some web traffic"
+    command: sudo tcpdump -n -c 6 tcp port 80
+    match: 'tcpdump\b.*(port|host)'
+    expect: '10\.10\.0\.66'
+    about: "`tcpdump` prints packets as they arrive. Filter for port 80, or you'll mostly see your own SSH session. `-c` stops after that many packets. Each line reads: sender > receiver."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Watch only the caller"
+    command: sudo tcpdump -n -c 4 src host 10.10.0.66
+    match: 'tcpdump\b.*src.*10\.10\.0\.66'
+    expect: 'Flags \[S\]'
+    about: "Filter for packets *from* that address. A new connection starts with `Flags [S]` (SYN: may I talk to you?). Then come `[.]` (heard you), `[P.]` (data) and `[F.]` (goodbye)."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read what it says"
+    command: sudo tcpdump -n -A -c 8 src host 10.10.0.66
+    match: 'tcpdump\b.*-\w*A'
+    expect: 'Authorization: Basic'
+    about: "`-A` prints the contents as text. It's plain HTTP, so the whole request is readable. Look for the `Authorization` header: that's a login."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Decode the password"
+    command: echo YmFja3VwOmF1dHVtbi1yYWlu | base64 -d
+    match: 'base64\s+(-d|--decode)'
+    expect: 'backup:autumn-rain'
+    about: "It looks encrypted, but it's only Base64: another way to write the same text. Copy the word after `Basic` and decode it. Anyone on the path could do this, which is why logins need HTTPS."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Shut the caller out"
+    command: sudo iptables -A INPUT -s 10.10.0.66 -p tcp --dport 80 -j DROP
+    match: 'iptables\s.*INPUT.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "Block that one address with a firewall rule. The password has to be changed as well: once it was sent in the open, it's not a secret any more."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Make sure others still get in"
+    command: curl http://web-01/
+    about: "Back on the laptop, fetch the page. A good block stops the one you meant, and nobody else."

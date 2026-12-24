@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { allLevels, levelScore, totals } from '../../shared/score.ts';
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
 import { Guide } from './panels/Guide.tsx';
-import { Levels } from './panels/Levels.tsx';
+import { Cv } from './panels/Cv.tsx';
+import { Roadmap } from './panels/Roadmap.tsx';
 import { ConnectionLog } from './panels/ConnectionLog.tsx';
 import { Terminal } from './panels/Terminal.tsx';
 import { Tutor } from './panels/Tutor.tsx';
-import { loadDone, useNetwork } from './useNetwork.ts';
+import { useNetwork } from './useNetwork.ts';
 
 function readPref<T>(key: string, fallback: T): T {
   try {
@@ -46,11 +48,11 @@ function Splitter({ dir, onDrag }: { dir: 'col' | 'row'; onDrag: (delta: number)
 }
 
 export function App() {
-  const { state, send, term, askTutor, tutorSay, resetProgress } = useNetwork();
+  const { state, send, term, askTutor, tutorSay } = useNetwork();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => readPref('netgame.theme', 'dark'));
   const [sizes, setSizes] = useState(() => readPref('netgame.panels', { side: 440, tutor: 260, log: 190 }));
   const [activeTab, setActiveTab] = useState<string | null>(null);
-  const [showLevels, setShowLevels] = useState(false);
+  const [page, setPage] = useState<'roadmap' | 'cv' | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [start] = useState(Date.now());
   // Lets the tasks panel type into the terminal: tab → (command, press Enter?).
@@ -85,23 +87,32 @@ export function App() {
     return () => clearTimeout(t);
   }, [state.justAchieved, state.achieved, state.targets.length, task, pick]);
 
-  // The guide's instructions include what the player has finished; only the browser knows that.
+  // The guide's instructions include the task the player has picked.
   useEffect(() => {
-    if (state.connected && levelId) send({ type: 'progress', level: levelId, done: [...state.achieved], task });
-  }, [state.connected, levelId, state.achieved, task, send]);
+    if (state.connected && levelId) send({ type: 'task', task });
+  }, [state.connected, levelId, task, send]);
 
-  const levelIndex = state.levels.findIndex((l) => l.id === levelId);
-  const nextLevel = state.targets.length > 0 && state.achieved.size === state.targets.length ? state.levels[levelIndex + 1] : undefined;
+  const levels = useMemo(() => allLevels(state.roadmap), [state.roadmap]);
+  const levelIndex = levels.findIndex((l) => l.id === levelId);
+  const result = levelId ? state.progress.levels[levelId] : undefined;
+  const hints = useMemo(() => new Set(result?.hints), [result]);
+  const sum = totals(state.roadmap, state.progress);
+  const nextLevel = state.targets.length > 0 && state.achieved.size === state.targets.length ? levels[levelIndex + 1] : undefined;
   const play = useCallback(
-    (id: string) => {
-      setShowLevels(false);
-      send({ type: 'level', id });
+    (id: string, retry = false) => {
+      setPage(null);
+      if (retry) {
+        writePref(`netgame.task.${id}`, 0);
+        if (id === levelId) setPicked(0);
+      }
+      send({ type: 'level', id, retry });
     },
-    [send],
+    [send, levelId],
   );
+  // Only commands the player has already seen or used: the others are worth points.
   const suggestions = useMemo(
-    () => [...new Set([...state.targets.flatMap((t) => [...(t.go ?? []), ...(t.command ? [t.command] : [])]), 'ss -tunap', 'exit'])].filter((c) => c.length < 34).slice(0, 10),
-    [state.targets],
+    () => [...new Set([...state.targets.flatMap((t, i) => (t.command && (state.achieved.has(i) || hints.has(i)) ? [t.command] : [])), 'ss -tunap', 'exit'])].filter((c) => c.length < 34).slice(0, 10),
+    [state.targets, state.achieved, hints],
   );
 
   useEffect(() => {
@@ -137,7 +148,8 @@ export function App() {
           </div>
         </div>
         <div className="top-actions">
-          <button className="top-btn" onClick={() => setShowLevels(true)}>LEVELS</button>
+          <button className="top-btn" onClick={() => setPage('roadmap')}>ROADMAP <span className="muted">{sum.points}/{sum.max}</span></button>
+          <button className="top-btn" onClick={() => setPage('cv')}>MY CV</button>
           <button className={`top-btn ${showGuide ? 'on' : ''}`} onClick={() => setShowGuide((g) => !g)}>✦ GUIDE</button>
         </div>
         <div className="top-status">
@@ -164,10 +176,10 @@ export function App() {
             task={task}
             onTask={pick}
             next={nextLevel && { title: nextLevel.title, play: () => play(nextLevel.id) }}
-            onResetProgress={() => {
-              resetProgress();
-              pick(0);
-            }}
+            hints={hints}
+            score={{ now: levelScore(state.targets.length, result), best: result?.best ?? 0 }}
+            onHint={(i) => levelId && send({ type: 'hint', level: levelId, task: i })}
+            onRetry={() => levelId && play(levelId, true)}
           />
           <Splitter dir="row" onDrag={(d) => resize('log', -d, 60, 500)} />
           <ConnectionLog rows={state.log} start={start} />
@@ -191,8 +203,11 @@ export function App() {
         </section>
       </main>
       {showGuide && <Guide status={state.guide} bus={term} theme={theme} send={send} onClose={() => setShowGuide(false)} />}
-      {showLevels && (
-        <Levels levels={state.levels} current={levelId} doneOf={(id) => loadDone(id).size} mode={state.mode} onPlay={play} onClose={() => setShowLevels(false)} />
+      {page === 'roadmap' && (
+        <Roadmap roadmap={state.roadmap} progress={state.progress} current={levelId} mode={state.mode} onPlay={play} onClose={() => setPage(null)} />
+      )}
+      {page === 'cv' && (
+        <Cv roadmap={state.roadmap} progress={state.progress} onSave={(profile) => send({ type: 'profile', profile })} onRoadmap={() => setPage('roadmap')} onClose={() => setPage(null)} />
       )}
       {state.loading && (
         <div className="modal-back">

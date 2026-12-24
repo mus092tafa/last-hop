@@ -1,0 +1,96 @@
+id: 11-firewall
+title: Build a wall
+topic: iptables rules, rule order, DROP and REJECT
+skills: [firewalls]
+proves: Writes iptables rules that let one machine in and keep the rest out
+brief: >
+  cache-01 has no password and answers anyone in the office. Only app-01 should reach it. Put a firewall on
+  cache-01, rule by rule, and test it from both sides.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis-server, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: cache-01
+    kind: command
+    label: "Show that anyone can get in"
+    command: redis-cli -h cache-01 ping
+    match: '^redis-cli\b'
+    expect: '^PONG'
+    about: "Start by proving the problem. Your laptop has no business with this Redis cache, and still it answers."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Look at the rules it has now"
+    command: sudo iptables -L INPUT -n
+    match: 'iptables\s.*-[LS]'
+    expect: 'policy ACCEPT|-P INPUT ACCEPT'
+    about: "On cache-01, list the `INPUT` chain: the rules for incoming packets. It's empty, and `policy ACCEPT` means that whatever no rule catches gets in."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Let app-01 in"
+    command: sudo iptables -A INPUT -p tcp --dport 6379 -s 10.10.0.20 -j ACCEPT
+    match: 'iptables\s.*INPUT.*10\.10\.0\.20.*ACCEPT'
+    about: "First the exception. `-s` is the source address: app-01's. The rule accepts its packets to Redis' port. It changes nothing yet, because everybody is still let in."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Keep everybody else out"
+    command: sudo iptables -A INPUT -p tcp --dport 6379 -j DROP
+    match: 'iptables\s.*-[AI]\s+INPUT.*6379.*DROP'
+    about: "The same rule without a source, and with `DROP`. Rules are read from top to bottom and the first match wins, so app-01 is accepted before it ever gets here."
+  - from: laptop
+    to: cache-01
+    port: 6379
+    kind: timeout
+    label: "Test it as an outsider"
+    command: nc -zv -w 3 cache-01 6379
+    about: "From the laptop, test the port. `DROP` throws packets away without a word, so you wait for nothing. Set a time limit."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Test it as a friend"
+    command: redis-cli -h cache-01 ping
+    match: '^redis-cli\b'
+    expect: '^PONG'
+    about: "A firewall that blocks everybody is easy. Make sure the one machine that needs the cache can still use it."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Number your rules"
+    command: sudo iptables -L INPUT -n --line-numbers
+    match: 'iptables\s.*--line'
+    expect: '^2\s+DROP'
+    about: "`--line-numbers` shows each rule's position. You need the number to replace or delete a rule without typing it all again."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Say no out loud"
+    command: sudo iptables -R INPUT 2 -p tcp --dport 6379 -j REJECT
+    match: 'iptables\s.*INPUT.*REJECT'
+    about: "`REJECT` also blocks, but it answers \"no\". Inside a company that's kinder: people see the error at once instead of waiting. Replace rule 2 with `-R`."
+  - from: laptop
+    to: cache-01
+    port: 6379
+    kind: refused
+    label: "Feel the difference"
+    command: nc -zv -w 3 cache-01 6379
+    about: "Same test from the laptop. This time the answer is instant. \"Refused\" can mean a closed port, but also a firewall that says no."

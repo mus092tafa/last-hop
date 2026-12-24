@@ -1,9 +1,8 @@
 // WebSocket client + map store. Applies the backend's diffs and keeps short-lived visuals
 // (fading edges, failed attempts, pings, DNS flashes) alive for their display time.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { edgeGoals, eventGoals, nodeGoals } from '../../shared/goals.ts';
 import type {
-  ClientMsg, GuideStatus, LevelInfo, LevelSummary, MapEdge, MapEvent, MapNode, ServerMsg, ShellInfo, TargetConnection, Zone,
+  ClientMsg, GuideStatus, LevelInfo, MapEdge, MapEvent, MapNode, Progress, Roadmap, ServerMsg, ShellInfo, TargetConnection, Zone,
 } from '../../shared/protocol.ts';
 
 export interface ViewEdge extends MapEdge {
@@ -48,7 +47,9 @@ export interface NetState {
   shells: ShellInfo[];
   log: LogRow[];
   tutor: TutorMsg[];
-  levels: LevelSummary[];
+  roadmap: Roadmap;
+  /** Results of every level, as the server keeps them. */
+  progress: Progress;
   /** A level is being set up (or failed to). */
   loading: { id: string; title: string; error?: string } | null;
   guide: GuideStatus;
@@ -77,7 +78,8 @@ const initial = (): NetState => ({
   shells: [],
   log: [],
   tutor: [],
-  levels: [],
+  roadmap: { stages: [], skills: [] },
+  progress: { levels: {}, profile: { name: '', headline: '', about: '', contact: '' } },
   loading: null,
   guide: { state: 'off' },
   run: 0,
@@ -86,22 +88,20 @@ const initial = (): NetState => ({
 let rowSeq = 0;
 let tutorSeq = 1;
 
-/** Finished tasks are remembered per level in this browser. */
-const doneKey = (level: string) => `netgame.done.${level}`;
-export function loadDone(level: string): Set<number> {
+/** Older versions kept finished tasks in the browser. Hands them over once; the server keeps them now. */
+function oldProgress(): Record<string, number[]> | null {
   try {
-    return new Set(JSON.parse(localStorage.getItem(doneKey(level)) ?? '[]') as number[]);
+    if (localStorage.getItem('netgame.imported')) return null;
+    localStorage.setItem('netgame.imported', '1');
+    const PRE = 'netgame.done.';
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith(PRE));
+    return keys.length ? Object.fromEntries(keys.map((k) => [k.slice(PRE.length), JSON.parse(localStorage.getItem(k)!) as number[]])) : null;
   } catch {
-    return new Set();
+    return null;
   }
 }
-function saveDone(level: string, done: Set<number>) {
-  try {
-    localStorage.setItem(doneKey(level), JSON.stringify([...done]));
-  } catch {
-    /* private window: progress just isn't kept */
-  }
-}
+
+const doneIn = (p: Progress, level: string | undefined) => new Set((level && p.levels[level]?.done) || []);
 
 const TERM_KEEP = 256 * 1024;
 
@@ -159,11 +159,11 @@ export function useNetwork() {
         const addLog = (row: Omit<LogRow, 'id' | 't'>) => {
           s.log = [...s.log.slice(-199), { ...row, id: ++rowSeq, t: Date.now() }];
         };
-        const achieve = (goals: number[]) => {
-          const hits = goals.filter((i) => !s.achieved.has(i));
+        /** The server says which tasks are done; new ones get a moment of attention. */
+        const achieve = (done: Set<number>) => {
+          const hits = [...done].filter((i) => !s.achieved.has(i) && i < s.targets.length);
+          s.achieved = done;
           if (!hits.length) return;
-          s.achieved = new Set([...s.achieved, ...hits]);
-          if (s.level) saveDone(s.level.id, s.achieved);
           s.justAchieved = new Set([...s.justAchieved, ...hits]);
           later(1600, () => setState((p) => {
             const j = new Set(p.justAchieved);
@@ -185,25 +185,30 @@ export function useNetwork() {
               nodes: new Map(msg.nodes.map((n) => [n.id, n])),
               edges: new Map(msg.edges.map((e) => [e.id, e])),
               targets: msg.targets,
-              achieved: new Set([...loadDone(msg.level.id)].filter((i) => i < msg.targets.length)),
+              achieved: doneIn(prev.progress, msg.level.id),
               shells: msg.shells,
-              levels: msg.levels,
+              roadmap: prev.roadmap,
+              progress: prev.progress,
               guide: prev.guide,
               run: prev.run + 1,
               tutor: prev.level?.id === msg.level.id && prev.tutor.length
                 ? prev.tutor
                 : [{ id: ++tutorSeq, from: 'tutor', text: `**${msg.level.title}**\n\n${msg.level.brief}\n\n${msg.terminal === 'pty' ? 'The terminal is a real bash shell on your laptop: anything you type runs for real.' : 'Type `help` in the terminal to see what you can do.'} Hover any line on the map, or press "Explain this" on it, and I'll walk you through it.` }],
             });
-            msg.edges.forEach((e) => achieve(edgeGoals(s.targets, e)));
-            msg.nodes.forEach((n) => achieve(nodeGoals(s.targets, n)));
             break;
           }
+          case 'roadmap':
+            s.roadmap = msg.roadmap;
+            break;
+          case 'progress':
+            s.progress = msg.progress;
+            achieve(doneIn(msg.progress, s.level?.id));
+            break;
           case 'zones':
             s.zones = msg.zones;
             break;
           case 'node':
             s.nodes = new Map(s.nodes).set(msg.node.id, msg.node);
-            achieve(nodeGoals(s.targets, msg.node));
             break;
           case 'node-removed': {
             s.nodes = new Map(s.nodes);
@@ -224,7 +229,6 @@ export function useNetwork() {
                 category: e.category,
                 edgeId: e.id,
               });
-              achieve(edgeGoals(s.targets, e));
             }
             break;
           }
@@ -267,7 +271,6 @@ export function useNetwork() {
               }),
             );
             const from = host(s, ev.from, ev.from);
-            const goals = eventGoals(s.targets, ev);
             if (ev.kind === 'failed') {
               const to = ev.to ? host(s, ev.to, ev.target) : ev.target;
               const why = { refused: 'Connection refused', timeout: 'No answer (blocked?)', 'no-route': 'No route to host', 'unknown-host': 'Could not resolve host' }[ev.reason];
@@ -277,15 +280,13 @@ export function useNetwork() {
             } else {
               addLog({ src: from, dst: `${host(s, ev.to, ev.to)}:53`, proto: 'DNS', info: `Query A ${ev.name} → ${ev.ok ? 'answer' : 'NXDOMAIN'}`, category: 'dns', eventId: ev.id });
             }
-            achieve(goals);
             break;
           }
           case 'shells':
             s.shells = msg.shells;
             break;
           case 'goals':
-            achieve(msg.done);
-            break;
+            break; // the server counts them and sends 'progress'
           case 'level-loading':
             s.loading = { id: msg.id, title: msg.title, error: msg.error };
             break;
@@ -312,6 +313,10 @@ export function useNetwork() {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(`${proto}://${location.host}/ws`);
       wsRef.current = ws;
+      ws.onopen = () => {
+        const done = oldProgress();
+        if (done) ws.send(JSON.stringify({ type: 'import', done } satisfies ClientMsg));
+      };
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ServerMsg;
         // The simulator's `clear` sends '\x1bclear'.
@@ -358,12 +363,5 @@ export function useNetwork() {
     }));
   }, []);
 
-  const resetProgress = useCallback(() => {
-    setState((p) => {
-      if (p.level) saveDone(p.level.id, new Set());
-      return { ...p, achieved: new Set(), justAchieved: new Set() };
-    });
-  }, []);
-
-  return { state, send, term, askTutor, tutorSay, resetProgress };
+  return { state, send, term, askTutor, tutorSay };
 }

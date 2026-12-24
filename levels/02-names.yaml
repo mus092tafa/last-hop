@@ -1,6 +1,8 @@
 id: 02-names
 title: What's in a name
 topic: DNS records, reverse lookups, stale entries
+skills: [dns]
+proves: Queries DNS records, follows aliases, and spots stale entries
 brief: >
   Machines find each other by IP address, but people use names. The machine "dns" keeps the office's
   phone book. Ask it questions with `dig`, and find the entry that leads nowhere.

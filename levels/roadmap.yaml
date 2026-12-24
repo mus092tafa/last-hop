@@ -1,0 +1,42 @@
+# The road map: stages in order, and the levels of each stage in order.
+# Every level file must be listed exactly once. Its position here is its level number.
+stages:
+  - id: foundations
+    title: Foundations
+    about: Addresses, ports and the programs that listen on them.
+    levels: [01-first-hops, 09-addresses, 03-service-down]
+  - id: web
+    title: Names and the web
+    about: How a name becomes an address, and what a web server answers.
+    levels: [02-names, 10-http]
+  - id: security
+    title: Access and protection
+    about: Getting in safely, and keeping others out.
+    levels: [04-bastion, 11-firewall, 06-https]
+  - id: networks
+    title: Between networks
+    about: Routers, return paths and shared addresses.
+    levels: [12-routing, 13-port-forwarding]
+  - id: systems
+    title: Behind the site
+    about: Load balancers, caches and databases.
+    levels: [05-load-balancer, 07-data-layer]
+  - id: detective
+    title: Troubleshooting
+    about: Several faults, no map of where they are. Use everything.
+    levels: [14-packets, 08-outage, 15-final]
+
+# Each level names the skills it trains. The CV rates a skill by the scores of those levels.
+skills:
+  - { id: addressing, name: "IP addressing", about: "IP addresses, subnets, interfaces and neighbours" }
+  - { id: ports, name: "Ports and services", about: "Listening ports, bind addresses, starting and checking services" }
+  - { id: dns, name: "DNS", about: "Records, aliases, reverse lookups, stale entries" }
+  - { id: http, name: "HTTP", about: "Requests, status codes, redirects, virtual hosts" }
+  - { id: ssh, name: "SSH and remote access", about: "Remote shells, bastions, jumps and tunnels" }
+  - { id: firewalls, name: "Firewalls", about: "Reading and writing iptables rules" }
+  - { id: tls, name: "TLS certificates", about: "Certificates, trust and name checks" }
+  - { id: routing, name: "Routing and NAT", about: "Routes, return paths, port forwarding" }
+  - { id: scaling, name: "Load balancing", about: "Backends and health checks" }
+  - { id: data, name: "Data services", about: "Reaching and checking Redis and PostgreSQL" }
+  - { id: packets, name: "Packet analysis", about: "Capturing and reading traffic with tcpdump" }
+  - { id: troubleshooting, name: "Troubleshooting", about: "Finding faults layer by layer" }

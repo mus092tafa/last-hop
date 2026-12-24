@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { MapNode, TargetConnection, Zone } from '../../../shared/protocol.ts';
 import { CATEGORY_LABEL } from '../../../shared/services.ts';
+import { HINT_FACTOR } from '../../../shared/score.ts';
+import { Stars } from '../panels/Roadmap.tsx';
 import { Inline } from '../panels/Tutor.tsx';
 import type { ViewEdge } from '../useNetwork.ts';
 import type { LineItem } from './lines.tsx';
@@ -141,7 +143,7 @@ function goalSub(t: TargetConnection, name: (id: string) => string) {
 }
 
 /** The level's tasks: pick any one, read what it teaches, and get its command. */
-export function Tasks({ targets, achieved, selected, onSelect, chain, name, onExplainCommand, onTypeCommand, onReset, next }: {
+export function Tasks({ targets, achieved, selected, onSelect, chain, name, onExplainCommand, onTypeCommand, hints, score, onHint, onRetry, next }: {
   targets: TargetConnection[];
   achieved: Set<number>;
   selected: number;
@@ -151,7 +153,10 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
   name: (id: string) => string;
   onExplainCommand: (command: string) => void;
   onTypeCommand: (command: string) => void;
-  onReset: () => void;
+  hints: Set<number>;
+  score: { now: number; best: number };
+  onHint: (i: number) => void;
+  onRetry: () => void;
   next?: { title: string; play: () => void };
 }) {
   const [open, setOpen] = useState(true);
@@ -159,10 +164,13 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
   const t = targets[selected];
   const done = achieved.has(selected);
   const here = chain[chain.length - 1];
+  const shown = done || hints.has(selected);
+  const all = achieved.size === targets.length;
+  const worth = 100 / targets.length;
   return (
     <div className="tasks panel-box" onPointerDown={(e) => e.stopPropagation()}>
       <div className="box-title">
-        TASKS <span className="muted">{achieved.size}/{targets.length} done</span>
+        TASKS <span className="muted">{achieved.size}/{targets.length} done</span> <span className="task-score" title={`This attempt. Your best: ${score.best}`}>{score.now} pts</span>
         <span className="tasks-nav">
           <button disabled={selected <= 0} onClick={() => onSelect(selected - 1)} aria-label="Previous task">‹</button>
           <button disabled={selected >= targets.length - 1} onClick={() => onSelect(selected + 1)} aria-label="Next task">›</button>
@@ -200,16 +208,25 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
                   </span>
                 )}
               </div>
+              {shown ? (
+              <>
               <code className="task-cmd">{t.command}</code>
               <div className="task-actions">
                 <button className="chip" onClick={() => onTypeCommand(t.command!)} title="Puts the command in the terminal. Press Enter to run it.">Type it</button>
                 <button className="chip" onClick={() => onExplainCommand(t.command!)}>What does it mean?</button>
               </div>
+              </>
+              ) : (
+                <div className="task-actions">
+                  <button className="chip" onClick={() => onHint(selected)}>Show the command (−{Math.round(worth * (1 - HINT_FACTOR))} pts)</button>
+                </div>
+              )}
             </>
           )}
+          {all && <div className="task-result"><Stars score={score.now} /> <b>{score.now} points</b>{score.best > score.now ? <span className="muted"> · best {score.best}</span> : null}</div>}
           {next && <button className="btn" onClick={next.play}>Next level: {next.title}</button>}
-          {achieved.size === targets.length && <div className="goal-sub">All tasks done. Replay any of them, or keep exploring: every command works.</div>}
-          {achieved.size > 0 && <button className="task-reset" onClick={onReset}>Reset progress</button>}
+          {all && <div className="goal-sub">Level finished. It's on your CV now. Keep exploring if you like: every command works.</div>}
+          {achieved.size > 0 && <button className="task-reset" onClick={onRetry} title="Starts at 0 points with fresh machines. Your best score stays.">New attempt</button>}
         </div>
       )}
     </div>

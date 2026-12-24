@@ -129,6 +129,42 @@ export interface LevelSummary {
   /** What it teaches, in a few words. */
   topic: string;
   tasks: number;
+  /** Skill ids it trains. */
+  skills: string[];
+  /** What finishing it shows (a line on the CV). */
+  proves: string;
+  /** Command-line tools its tasks use. */
+  tools: string[];
+}
+
+export interface Roadmap {
+  stages: { id: string; title: string; about: string; levels: LevelSummary[] }[];
+  skills: { id: string; name: string; about: string }[];
+}
+
+/** One level's results. The score is worked out in shared/score.ts. */
+export interface LevelProgress {
+  /** Tasks done in the current attempt. */
+  done: number[];
+  /** Tasks whose command was shown before they were done. */
+  hints: number[];
+  /** Best score so far, over all attempts. */
+  best: number;
+  /** When every task was done for the first time (epoch ms). */
+  finishedAt?: number;
+}
+
+export interface Profile {
+  name: string;
+  headline: string;
+  about: string;
+  contact: string;
+}
+
+/** Everything the player has achieved. Kept by the server in .netgame/progress.json. */
+export interface Progress {
+  levels: Record<string, LevelProgress>;
+  profile: Profile;
 }
 
 /** The guide window: Claude Code, running in its own container. */
@@ -142,7 +178,6 @@ export type ServerMsg =
   | {
       type: 'snapshot';
       level: LevelInfo;
-      levels: LevelSummary[];
       zones: Zone[];
       nodes: MapNode[];
       edges: MapEdge[];
@@ -163,6 +198,8 @@ export type ServerMsg =
   /** Terminal output. `replay` = the recent history of a real shell, sent on connect (replaces the screen). */
   | { type: 'term'; tab: string; text: string; replay?: boolean }
   | { type: 'tutor'; text: string }
+  | { type: 'roadmap'; roadmap: Roadmap }
+  | { type: 'progress'; progress: Progress }
   /** Tasks that a finished command completed (kind 'command'). */
   | { type: 'goals'; done: number[] }
   /** A level is being set up (`id`), or that failed (`error`). A snapshot follows when it's ready. */
@@ -175,10 +212,15 @@ export type ClientMsg =
   /** Keystrokes / pasted text for a real shell. */
   | { type: 'term-input'; tab: string; data: string }
   | { type: 'term-resize'; tab: string; cols: number; rows: number }
-  /** Play a level. The current level's id sets it up again from scratch. */
-  | { type: 'level'; id: string }
-  /** The browser keeps the progress; the guide wants to know it. */
-  | { type: 'progress'; level: string; done: number[]; task: number }
+  /** Play a level with fresh machines. `retry`: also start a new attempt at its score. */
+  | { type: 'level'; id: string; retry?: boolean }
+  /** The task picked in the tasks panel (the guide wants to know it). */
+  | { type: 'task'; task: number }
+  /** The player looked at a task's command. */
+  | { type: 'hint'; level: string; task: number }
+  | { type: 'profile'; profile: Profile }
+  /** Finished tasks that an older version of the game kept in the browser. */
+  | { type: 'import'; done: Record<string, number[]> }
   | { type: 'guide-open' }
   | { type: 'guide-input'; data: string }
   | { type: 'guide-resize'; cols: number; rows: number }

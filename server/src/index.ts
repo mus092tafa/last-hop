@@ -10,10 +10,11 @@ import type { ClientMsg, ServerMsg } from '../../shared/protocol.ts';
 import { Game } from './game.ts';
 import { Guide } from './guide.ts';
 import { describeGame } from './guideState.ts';
-import { loadLevels } from './level.ts';
+import { loadLevels, loadRoadmap } from './level.ts';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
-const dataDir = resolve(root, '.netgame');
+// Tests use another folder, so they can't touch the player's results.
+const dataDir = resolve(root, process.env.NETGAME_DATA ?? '.netgame');
 const mode = process.env.NETGAME_MODE === 'docker' || process.argv.includes('--docker') ? 'docker' : 'sim';
 const port = Number(process.env.NETGAME_PORT ?? 8787);
 // Whoever reaches the game gets a shell and the player's guide, so it only listens on this computer.
@@ -29,11 +30,12 @@ if (process.argv.includes('--prepare-guide')) {
   process.exit(0);
 }
 
-const game = new Game(loadLevels(resolve(root, 'levels')), mode, dataDir, broadcast, process.env.NETGAME_LEVEL);
-let progress = { level: '', done: [] as number[], task: 0 };
+const levelDir = resolve(root, 'levels');
+const levels = loadLevels(levelDir);
+const game = new Game(levels, loadRoadmap(levelDir, levels), mode, dataDir, broadcast, process.env.NETGAME_LEVEL);
+let task = 0;
 const writeState = () => {
-  const mine = progress.level === game.level.id ? progress : { done: [], task: 0 };
-  guide.writeState(describeGame(game.level, game.engine, mine));
+  guide.writeState(describeGame(game.level, game.engine, game.progress.level(game.level.id), task));
 };
 writeState();
 setInterval(() => guide.status.state === 'running' && writeState(), 500).unref();
@@ -93,10 +95,16 @@ wss.on('connection', (ws) => {
     }
     switch (msg.type) {
       case 'level':
-        return void game.play(msg.id);
-      case 'progress':
-        progress = { level: msg.level, done: msg.done, task: msg.task };
+        return void game.play(msg.id, msg.retry === true);
+      case 'task':
+        task = msg.task;
         return;
+      case 'hint':
+        return game.progress.hint(msg.level, msg.task);
+      case 'profile':
+        return game.progress.profile(msg.profile);
+      case 'import':
+        return game.progress.import(msg.done);
       case 'guide-open':
         writeState();
         return void guide.open();

@@ -3,7 +3,7 @@ FROM debian:bookworm-slim
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      iproute2 procps iputils-ping netcat-openbsd telnet curl wget ca-certificates dnsutils \
+      iproute2 procps iputils-ping netcat-openbsd telnet curl wget ca-certificates dnsutils tcpdump traceroute ipcalc \
       openssh-server openssh-client \
       nginx-light postgresql postgresql-client dnsmasq haproxy redis-server redis-tools iptables sudo less vim-tiny nano openssl \
  && rm -rf /var/lib/apt/lists/* \
@@ -18,7 +18,7 @@ RUN useradd -m -s /bin/bash dev \
  && printf 'Host *\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n' > /home/dev/.ssh/config \
  && chown -R dev:dev /home/dev/.ssh && chmod 700 /home/dev/.ssh && chmod 600 /home/dev/.ssh/* \
  && printf 'PasswordAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/netgame.conf \
- && echo 'dev ALL=(ALL) NOPASSWD: /usr/local/bin/systemctl, /usr/bin/systemctl, /usr/sbin/service, /usr/local/bin/svc, /usr/sbin/iptables' > /etc/sudoers.d/dev
+ && echo 'dev ALL=(ALL) NOPASSWD: /usr/local/bin/systemctl, /usr/bin/systemctl, /usr/sbin/service, /usr/local/bin/svc, /usr/sbin/iptables, /usr/bin/ip, /usr/sbin/ip, /usr/bin/tcpdump, /usr/sbin/tcpdump' > /etc/sudoers.d/dev
 
 # HTTPS level: a small certificate authority of our own, and a certificate it signed for shop.lab.
 # Machines don't trust this CA by default; that's what the level is about.

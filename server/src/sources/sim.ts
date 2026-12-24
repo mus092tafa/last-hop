@@ -6,6 +6,7 @@ import { lookupService } from '../../../shared/services.ts';
 import { parseCommand } from '../commandLog.ts';
 import { edgeId } from '../correlate.ts';
 import { resolveRecord, type Level, type LevelMachine } from '../level.ts';
+import { httpHead, httpRequest, inSubnet, ipcalc, iptables, isIp, sitePage, verdict, type Rule } from './simNet.ts';
 import type { BareNode, MachineSource } from './source.ts';
 
 interface SimService {
@@ -20,8 +21,12 @@ interface SimMachine {
   def: LevelMachine;
   running: boolean;
   services: SimService[];
-  /** Ports dropped by the firewall (iptables can change it). */
-  drop: Set<number>;
+  /** Firewall and NAT rules (iptables changes them). */
+  rules: Rule[];
+  /** Extra routes: subnet → gateway address. */
+  routes: Map<string, string>;
+  /** Addresses this machine has talked to directly (its ARP table). */
+  neighbours: Set<string>;
   /** ssh -L tunnels: local port → where they come out. */
   tunnels: Map<number, { via: string; host: string; port: number }>;
   /** What redis-server stores. */
@@ -69,7 +74,8 @@ export interface ShellRunner {
 }
 
 type Reach =
-  | { ok: true; target: string; ip: string }
+  /** `served`: the machine and port that really answer, when a router passes the connection on. */
+  | { ok: true; target: string; ip: string; served?: { id: string; port: number } }
   | { ok: false; reason: 'unknown-host' | 'no-route' | 'timeout' | 'refused'; target?: string; ip?: string };
 
 const HELP = `Commands you can try:
@@ -81,9 +87,12 @@ const HELP = `Commands you can try:
   psql -h host -U user [-c sql] connect to PostgreSQL (\\q to quit)
   redis-cli -h host ping|set|get
   systemctl start|stop|status <service>   e.g. nginx, sshd, postgres
-  iptables -L | -D ...          firewall rules
+  iptables -L | -A | -D ...     firewall rules (-t nat: address rewriting)
+  tcpdump -n -c 5 port 80       look at packets
+  traceroute -n host            the routers on the way
+  ipcalc address/bits           subnet arithmetic
   ss -tunap                     list this machine's sockets (what the map reads!)
-  ip a | hostname | whoami | clear | exit
+  ip addr | ip route | ip neigh | hostname | whoami | clear | exit
 `;
 
 export class SimSource implements MachineSource, ShellRunner {
@@ -106,12 +115,25 @@ export class SimSource implements MachineSource, ShellRunner {
           running: s.running ?? true,
           bind: s.bind,
         })),
-        drop: new Set(m.firewall?.drop ?? []),
+        rules: this.startRules(m),
+        routes: new Map(),
+        neighbours: new Set(),
         tunnels: new Map(),
         redis: new Map(),
       });
       if (m.terminal) this.tabs.set(m.id, { id: m.id, hops: [{ machine: m.id, user: m.user, conn: null }] });
     }
+  }
+
+  private startRules(m: LevelMachine): Rule[] {
+    const rules: Rule[] = (m.firewall?.drop ?? []).map((port) => ({ table: 'filter', chain: 'INPUT', proto: 'tcp', port, target: 'DROP' }));
+    for (const n of m.nat ?? []) {
+      const to = this.level.machines.find((x) => x.id === n.to)!;
+      const ip = to.networks[Object.keys(to.networks).find((net) => net in m.networks)!];
+      rules.push({ table: 'nat', chain: 'PREROUTING', proto: 'tcp', port: n.port, target: 'DNAT', to: `${ip}:${n.to_port}` });
+      rules.push({ table: 'nat', chain: 'POSTROUTING', dst: ip, target: 'MASQUERADE' });
+    }
+    return rules;
   }
 
   // ---------- MachineSource ----------
@@ -196,14 +218,48 @@ export class SimSource implements MachineSource, ShellRunner {
       if (!target || (target !== from && !this.shared(from, target).length)) return { ok: false, reason: 'unknown-host' };
     }
     const ip = viaIp ?? (target === from ? '127.0.0.1' : this.ipOn(target, from));
-    if (target !== from && !this.shared(from, target).length) return { ok: false, reason: 'no-route', target, ip };
     const m = this.machines.get(target)!;
+    const direct = target === from || (viaIp ? this.ipsOf(target).some(([net, i]) => i === viaIp && net in this.machines.get(from)!.def.networks) : true);
+    if (!direct) {
+      const gw = this.gateway(from, ip);
+      if (!gw || !this.shared(gw, target).length) return { ok: false, reason: 'no-route', target, ip };
+      // The packet arrives, but the answer needs a route too.
+      if (!this.gateway(target, this.ipOn(from, gw))) return { ok: false, reason: 'timeout', target, ip };
+    }
     if (!m.running) return { ok: false, reason: 'no-route', target, ip };
+    if (target !== from) {
+      const next = direct ? ip : this.machines.get(from)!.routes.get(this.routeFor(from, ip)!)!;
+      this.machines.get(from)!.neighbours.add(next);
+    }
+    const source = target === from ? '127.0.0.1' : direct ? this.ipOn(from, target) : this.ipOn(from, this.gateway(from, ip)!);
+    const nat = target === from || port == null ? undefined : m.rules.find((r) => r.target === 'DNAT' && r.chain === 'PREROUTING' && r.port === port);
+    if (nat) {
+      const [toIp, toPort] = nat.to!.split(':');
+      const masked = m.rules.some((r) => r.target === 'MASQUERADE' && (!r.dst || inSubnet(toIp, r.dst)));
+      const inner = this.reach(target, toIp, Number(toPort ?? port));
+      if (!inner.ok) return { ok: false, reason: inner.reason, target, ip };
+      // Without masquerading the server answers the visitor's own address, which it can't reach.
+      if (!masked && !this.shared(inner.target, from).length && !this.gateway(inner.target, source)) return { ok: false, reason: 'timeout', target, ip };
+      return { ok: true, target, ip, served: { id: inner.target, port: Number(toPort ?? port) } };
+    }
+    const said = target === from ? 'ACCEPT' : verdict(m.rules, source, port);
+    if (said !== 'ACCEPT') return { ok: false, reason: said === 'REJECT' && port != null ? 'refused' : 'timeout', target, ip };
     if (port == null) return { ok: true, target, ip };
-    if (target !== from && m.drop.has(port)) return { ok: false, reason: 'timeout', target, ip };
     if (!m.services.some((s) => s.running && s.port === port && s.transport === 'tcp' && (target === from || !s.bind)))
       return { ok: false, reason: 'refused', target, ip };
     return { ok: true, target, ip };
+  }
+
+  /** Subnet of the added route that covers this address. */
+  private routeFor(from: string, ip: string): string | undefined {
+    return [...this.machines.get(from)!.routes.keys()].find((net) => inSubnet(ip, net));
+  }
+
+  /** The machine this one hands packets for `ip` to, if it has a route for it. */
+  private gateway(from: string, ip: string): string | null {
+    const net = this.routeFor(from, ip);
+    const via = net && this.machines.get(from)!.routes.get(net);
+    return [...this.machines.keys()].find((id) => this.ipsOf(id).some(([, i]) => i === via)) ?? null;
   }
 
   private ephemeral(): number {
@@ -215,7 +271,7 @@ export class SimSource implements MachineSource, ShellRunner {
   }
 
   private open(from: string, to: string, toIp: string, port: number, clientProc: string): SimConn {
-    const svc = this.machines.get(to)!.services.find((s) => s.port === port)!;
+    const svc = this.machines.get(to)!.services.find((s) => s.port === port);
     const c: SimConn = {
       id: this.nextConn++,
       client: from,
@@ -225,7 +281,7 @@ export class SimSource implements MachineSource, ShellRunner {
       server: to,
       serverIp: toIp,
       serverPort: port,
-      serverProc: svc.name,
+      serverProc: svc?.name ?? 'nat',
       bytesUp: 300 + Math.floor(Math.random() * 400),
       bytesDown: 800 + Math.floor(Math.random() * 600),
     };
@@ -310,7 +366,22 @@ export class SimSource implements MachineSource, ShellRunner {
         if (args[0] === '-I') return res(this.ipsOf(here).map(([, ip]) => ip).join(' ') + '\n');
         return res(`${here}\n`);
       case 'ip':
-        return res(this.ipAddr(here));
+        return this.runIp(here, args, res);
+      case 'arp':
+        return this.runIp(here, ['neigh'], res);
+      case 'ipcalc': {
+        const c = ipcalc(args.find((x) => !x.startsWith('-')));
+        return res(c.output, c.exitCode);
+      }
+      case 'traceroute':
+        return this.runTraceroute(here, args, res);
+      case 'tcpdump':
+        return this.runTcpdump(here, trimmed, res);
+      case 'echo': {
+        const m = trimmed.match(/^echo\s+(?:-n\s+)?(.*?)\s*(?:\|\s*base64\s+(-d|--decode)\s*)?$/)!;
+        const text = m[1].replace(/^(['"])(.*)\1$/, '$2');
+        return res(m[2] ? Buffer.from(text, 'base64').toString() : `${text}\n`);
+      }
       case 'exit':
       case 'logout': {
         if (tab.hops.length === 1) return res('This is your own machine — there is nowhere to exit to.\n');
@@ -334,8 +405,10 @@ export class SimSource implements MachineSource, ShellRunner {
         return this.runDig(here, trimmed, cmd);
       case 'redis-cli':
         return this.runRedis(here, trimmed);
-      case 'iptables':
-        return this.runIptables(here, args, res);
+      case 'iptables': {
+        const r = iptables(this.machines.get(here)!.rules, args);
+        return res(r.output, r.exitCode);
+      }
       case 'curl':
       case 'wget':
         return this.runCurl(here, trimmed, cmd);
@@ -457,18 +530,85 @@ export class SimSource implements MachineSource, ShellRunner {
     }
   }
 
-  private runIptables(here: string, args: string[], res: (o: string, c?: number) => RunResult) {
-    const { drop } = this.machines.get(here)!;
-    if (args.includes('-L') || args.includes('-S')) {
-      return res('Chain INPUT (policy ACCEPT)\ntarget     prot opt source               destination\n' +
-        [...drop].map((p) => `DROP       tcp  --  0.0.0.0/0            0.0.0.0/0            tcp dpt:${p}\n`).join(''));
+  private runIp(here: string, args: string[], res: (o: string, c?: number) => RunResult) {
+    const m = this.machines.get(here)!;
+    const [obj = 'addr', verb = 'show', ...rest] = args.filter((x) => !x.startsWith('-'));
+    const nets = this.ipsOf(here).map(([net, ip], i) => ({ dev: `eth${i}`, ip, subnet: this.level.networks.find((n) => n.id === net)!.subnet }));
+    const gw = nets[0].subnet.replace(/\d+\/\d+$/, '1');
+    if ('address'.startsWith(obj)) return res(this.ipAddr(here));
+    if ('neighbour'.startsWith(obj) || obj === 'neigh') {
+      return res([...m.neighbours].map((ip) => `${ip} dev ${nets.find((n) => inSubnet(ip, n.subnet))?.dev ?? 'eth0'} lladdr 02:42:${ip.split('.').map((p) => Number(p).toString(16).padStart(2, '0')).join(':')} REACHABLE\n`).join(''));
     }
-    const port = Number(args[args.indexOf('--dport') + 1]);
-    if (args.includes('-F')) drop.clear();
-    else if (args.includes('-D') && drop.has(port)) drop.delete(port);
-    else if ((args.includes('-A') || args.includes('-I')) && port && args.includes('DROP')) drop.add(port);
-    else return res('iptables: Bad rule (does a matching rule exist in that chain?).\n', 1);
-    return res('');
+    if (!'route'.startsWith(obj)) return res(`Object "${obj}" isn't simulated. Try: ip addr, ip route, ip neigh\n`, 1);
+    if (verb === 'get') {
+      const to = rest[0] ?? '';
+      if (!isIp(to)) return res('Error: any valid prefix is expected rather than "' + to + '".\n', 1);
+      const own = nets.find((n) => inSubnet(to, n.subnet));
+      const via = m.routes.get(this.routeFor(here, to) ?? '') ?? gw;
+      const out = own ?? nets.find((n) => inSubnet(via, n.subnet))!;
+      return res(`${to} ${own ? '' : `via ${via} `}dev ${out.dev} src ${out.ip} uid 1000\n    cache\n`);
+    }
+    if (verb === 'add' || verb === 'replace') {
+      const [net, word, via] = rest;
+      if (!net || word !== 'via' || !isIp(via ?? '')) return res('usage: ip route add 10.20.0.0/24 via 10.10.0.20\n', 1);
+      if (!nets.some((n) => inSubnet(via, n.subnet))) return res('Error: Nexthop has invalid gateway.\n', 2);
+      if (verb === 'add' && (m.routes.has(net) || nets.some((n) => n.subnet === net))) return res('RTNETLINK answers: File exists\n', 2);
+      m.routes.set(net, via);
+      return res('');
+    }
+    if (verb === 'del' || verb === 'delete') return m.routes.delete(rest[0]) ? res('') : res('RTNETLINK answers: No such process\n', 2);
+    return res(`default via ${gw} dev eth0\n` +
+      nets.map((n) => `${n.subnet} dev ${n.dev} proto kernel scope link src ${n.ip}\n`).join('') +
+      [...m.routes].map(([net, via]) => `${net} via ${via} dev ${nets.find((n) => inSubnet(via, n.subnet))!.dev}\n`).join(''));
+  }
+
+  private runTraceroute(here: string, args: string[], res: (o: string, c?: number) => RunResult) {
+    const max = Math.min(Number(args[args.indexOf('-m') + 1]) || 30, 30);
+    const host = args.filter((x, i) => !x.startsWith('-') && !/^-[mwqN]$/.test(args[i - 1] ?? ''))[0];
+    if (!host) return res('usage: traceroute [-n] [-m hops] host\n', 2);
+    const r = this.reach(here, host, null);
+    if (!r.ok && r.reason === 'unknown-host') return res(`${host}: Name or service not known\n`, 2);
+    const ip = r.ip ?? host;
+    const gw = this.gateway(here, ip);
+    const hops: string[] = [];
+    if (gw && !inSubnet(ip, `${this.ipOn(here, gw)}/24`)) hops.push(this.ipOn(gw, here));
+    if (r.ok) hops.push(ip);
+    const line = (n: number) => ` ${n}  ${hops[n - 1] ? `${hops[n - 1]}  0.0${3 + n} ms  0.0${2 + n} ms  0.0${2 + n} ms` : '* * *'}\n`;
+    const count = r.ok ? hops.length : max;
+    return res(`traceroute to ${host} (${ip}), ${max} hops max, 60 byte packets\n` + Array.from({ length: count }, (_, i) => line(i + 1)).join(''));
+  }
+
+  /** Captures the requests of machines that keep calling this one (`chatter` in the level). */
+  private runTcpdump(here: string, line: string, res: (o: string, c?: number) => RunResult) {
+    const count = Number(line.match(/-c\s*(\d+)/)?.[1] ?? 10);
+    const caller = [...this.machines.values()].find((m) => m.def.chatter?.to === here);
+    const head = `tcpdump: verbose output suppressed, use -v[v]... for full protocol decode\nlistening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n`;
+    const src = caller && this.ipOn(caller.def.id, here);
+    const port = line.match(/\bport\s+(\d+)/)?.[1];
+    const host = line.match(/\bhost\s+(\S+)/)?.[1];
+    if (!caller || !src || (port && port !== '80') || (host && host !== src) || /\b(icmp|udp|arp)\b/.test(line))
+      return res(`${head}^C\n0 packets captured\n(The simulator only has the traffic of machines that keep calling this one.)\n`);
+    const me = this.ipOn(here, caller.def.id);
+    const open = verdict(this.machines.get(here)!.rules, src, 80) === 'ACCEPT';
+    const { path, auth } = caller.def.chatter!;
+    const text = `GET ${path} HTTP/1.1\nHost: ${me}\nAuthorization: Basic ${Buffer.from(auth).toString('base64')}\nUser-Agent: curl/7.88.1\nAccept: */*\n\n`;
+    const [cp, sp] = [`${src}.${this.ephemeral()}`, `${me}.80`];
+    type Packet = [from: string, to: string, info: string, body?: string];
+    const syn: Packet = [cp, sp, 'Flags [S], seq 1204, win 64240, length 0'];
+    const all: Packet[] = open
+      ? [syn, [sp, cp, 'Flags [S.], seq 88, ack 1205, win 65160, length 0'], [cp, sp, 'Flags [.], ack 1, win 502, length 0'],
+        [cp, sp, `Flags [P.], seq 1:${text.length + 1}, ack 1, win 502, length ${text.length}: HTTP: GET ${path} HTTP/1.1`, text],
+        [sp, cp, `Flags [.], ack ${text.length + 1}, win 509, length 0`], [sp, cp, 'Flags [P.], seq 1:250, ack 160, win 509, length 249: HTTP: HTTP/1.1 200 OK', 'HTTP/1.1 200 OK\nServer: nginx\n\n'],
+        [cp, sp, 'Flags [F.], seq 160, ack 250, win 501, length 0'], [sp, cp, 'Flags [F.], seq 250, ack 161, win 509, length 0']]
+      : [syn]; // the firewall drops it, but tcpdump sees it first
+    const seen = all.filter(([from, to]) => (!/\bsrc\b/.test(line) || from === cp) && (!/\bdst\b/.test(line) || to === cp));
+    const ascii = /\s-\w*A/.test(line);
+    let out = head;
+    for (let i = 0; i < Math.min(count, 50); i++) {
+      const [from, to, info, body] = seen[i % seen.length];
+      out += `12:00:${String(Math.floor(i / seen.length) * 2).padStart(2, '0')}.10${i % 10}000 IP ${from} > ${to}: ${info}\n${ascii ? `E..<..@.@....${body ?? ''}\n` : ''}`;
+    }
+    return res(`${out}${count} packets captured\n`);
   }
 
   private runSsh(tab: Tab, here: string, line: string): RunResult {
@@ -562,7 +702,9 @@ export class SimSource implements MachineSource, ShellRunner {
           return out(`curl: (7) Failed to connect to ${p.host} port ${p.port} after ${t} ms: Connection refused\n`, 7);
       }
     }
-    const svc = this.machines.get(r.target)!.services.find((s) => s.port === p.port)!;
+    const at = r.served ?? { id: r.target, port: p.port! };
+    const svc = this.machines.get(at.id)!.services.find((s) => s.port === at.port)!;
+    if (this.machines.get(at.id)!.def.site && svc.name === 'nginx' && tool === 'curl') return out(this.siteAnswer(line), 0);
     const name = this.level.dns_records?.[p.host] ? p.host : null;
     const flag = (f: string) => new RegExp(`\\s-[a-zA-Z]*${f}`).test(line.replace(/\s--\S+/g, ''));
     if (svc.name === 'haproxy') {
@@ -586,9 +728,22 @@ export class SimSource implements MachineSource, ShellRunner {
     if (flag('I') && svc.name === 'nginx') return out('HTTP/1.1 200 OK\nServer: nginx\nContent-Type: text/html\n\n', 0);
     if (!['nginx', 'apache2', 'httpd', 'node'].includes(svc.name))
       return out(`curl: (52) Empty reply from server\n`, 52); // connected, but it doesn't speak HTTP
-    const body = this.page(r.target, p.port!);
+    const body = this.page(at.id, at.port);
     if (tool === 'wget') return out(`Connecting to ${p.host} (${r.ip}):${p.port}... connected.\nHTTP request sent, awaiting response... 200 OK\nSaving to: 'index.html'\n`, 0);
     return out(body, 0);
+  }
+
+  private siteAnswer(line: string): string {
+    const q = httpRequest(line);
+    let a = sitePage(q.host, q.path, q.method);
+    let text = '';
+    const show = () => (text += (/\s-\w*[iI]/.test(line) ? httpHead(a.status, a.location) : '') + (q.method === 'HEAD' || q.hidden ? '' : a.body));
+    if (q.follow && a.location) {
+      if (/\s-\w*i/.test(line)) text += httpHead(a.status, a.location);
+      a = sitePage(q.host, a.location, q.method);
+    }
+    show();
+    return text + (q.format ?? '').replace(/%\{http_code\}/g, String(a.status)).replace(/\\n/g, '\n');
   }
 
   private page(machine: string, port: number) {

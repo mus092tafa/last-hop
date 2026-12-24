@@ -1,0 +1,100 @@
+id: 12-routing
+title: There and back again
+topic: static routes, routers, return paths, traceroute
+skills: [routing, addressing]
+proves: Connects two networks with static routes, and finds a missing return path
+brief: >
+  The files are on a server in the branch office, behind the router gw-01. The router is ready, but your
+  laptop doesn't know it leads there. And remember: a packet that arrives still needs a way home.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: branch, name: branch, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, branch: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { branch: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Try to fetch the files"
+    command: curl -m 3 http://10.20.0.30/
+    match: '^curl\b.*10\.20\.0\.30'
+    fails: true
+    about: "files-01 is 10.20.0.30. Names don't work across networks here, so use the address, and give curl a time limit. Nothing comes back."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check where your packets go"
+    command: ip route
+    match: '^ip\s+r'
+    expect: 'default via'
+    about: "There's a line for your own network and a `default` for the rest. Nothing mentions 10.20.0.0/24, so your packets go to the default gateway, which doesn't know that network either."
+  - from: laptop
+    to: gw-01
+    kind: ping
+    label: "Make sure the router is there"
+    command: ping -c 2 gw-01
+    about: "gw-01 stands in both networks. A router must be a direct neighbour of yours, or you can't hand it anything."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Add a route"
+    command: sudo ip route add 10.20.0.0/24 via 10.10.0.20
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.0\.0/24\s+via\s+10\.10\.0\.20'
+    about: "Tell your laptop: for the network 10.20.0.0/24, go via gw-01. Use the router's address on *your* side."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Follow the packet"
+    command: traceroute -n -w 1 -m 3 10.20.0.30
+    match: '^traceroute\b.*10\.20\.0\.30'
+    expect: '^\s*1\s+10\.10\.0\.20'
+    about: "`traceroute` lists each router on the way. The first hop is gw-01, so your route works. After it only stars: files-01 stays silent. Did the packet get lost, or the answer?"
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Look from the other side"
+    command: ip route
+    match: '^ip\s+r'
+    expect: 'default via 10\.20\.0\.1'
+    go: ["ssh gw-01", "ssh files-01"]
+    about: "Go to files-01 through the router and read its routing table. Your packets do arrive, but where would the answer to 10.10.0.10 go?"
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Give it the way back"
+    command: sudo ip route add 10.10.0.0/24 via 10.20.0.20
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.0/24\s+via\s+10\.20\.0\.20'
+    go: ["ssh gw-01", "ssh files-01"]
+    about: "The mirror image of your own route: for the office network, go via gw-01, using the router's address on *this* side."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Fetch the files"
+    command: curl -m 3 http://10.20.0.30/
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from files-01'
+    about: "Both directions work now. When something \"doesn't connect\", always check the way back too."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "See the whole path"
+    command: traceroute -n -w 1 -m 3 10.20.0.30
+    match: '^traceroute\b.*10\.20\.0\.30'
+    expect: '^\s*2\s+10\.20\.0\.30'
+    about: "Trace it again: gw-01 first, then files-01. On the internet the same list is often ten or twenty routers long."

@@ -1,9 +1,10 @@
 // Plays levels on real containers through a running game server:
 //   npx tsx server/test/play-docker.ts [level id…]      (NETGAME_PORT, default 8787)
+// It finishes levels for real: start that server with NETGAME_DATA=.netgame/test to keep your own results out of it.
 // Types every task's command into the terminal and checks that the game notices it.
 import { resolve } from 'node:path';
 import { WebSocket } from 'ws';
-import { edgeGoals, eventGoals, nodeGoals } from '../../shared/goals.ts';
+import { goalsIn, nodeGoals } from '../../shared/goals.ts';
 import type { ClientMsg, ServerMsg, ShellInfo } from '../../shared/protocol.ts';
 import { loadLevels } from '../src/level.ts';
 import { plainText } from '../src/shellTap.ts';
@@ -21,10 +22,7 @@ ws.on('message', (d) => {
   if (m.type === 'level-loading') { level = ''; if (m.error) console.log('LOAD ERROR', m.error); }
   if (m.type === 'shells') { shells = m.shells; prompts++; }
   if (m.type === 'term') screen += m.text;
-  if (m.type === 'edge-open') hit(edgeGoals(targets, m.edge));
-  if (m.type === 'event') hit(eventGoals(targets, m.event));
-  if (m.type === 'node') hit(nodeGoals(targets, m.node));
-  if (m.type === 'goals') hit(m.done);
+  hit(goalsIn(targets, m));
 });
 const until = async (ok: () => boolean, ms: number) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) if (ok()) return true;

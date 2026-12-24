@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
-import { edgeGoals, eventGoals, nodeGoals } from '../../shared/goals.ts';
+import { goalsIn } from '../../shared/goals.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import { Engine } from '../src/engine.ts';
 import { composeFor } from '../src/compose.ts';
@@ -47,15 +47,13 @@ describe.each(levels.map((l) => [l.id, l] as const))('level %s', (_id, lvl) => {
     const targets = lvl.target_connections!;
     const reached = new Set<number>();
     const engine = new Engine(lvl, new SimSource(lvl), (m) => {
-      if (m.type === 'edge-open') edgeGoals(targets, m.edge).forEach((i) => reached.add(i));
-      if (m.type === 'event') eventGoals(targets, m.event).forEach((i) => reached.add(i));
-      if (m.type === 'node') nodeGoals(targets, m.node).forEach((i) => reached.add(i));
-      if (m.type === 'goals') m.done.forEach((i) => reached.add(i));
+      goalsIn(targets, m).forEach((i) => reached.add(i));
     });
     await engine.poll();
     expect([...reached], 'nothing is done at the start').toEqual([]);
     const run = (line: string) => engine.handle({ type: 'cmd', tab: 'laptop', line }, () => {});
     for (const [i, t] of targets.entries()) {
+      expect(explainCommand(t.command!), `the tutor can explain: ${t.command}`).not.toBeNull();
       expect(t.command, `task ${i} has a command`).toBeTruthy();
       expect(reached.has(i), `task ${i} isn't done early: ${t.label}`).toBe(false);
       const go = t.from === 'laptop' ? [] : t.go ?? [`ssh ${t.from}`];
