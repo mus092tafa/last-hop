@@ -1,10 +1,10 @@
 # Installs Last Hop and everything it needs (Git, Node.js, Docker Desktop) on Windows 10/11:
-#   irm https://raw.githubusercontent.com/mus092tafa/Netgame/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/mus092tafa/last-hop/main/install.ps1 | iex
 # Run it again to update. Settings: $env:NETGAME_DIR, $env:NETGAME_REPO, $env:NETGAME_SKIP_DOCKER = 1
 # Plain ASCII on purpose: Windows PowerShell 5.1 misreads other characters.
 & {
   $ErrorActionPreference = 'Stop'
-  $repo = if ($env:NETGAME_REPO) { $env:NETGAME_REPO } else { 'https://github.com/mus092tafa/Netgame.git' }
+  $repo = if ($env:NETGAME_REPO) { $env:NETGAME_REPO } else { 'https://github.com/mus092tafa/last-hop.git' }
   $dir = if ($env:NETGAME_DIR) { $env:NETGAME_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\netgame' }
 
   function Write-Step($text) { Write-Host "> $text" -ForegroundColor Cyan }

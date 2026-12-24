@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Installs Last Hop and everything it needs (git, Node.js, Docker), on Linux and macOS:
-#   curl -fsSL https://raw.githubusercontent.com/mus092tafa/Netgame/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/mus092tafa/last-hop/main/install.sh | bash
 # Run it again to update. Settings: NETGAME_DIR (default ~/.netgame), NETGAME_REPO, NETGAME_SKIP_DOCKER=1.
 set -euo pipefail
 
-REPO="${NETGAME_REPO:-https://github.com/mus092tafa/Netgame.git}"
+REPO="${NETGAME_REPO:-https://github.com/mus092tafa/last-hop.git}"
 DIR="${NETGAME_DIR:-$HOME/.netgame}"
 ME="$(id -un)"
 

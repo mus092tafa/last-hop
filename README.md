@@ -14,13 +14,13 @@ Run it again later to update.
 **Windows** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/mus092tafa/Netgame/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/mus092tafa/last-hop/main/install.ps1 | iex
 ```
 
 **Linux** (Omarchy / Arch, Ubuntu / Debian, Fedora) and **macOS**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mus092tafa/Netgame/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mus092tafa/last-hop/main/install.sh | bash
 ```
 
 Good to know:
