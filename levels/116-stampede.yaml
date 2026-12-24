@@ -1,0 +1,214 @@
+id: 116-stampede
+title: "The stampede"
+topic: "retry storms, backoff, Retry-After"
+skills: [logs, scaling, troubleshooting]
+proves: "Recognises a retry storm and knows how programs should wait"
+brief: >
+  The server hiccupped for a single second. It then stayed down for a quarter of a minute, although nothing was broken any more. Who kept it on the ground? The answer is in /srv/requests.txt on web-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/requests.txt: |
+        12:00:01 phone-01 GET /news 200
+        12:00:01 phone-02 GET /news 200
+        12:00:01 phone-03 GET /news 200
+        12:00:02 phone-01 GET /news 200
+        12:00:02 phone-02 GET /news 200
+        12:00:02 phone-03 GET /news 200
+        12:00:03 phone-01 GET /news 503
+        12:00:03 phone-02 GET /news 503
+        12:00:03 phone-03 GET /news 503
+        12:00:04 phone-01 GET /news 503
+        12:00:04 phone-02 GET /news 503
+        12:00:04 phone-03 GET /news 503
+        12:00:04 phone-04 GET /news 503
+        12:00:04 phone-05 GET /news 503
+        12:00:04 phone-06 GET /news 503
+        12:00:05 phone-01 GET /news 503
+        12:00:05 phone-02 GET /news 503
+        12:00:05 phone-03 GET /news 503
+        12:00:05 phone-04 GET /news 503
+        12:00:05 phone-05 GET /news 503
+        12:00:05 phone-06 GET /news 503
+        12:00:05 phone-07 GET /news 503
+        12:00:05 phone-08 GET /news 503
+        12:00:05 phone-09 GET /news 503
+        12:00:05 phone-10 GET /news 503
+        12:00:05 phone-11 GET /news 503
+        12:00:05 phone-12 GET /news 503
+        12:00:06 phone-01 GET /news 503
+        12:00:06 phone-02 GET /news 503
+        12:00:06 phone-03 GET /news 503
+        12:00:06 phone-04 GET /news 503
+        12:00:06 phone-05 GET /news 503
+        12:00:06 phone-06 GET /news 503
+        12:00:06 phone-07 GET /news 503
+        12:00:06 phone-08 GET /news 503
+        12:00:06 phone-09 GET /news 503
+        12:00:06 phone-10 GET /news 503
+        12:00:06 phone-11 GET /news 503
+        12:00:06 phone-12 GET /news 503
+        12:00:06 phone-13 GET /news 503
+        12:00:06 phone-14 GET /news 503
+        12:00:06 phone-15 GET /news 503
+        12:00:06 phone-16 GET /news 503
+        12:00:06 phone-17 GET /news 503
+        12:00:06 phone-18 GET /news 503
+        12:00:06 phone-19 GET /news 503
+        12:00:06 phone-20 GET /news 503
+        12:00:06 phone-21 GET /news 503
+        12:00:06 phone-22 GET /news 503
+        12:00:06 phone-23 GET /news 503
+        12:00:06 phone-24 GET /news 503
+        12:00:07 phone-01 GET /news 503
+        12:00:07 phone-02 GET /news 503
+        12:00:07 phone-03 GET /news 503
+        12:00:07 phone-04 GET /news 503
+        12:00:07 phone-05 GET /news 503
+        12:00:07 phone-06 GET /news 503
+        12:00:07 phone-07 GET /news 503
+        12:00:07 phone-08 GET /news 503
+        12:00:07 phone-09 GET /news 503
+        12:00:07 phone-10 GET /news 503
+        12:00:07 phone-11 GET /news 503
+        12:00:07 phone-12 GET /news 503
+        12:00:07 phone-13 GET /news 503
+        12:00:07 phone-14 GET /news 503
+        12:00:07 phone-15 GET /news 503
+        12:00:07 phone-16 GET /news 503
+        12:00:07 phone-17 GET /news 503
+        12:00:07 phone-18 GET /news 503
+        12:00:07 phone-19 GET /news 503
+        12:00:07 phone-20 GET /news 503
+        12:00:07 phone-21 GET /news 503
+        12:00:07 phone-22 GET /news 503
+        12:00:07 phone-23 GET /news 503
+        12:00:07 phone-24 GET /news 503
+        12:00:07 phone-25 GET /news 503
+        12:00:07 phone-26 GET /news 503
+        12:00:07 phone-27 GET /news 503
+        12:00:07 phone-28 GET /news 503
+        12:00:07 phone-29 GET /news 503
+        12:00:07 phone-30 GET /news 503
+        12:00:08 phone-01 GET /news 503
+        12:00:08 phone-02 GET /news 503
+        12:00:08 phone-03 GET /news 503
+        12:00:08 phone-04 GET /news 503
+        12:00:08 phone-05 GET /news 503
+        12:00:08 phone-06 GET /news 503
+        12:00:08 phone-07 GET /news 503
+        12:00:08 phone-08 GET /news 503
+        12:00:08 phone-09 GET /news 503
+        12:00:08 phone-10 GET /news 503
+        12:00:08 phone-11 GET /news 503
+        12:00:08 phone-12 GET /news 503
+        12:00:08 phone-13 GET /news 503
+        12:00:08 phone-14 GET /news 503
+        12:00:08 phone-15 GET /news 503
+        12:00:08 phone-16 GET /news 503
+        12:00:08 phone-17 GET /news 503
+        12:00:08 phone-18 GET /news 503
+        12:00:08 phone-19 GET /news 503
+        12:00:08 phone-20 GET /news 503
+        12:00:08 phone-21 GET /news 503
+        12:00:08 phone-22 GET /news 503
+        12:00:08 phone-23 GET /news 503
+        12:00:08 phone-24 GET /news 503
+        12:00:08 phone-25 GET /news 503
+        12:00:08 phone-26 GET /news 503
+        12:00:08 phone-27 GET /news 503
+        12:00:08 phone-28 GET /news 503
+        12:00:08 phone-29 GET /news 503
+        12:00:08 phone-30 GET /news 503
+        12:00:21 phone-01 GET /news 200
+        12:00:21 phone-02 GET /news 200
+        12:00:22 phone-01 GET /news 200
+        12:00:22 phone-02 GET /news 200
+        12:00:22 phone-03 GET /news 200
+        12:00:23 phone-01 GET /news 200
+        12:00:23 phone-02 GET /news 200
+        12:00:23 phone-03 GET /news 200
+        12:00:24 phone-01 GET /news 200
+        12:00:24 phone-02 GET /news 200
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 503 "busy\n"; }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the beginning"
+    command: "head -n 8 /srv/requests.txt"
+    match: '(head|cat|less)\b.*requests\.txt'
+    expect: '503'
+    about: "Three requests per second, all fine. At 12:00:03, the first `503`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count them by second"
+    command: "awk '{print $1}' /srv/requests.txt | uniq -c"
+    match: 'requests\.txt.*uniq\s+-c'
+    expect: '24 12:00:06'
+    about: "3, 3, 3, 6, 12, 24, 30, 30: it doubles each second. No news story is that popular."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at one phone"
+    command: "grep phone-01 /srv/requests.txt"
+    match: 'grep\b.*phone-\d+.*requests\.txt'
+    expect: '12:00:05[\s\S]*12:00:06'
+    about: "The same phone again and again, without a break. The app was written like this: \"If it fails, try again at once.\" All phones do it, and the server drowns in second attempts."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the wasted work"
+    command: "grep -c ' 503' /srv/requests.txt"
+    match: 'grep\b.*-c.*503.*requests\.txt'
+    expect: '^105\s*$'
+    about: "105 useless answers in six seconds. It's called a *retry storm*."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See what the phones were told"
+    command: "curl -i http://web-01/news"
+    match: '^curl\b.*-i.*web-01'
+    expect: '\b503\b'
+    about: "\"busy\", and no word about when to come back."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Tell them when"
+    command: "sudo sed -i 's#location / {#& add_header Retry-After 20 always;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Well-written programs obey this header."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read it as a phone"
+    command: "curl -i http://web-01/news"
+    match: '^curl\b.*web-01'
+    expect: 'Retry-After: 20'
+    about: "`Retry-After: 20`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Wait like a good program"
+    command: "curl -sf http://web-01/news || sleep 1; curl -sf http://web-01/news || sleep 2; curl -sf http://web-01/news || echo giving up for now"
+    match: '^curl\b.*\|\|.*sleep.*giving up|^curl\b.*\|\|\s*sleep'
+    expect: 'giving up'
+    about: "Wait 1 second, then 2, then 4: that's *backoff*. Add a bit of chance, so that not all phones come back in the same second. And give up at some point."

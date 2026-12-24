@@ -1,0 +1,64 @@
+id: 353-sixteen-fingers
+title: "Counting with sixteen fingers"
+topic: "hexadecimal numbers in networks"
+skills: [addressing, packets]
+proves: "Converts between decimal and hexadecimal"
+brief: >
+  `02:42:0a:0a:00:14`, `fd00:10::a`, `#ff8800`. Why are there letters in numbers? Because computers like to count with 16 fingers, and after 9 we run out of digits. So: a, b, c, d, e, f. That's all it is.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/mac.txt: |
+        02:42:0a:0a:00:14
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Count to sixteen"
+    command: "printf '%x %x %x %x\\n' 9 10 15 16"
+    match: 'printf\b.*%x.*15'
+    expect: '^9 a f 10'
+    about: "9, then **a** for 10, and **f** for 15. And 16 is `10`: one sixteen, and zero ones."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Translate one"
+    command: "echo $((0x14))"
+    match: 'echo\b.*0x14'
+    expect: '^20\b'
+    about: "`0x` in front says \"this is hexadecimal\". 14 is 1 × 16 + 4 = 20."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The largest with two places"
+    command: "echo $((0xff))"
+    match: 'echo\b.*0xff'
+    expect: '^255\b'
+    about: "255! Does that remind you of something? The largest number in an IP address. Two hexadecimal digits are exactly one byte."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Read a hardware address"
+    command: "cut -d : -f 3-6 /srv/mac.txt"
+    match: 'mac\.txt'
+    expect: '0a:0a:00:14'
+    about: "`0a:0a:00:14`."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What’s hidden in it?"
+    command: "echo $((0x0a)).$((0x0a)).$((0x00)).$((0x14))"
+    match: 'echo\b.*0x0a.*0x14'
+    expect: '^10\.10\.0\.20'
+    about: "10.10.0.20: this computer's IP address! Docker simply builds it into the hardware address. Now you can read what others think is a jumble."

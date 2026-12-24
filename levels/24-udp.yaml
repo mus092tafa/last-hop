@@ -1,0 +1,118 @@
+id: 24-udp
+title: "No handshake"
+topic: UDP vs TCP, silent failures, DNS over TCP
+skills: [ports, dns]
+proves: Tells UDP problems from TCP problems, using DNS as the example
+brief: >
+  TCP starts with a handshake. UDP just throws a packet and hopes. DNS uses UDP for almost everything, so it's a good place to see what that means when something goes wrong.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  site.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask over UDP"
+    command: "dig @10.10.0.53 +short site.lab"
+    match: '^dig\b(?!.*\+tcp).*site\.lab'
+    expect: '10\.10\.0\.20'
+    about: "One packet out, one packet back. No connection is opened and none is closed. That makes UDP fast."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask over TCP"
+    command: "dig @10.10.0.53 +tcp +short site.lab"
+    match: '^dig\b.*\+tcp.*'
+    expect: '10\.10\.0\.20'
+    about: "DNS servers also listen on TCP port 53, for answers that don't fit in one packet. The result is the same, with more packets."
+  - from: dns
+    to: dns
+    kind: command
+    label: "See both ears"
+    command: "ss -tulnp"
+    match: '^(sudo\s+)?ss\b.*u'
+    expect: '^udp.*:53\b'
+    about: "On the DNS machine, list listening sockets of both kinds. Port 53 is there twice: TCP `LISTEN` and UDP `UNCONN`. UDP has no connections, so it can't be \"listening\" for them."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Block one of them"
+    command: "sudo iptables -A INPUT -p udp --dport 53 -j DROP"
+    match: 'iptables\s.*INPUT.*udp.*53.*DROP'
+    about: "Firewall rules name the protocol. This one stops UDP to port 53 and doesn't touch TCP."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Shout into the void"
+    command: "dig @10.10.0.53 +time=1 +tries=1 site.lab"
+    match: '^dig\b(?!.*\+tcp)'
+    expect: 'timed out|no servers could be reached'
+    about: "With UDP, a lost packet and a silent server look the same: nothing happens. The program can only wait and try again."
+  - from: laptop
+    to: dns
+    kind: command
+    after: 5
+    label: "Take the other road"
+    command: "dig @10.10.0.53 +tcp +short site.lab"
+    match: '^dig\b.*\+tcp.*'
+    expect: '10\.10\.0\.20'
+    about: "TCP still works. \"The port is open\" always needs the question: which one, TCP or UDP?"
+  - from: dns
+    to: dns
+    kind: command
+    label: "Open it again"
+    command: "sudo iptables -D INPUT -p udp --dport 53 -j DROP"
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
+    about: "Delete the rule by writing it again with `-D`."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Now stop the program"
+    command: "sudo systemctl stop dnsmasq"
+    match: '(systemctl\s+stop\s+dnsmasq|service\s+dnsmasq\s+stop)'
+    about: "This time no firewall, but nobody is listening either."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Get a clear no"
+    command: "dig @10.10.0.53 +time=1 +tries=1 site.lab"
+    match: '^dig\b(?!.*\+tcp)'
+    expect: 'refused'
+    about: "UDP has no \"refused\" of its own. The other machine sends an ICMP message instead: port unreachable. So this fails at once."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Bring DNS back"
+    command: "sudo systemctl start dnsmasq"
+    match: '(systemctl\s+(re)?start\s+dnsmasq|service\s+dnsmasq\s+(re)?start)'
+    about: "Everyone in the office needs this machine."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use it like everyone else"
+    command: "curl http://site.lab/"
+    match: '^curl\b.*site\.lab'
+    expect: 'Hello from web-01'
+    about: "The name works, so the page works."

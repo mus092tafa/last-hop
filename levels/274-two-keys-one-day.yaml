@@ -1,0 +1,90 @@
+id: 274-two-keys-one-day
+title: "Two keys for one day"
+topic: "rotating secrets without downtime"
+skills: [http]
+proves: "Replaces an API key without interrupting its users"
+brief: >
+  The api key is three years old, and has to be changed. If you change it on the server first, all partners stand outside. If the partners change first, they do, too. Nobody can switch at the exact same second. Do they have to?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: api-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            set $ok no;
+            if ($http_x_key = old-111) { set $ok yes; }
+            if ($ok = no) { return 401 "wrong key\n"; }
+            location / { return 200 "welcome partner\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "The partner today"
+    command: "curl -H 'X-Key: old-111' http://api-01/"
+    match: '^curl\b.*old-111'
+    expect: 'welcome partner'
+    about: "Works."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "The partner with a new key"
+    command: "curl -H 'X-Key: new-222' http://api-01/"
+    match: '^curl\b.*new-222'
+    expect: 'wrong key'
+    about: "Not yet known."
+  - from: api-01
+    to: api-01
+    kind: command
+    label: "Step 1: accept both"
+    command: "sudo sed -i 's/if ($ok = no)/if ($http_x_key = new-222) { set $ok yes; }\\n    &/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The trick: for a while, *two* keys are valid."
+  - from: laptop
+    to: api-01
+    after: 3
+    kind: command
+    label: "Step 2: the partner changes in peace"
+    command: "curl -H 'X-Key: new-222' http://api-01/"
+    match: '^curl\b.*new-222'
+    expect: 'welcome partner'
+    about: "Today, tomorrow, or on Thursday. It works before and after."
+  - from: laptop
+    to: api-01
+    after: 4
+    kind: command
+    label: "Has anybody forgotten?"
+    command: "curl -H 'X-Key: old-111' http://api-01/"
+    match: '^curl\b.*old-111'
+    expect: 'welcome partner'
+    about: "The old one still works. Before step 3, look in the log to see whether anybody still *uses* it. That's the step that most people skip."
+  - from: api-01
+    to: api-01
+    after: 5
+    kind: command
+    label: "Step 3: retire the old one"
+    command: "sudo sed -i '/old-111/d' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Only now has it been exchanged. A key that's still valid \"just in case\" is no improvement, but a second hole."
+  - from: laptop
+    to: api-01
+    after: 6
+    kind: command
+    label: "Check"
+    command: "curl -H 'X-Key: old-111' http://api-01/; curl -H 'X-Key: new-222' http://api-01/"
+    match: '^curl\b.*(old-111|new-222)'
+    expect: 'wrong key\s+welcome partner'
+    about: "Out, and in. Not a second of interruption. The same three steps, *both - move - remove*, work for passwords, certificates and databases."

@@ -427,6 +427,7 @@ svg.lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
 .cv-meter { height: 8px; border-radius: 4px; background: #e3e8ef; overflow: hidden; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .cv-meter span { display: block; height: 100%; background: #1f5fae; }
 .cv-proof li { display: flex; flex-direction: column; padding: 5px 0; break-inside: avoid; }
+.cv-area { break-inside: avoid; } .cv h3 { margin: 14px 0 2px; font-size: 13.5px; } .cv h3 .cv-meta { font-weight: 400; margin-left: 6px; } .cv-proof li.cv-meta { display: block; }
 .cv-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .cv code { background: #f0f3f7; border-color: #d3dae3; color: #1b2430; font-size: 12px; padding: 1px 7px; }
 .cv-empty { color: #5a6878; }
@@ -462,3 +463,6 @@ svg.lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
   .cv { padding: 24px 20px; }
   .cv-skills li { grid-template-columns: 1fr 1fr; } .cv-skills li > :first-child { grid-column: 1 / -1; }
 }
+
+.road-search { flex: 1 1 14rem; max-width: 24rem; min-width: 0; padding: 6px 10px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; }
+.road-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }

@@ -1,0 +1,77 @@
+id: 275-forgetful-doorman
+title: "The forgetful doorman"
+topic: "Bloom filters, false positives, saving lookups"
+skills: [data, scaling]
+proves: "Explains how a Bloom filter saves lookups, and where it errs"
+brief: >
+  A browser wants to warn you of 10 million bad websites, without a list of 10 million names on your phone. So it has a doorman with a small notebook. His answers are "definitely not" or "possibly". That's enough. How does he do it?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The notebook has 10 boxes"
+    command: "echo evil has 4 letters: box $((4 * 7 % 10)) and box $((4 * 3 % 10))"
+    match: 'echo\b.*4\s*\*\s*7\s*%\s*10'
+    expect: 'box 8 and box 2'
+    about: "Each name is turned into two box numbers (really with a good hash function; here simply from its length). \"evil\": 8 and 2."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Tick them"
+    command: "redis-cli -h cache-01 set box:8 1; redis-cli -h cache-01 set box:2 1"
+    match: 'redis-cli\b.*set\s+box:(8|2)\s+1'
+    expect: 'OK'
+    about: "Only two ticks. The *name* isn't written down anywhere."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "A visitor: “tea.lab”"
+    command: "echo box $((7 * 7 % 10)) and box $((7 * 3 % 10))"
+    match: 'echo\b.*7\s*\*\s*7\s*%\s*10'
+    expect: 'box 9 and box 1'
+    about: "7 letters: boxes 9 and 1."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Ask the notebook"
+    command: "redis-cli -h cache-01 get box:9"
+    match: 'redis-cli\b.*get\s+box:(9|1)'
+    expect: '^\s*(\(nil\))?\s*$'
+    about: "`(nil)`. If tea.lab were on the list, there *would* be a tick. So: **definitely not**. No need to ask the big list, and that's true for nearly all visitors."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Another visitor: “cake”"
+    command: "echo box $((4 * 7 % 10)) and box $((4 * 3 % 10)) for cake"
+    match: 'echo\b.*for cake'
+    expect: 'box 8 and box 2'
+    about: "Boxes 8 and 2: both ticked! But \"cake\" isn't evil at all."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What does the doorman say?"
+    command: "echo 'possibly - ask the big list' | tee /tmp/doorman.txt"
+    match: '(echo|printf|tee)\b.*possibly'
+    expect: 'possibly'
+    about: "A false alarm. He may wrongly say \"possibly\", but never wrongly \"no\". So for the few \"possibly\" cases, you ask the real list. This is a *Bloom filter*: databases use it to avoid looking on the disk for things that aren't there."

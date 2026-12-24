@@ -1,0 +1,84 @@
+id: 395-inside-is-not-safe
+title: "Being inside proves nothing"
+topic: "zero trust: checking every request, even from inside"
+skills: [firewalls, http, data]
+proves: "Protects inner services without trusting the inner network"
+brief: >
+  The old plan: a high wall around everything, and inside, everybody trusts everybody. Then one single laptop gets infected. The visitors' screen in the hall, 10.10.0.30, can talk to the wage list. Why, actually?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: screen-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: wages-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "kim 3000, sam 3100\n"; }
+        }
+
+target_connections:
+  - from: screen-01
+    to: wages-01
+    kind: command
+    label: "From the screen in the hall"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'kim 3000'
+    about: "All the wages. The only proof required was: \"I'm in the building.\""
+  - from: wages-01
+    to: wages-01
+    kind: command
+    label: "Who may even knock?"
+    command: "sudo iptables -A INPUT -p tcp --dport 80 ! -s 10.10.0.10 -j REJECT"
+    match: 'iptables\b.*INPUT.*(DROP|REJECT)'
+    about: "Only the laptop of the wages office. That's the first lock."
+  - from: wages-01
+    to: wages-01
+    kind: command
+    label: "And who are you?"
+    command: "sudo sed -i 's#location / {#location / { if ($http_authorization != \"Bearer kim-7\") { return 401 \"who are you?\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The second lock: the right machine isn't enough, it takes the right *person*, too."
+  - from: screen-01
+    to: wages-01
+    after: 3
+    kind: command
+    label: "The screen tries again"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    fails: true
+    about: "Doesn't even get to the door."
+  - from: laptop
+    to: wages-01
+    after: 3
+    kind: command
+    label: "You, without saying who you are"
+    command: "curl http://wages-01/"
+    match: '^curl\b(?!.*Bearer).*wages-01'
+    expect: 'who are you'
+    about: "Even from the right place: \"who are you?\""
+  - from: laptop
+    to: wages-01
+    after: 3
+    kind: command
+    label: "You, properly"
+    command: "curl -H 'Authorization: Bearer kim-7' http://wages-01/"
+    match: '^curl\b.*Bearer.*wages-01'
+    expect: 'kim 3000'
+    about: "This idea is called *zero trust*. It doesn't mean \"trust nobody\", but: check each time, and never because of the place somebody's sitting."

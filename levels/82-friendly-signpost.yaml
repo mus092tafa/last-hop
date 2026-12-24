@@ -1,0 +1,123 @@
+id: 82-friendly-signpost
+title: "The friendly signpost"
+topic: "open redirects, phishing links"
+skills: [http]
+proves: "Recognises open redirects and limits them to the own site"
+brief: >
+  After login, the shop sends people back to the page they came from. The address of that page is in the link. That's handy, and criminals think so too: they borrow your good name.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name shop.lab;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+            location /go {
+                return 302 $arg_to;
+            }
+        }
+  - id: evil-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop login</h1> Please type your password again\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  sh0p.lab: 10.10.0.66
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use it as planned"
+    command: "curl -i \"http://shop.lab/go?to=/cart\""
+    match: '^curl\b.*shop\.lab/go\?to=/cart'
+    expect: 'Location: \S*/cart'
+    about: "`302`, and the way to /cart. `$arg_to` is whatever stands behind `to=` in the link."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send somebody away"
+    command: "curl -i \"http://shop.lab/go?to=http://sh0p.lab/\""
+    match: '^curl\b.*shop\.lab/go\?to=http'
+    expect: 'Location: http://sh0p\.lab'
+    about: "Your shop sends visitors to a stranger. Read the name again: sh0p, with a zero."
+  - from: laptop
+    to: evil-01
+    kind: command
+    label: "Fall for it"
+    command: "curl -L \"http://shop.lab/go?to=http://sh0p.lab/\""
+    match: '^curl\b.*-L.*shop\.lab/go'
+    expect: 'type your password'
+    about: "This is what the victim sees. The link in the mail really began with shop.lab, as everybody is told to check. This is an *open redirect*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Allow only your own pages"
+    command: "sudo sed -i 's#location /go {#& if ($arg_to !~ ^/[a-z]) { return 400; }#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The target must start with one slash and a letter. So it stays on this site."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try the trick again"
+    command: "curl -i \"http://shop.lab/go?to=http://sh0p.lab/\""
+    match: '^curl\b.*shop\.lab/go\?to=http'
+    expect: '\b400\b'
+    about: "`400 Bad Request`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try a cleverer trick"
+    command: "curl -i \"http://shop.lab/go?to=//sh0p.lab/\""
+    match: '^curl\b.*to=//'
+    expect: '\b400\b'
+    about: "Browsers read `//sh0p.lab` as \"another site, same protocol\". It begins with a slash, so a careless check lets it pass. Yours doesn't."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Check that customers get home"
+    command: "curl -i \"http://shop.lab/go?to=/cart\""
+    match: '^curl\b.*shop\.lab/go\?to=/cart'
+    expect: '\b302\b'
+    about: "Still works. Test the good case after every repair, too."

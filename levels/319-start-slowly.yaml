@@ -1,0 +1,74 @@
+id: 319-start-slowly
+title: "Start slowly, then faster"
+topic: "TCP slow start, congestion control"
+skills: [packets, scaling]
+proves: "Calculates how TCP speeds up, and what that means for small files"
+brief: >
+  You've bought a line with 1000 megabits. A small page of 140 kilobytes should be there in a thousandth of a second. It takes 400. The line is empty! But your computer doesn't *know* that. It has to feel its way first.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/trip.txt: |
+        packets_at_start=10
+        round_trip_ms=100
+        page_packets=100
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The starting point"
+    command: "cat /srv/trip.txt"
+    match: 'trip\.txt'
+    expect: 'packets_at_start=10'
+    about: "TCP begins with 10 packets, and then *waits* for \"arrived!\". The way there and back takes 100 ms."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Each round doubles it"
+    command: "echo $((10)) $((10 * 2)) $((10 * 4)) $((10 * 8))"
+    match: 'echo\b.*10\s*\*\s*2.*10\s*\*\s*8'
+    expect: '^10 20 40 80'
+    about: "All arrived? Then twice as many next time: 10, 20, 40, 80. It's called *slow start*, but it gets fast very quickly."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "When are 100 packets there?"
+    command: "echo $((10 + 20 + 40)) after 3 rounds, $((10 + 20 + 40 + 80)) after 4"
+    match: 'echo\b.*10\s*\+\s*20\s*\+\s*40\s*\+\s*80'
+    expect: '^70 after 3 rounds, 150 after 4'
+    about: "70 aren't enough, so 4 rounds: 400 ms. The width of the line didn't matter at all, only the *distance*."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The same with a server nearby"
+    command: "echo $((4 * 10)) ms"
+    match: 'echo\b.*4\s*\*\s*10\b'
+    expect: '^40'
+    about: "10 ms away instead of 100: 40 ms. That's why copies near the customers help so much."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And if the page is smaller?"
+    command: "echo $((1 * 100)) ms for 10 packets"
+    match: 'echo\b.*1\s*\*\s*100'
+    expect: '^100'
+    about: "If the most important things fit into the first 10 packets (about 14 kilobytes), *one* round is enough. Good web pages are built like that."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What happens if a packet gets lost?"
+    command: "echo $((80 / 2))"
+    match: 'echo\b.*80\s*/\s*2'
+    expect: '^40\b'
+    about: "Then there's a jam somewhere: slow down to half, at once, and then slowly faster again. Everybody does this voluntarily, all over the world. It's the only reason why the internet doesn't collapse every evening at eight."

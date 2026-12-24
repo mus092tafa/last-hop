@@ -1,0 +1,87 @@
+id: 34-port-taken
+title: "This seat is taken"
+topic: port conflicts, finding the owner of a port
+skills: [ports, troubleshooting]
+proves: Resolves a port conflict by finding which program holds the port
+brief: >
+  The new website on web-01 won't start, and visitors get an error page that nobody recognises. Only one program can listen on a port. Somebody got there first.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+      - { name: nginx, port: 80, running: false }
+    backends: [old-web]
+  - id: old-web
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at the error"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: '503'
+    about: "`503`: the port is open and something answers. But this page isn't from your website."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Try to start the website"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    expect: 'Address already in use'
+    fails: true
+    about: "Read the message: `Address already in use`. An address here means an IP address *and* a port."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out who sits there"
+    command: "sudo ss -tlnp"
+    match: 'ss\b.*p'
+    expect: ':80\b.*haproxy'
+    about: "`-p` shows the program behind each port. You need `sudo` to see other people's programs. Look at the line with `:80`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out what it was for"
+    command: "cat /etc/haproxy/haproxy.cfg"
+    match: 'haproxy\.cfg'
+    expect: 'old-web'
+    about: "Before you stop something, learn what it does. It passes visitors on to old-web, which was switched off long ago."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Free the port"
+    command: "sudo systemctl stop haproxy"
+    match: '(systemctl\s+stop\s+haproxy|pkill.*haproxy)'
+    about: "Nobody needs it any more."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Start the website"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "The seat is free."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit it"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "That's your page. To make it last, you would also stop haproxy from starting when the machine boots."

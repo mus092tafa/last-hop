@@ -1,0 +1,78 @@
+id: 183-odometer
+title: "The mileage counter"
+topic: "metrics, counters, rates and resets"
+skills: [logs, troubleshooting]
+proves: "Turns counters into rates and recognises a restart in the numbers"
+brief: >
+  "The server has answered 1,204,310 requests." Is that a lot? You can't tell. A car's mileage says nothing about its speed either. But if you look *twice*, you can calculate it. mon-01 wrote down the counter of web-01 every minute.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mon-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/counter.txt: |
+        12:00 1200000
+        12:01 1201200
+        12:02 1202400
+        12:03 1203600
+        12:04 1203660
+        12:05 300
+        12:06 1500
+
+target_connections:
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Read the counter"
+    command: "cat /srv/counter.txt"
+    match: '(cat|less)\b.*counter\.txt'
+    expect: '12:06 1500'
+    about: "It only ever goes up... or does it?"
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Calculate the speed"
+    command: "echo $(((1201200 - 1200000) / 60)) per second"
+    match: 'echo\b.*1201200\s*-\s*1200000'
+    expect: '^20\b'
+    about: "The difference, divided by the 60 seconds between: 20 requests per second. This is what the curves on a dashboard show."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "And at 12:04?"
+    command: "echo $(((1203660 - 1203600) / 60)) per second"
+    match: 'echo\b.*1203660\s*-\s*1203600'
+    expect: '^1\b'
+    about: "1! The counter still looked healthy, it was *higher* than ever. Only the speed shows that something was wrong."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "And at 12:05?"
+    command: "echo $(((300 - 1203660) / 60)) per second"
+    match: 'echo\b.*300\s*-\s*1203660'
+    expect: '^-200\d\d\b'
+    about: "Minus twenty thousand requests per second? Nonsense, of course."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Find the reason"
+    command: "grep -e 12:04 -e 12:05 /srv/counter.txt"
+    match: 'grep\b.*counter\.txt'
+    expect: '1203660[\s\S]*12:05 300'
+    about: "From 1,203,660 down to 300: the counter has started again at zero. So the server was *restarted*. A counter that falls always means that."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Is it healthy again?"
+    command: "echo $(((1500 - 300) / 60)) per second"
+    match: 'echo\b.*1500\s*-\s*300'
+    expect: '^20\b'
+    about: "20 again. So from seven numbers you know: it got stuck at 12:03, was restarted before 12:05, and has been fine since."

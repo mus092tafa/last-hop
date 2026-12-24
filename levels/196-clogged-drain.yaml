@@ -1,0 +1,81 @@
+id: 196-clogged-drain
+title: "The clogged drain"
+topic: "bufferbloat, queues, latency under load"
+skills: [packets, troubleshooting]
+proves: "Tells a full queue from a slow line by comparing ping times with and without load"
+brief: >
+  Kim uploads the holiday video, and Sam's video call breaks up. "We need a faster line!" The speed test says everything is fine. The packets don't get *lost*, either. They're standing in a queue, politely, and much too long.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/ping.txt: |
+        09:00 idle 12 ms
+        09:01 idle 13 ms
+        09:02 upload 480 ms
+        09:03 upload 910 ms
+        09:04 upload 950 ms
+        09:05 idle 12 ms
+      /srv/router.txt: |
+        upload_speed=8 megabit
+        buffer=1000 kilobyte
+        mode=fifo
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Look at the ping times"
+    command: "cat /srv/ping.txt"
+    match: '(cat|less)\b.*ping\.txt'
+    expect: 'upload 950 ms'
+    about: "12 ms when it's quiet, and nearly a second during the upload. A phone call becomes unpleasant at 150."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Look into the router"
+    command: "cat /srv/router.txt"
+    match: '(cat|less)\b.*router\.txt'
+    expect: 'buffer=1000'
+    about: "A buffer is a waiting room: if packets come in too fast, they wait there. This one is *huge*. The maker meant well: nothing should get lost."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "How long is the queue?"
+    command: "echo $((1000 * 8 / 8)) ms"
+    match: 'echo\b.*1000\s*\*\s*8\s*/\s*8'
+    expect: '^1000\b'
+    about: "1000 kilobytes are 8000 kilobits. At 8 megabits per second, it takes 1000 ms to empty. So everything new waits for a second, Sam's voice too. This is *bufferbloat*."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Would twice the speed help?"
+    command: "echo $((1000 * 8 / 16)) ms"
+    match: 'echo\b.*1000\s*\*\s*8\s*/\s*16'
+    expect: '^500\b'
+    about: "Half a second, still far too much, and twice as expensive."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Make the waiting room smaller"
+    command: "sudo sed -i 's/buffer=1000/buffer=20/; s/mode=fifo/mode=fair/' /srv/router.txt; cat /srv/router.txt"
+    match: '(sed|nano|vim?)\b.*router\.txt'
+    expect: 'buffer=20'
+    about: "If the room is full, packets are dropped early, and the upload notices: \"Oh, slower.\" And `fair` means that each conversation has its own queue, so a small phone call needn't stand behind a big video."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Calculate again"
+    command: "echo $((20 * 8 / 8)) ms"
+    match: 'echo\b.*20\s*\*\s*8\s*/\s*8'
+    expect: '^20\b'
+    about: "20 ms. Same line, same price. Test it at home: start a `ping`, and then upload something."

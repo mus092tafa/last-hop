@@ -1,0 +1,67 @@
+id: 348-stolen-passport
+title: "A stolen passport is still genuine"
+topic: "revoking certificates, short lifetimes"
+skills: [tls]
+proves: "Explains why stolen certificates need revoking or short lifetimes"
+brief: >
+  Somebody has copied the secret key of our website. The certificate that belongs to it is genuine, signed, and valid for another 300 days. You make a new one. But what about the *old* one, in the thief's hands?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: ca-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/issued.txt: |
+        serial=1001 shop.lab days_left=300
+        serial=1002 shop.lab days_left=365
+      /srv/revoked.txt: |
+        serial=0877 old.lab
+
+target_connections:
+  - from: ca-01
+    to: ca-01
+    kind: command
+    label: "Which ones are out there?"
+    command: "grep shop.lab /srv/issued.txt"
+    match: 'issued\.txt'
+    expect: '1001[\s\S]*1002'
+    about: "Two valid passports for shop.lab: 1001 (stolen) and 1002 (new). To a browser, they're *equally* good."
+  - from: ca-01
+    to: ca-01
+    kind: command
+    label: "Is the stolen one on the list?"
+    command: "grep -c 1001 /srv/revoked.txt || echo not reported"
+    match: 'revoked\.txt'
+    expect: 'not reported'
+    about: "No. A new passport doesn't make the old one invalid. You have to *report* it."
+  - from: ca-01
+    to: ca-01
+    kind: command
+    label: "Report it"
+    command: "echo 'serial=1001 shop.lab' | sudo tee -a /srv/revoked.txt"
+    match: '(tee|echo|sed)\b.*revoked\.txt'
+    expect: '1001'
+    about: "The authority puts it on a public list (*CRL*)."
+  - from: ca-01
+    to: ca-01
+    kind: command
+    label: "Does everybody look at it?"
+    command: "echo $((300 * 24)) hours of danger, if nobody looks"
+    match: 'echo\b.*300\s*\*\s*24'
+    expect: '^7200'
+    about: "7200 hours. Unfortunately, many programs don't look at the list, because it takes time, and because it's sometimes not reachable."
+  - from: ca-01
+    to: ca-01
+    kind: command
+    label: "The better idea: a short life"
+    command: "echo $((6 * 24)) hours at most"
+    match: 'echo\b.*6\s*\*\s*24'
+    expect: '^144'
+    about: "If a certificate is only valid for 6 days, a stolen one dies by itself. That's why they're getting shorter and shorter, and why nobody renews them by hand any more. Let a program do it."

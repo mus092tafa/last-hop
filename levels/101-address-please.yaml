@@ -1,0 +1,104 @@
+id: 101-address-please
+title: "An address, please"
+topic: "DHCP, leases, address pools"
+skills: [addressing, logs, troubleshooting]
+proves: "Explains how devices get an address (DHCP), and finds a pool that has run dry"
+brief: >
+  You never typed an address into your phone. It shouts into the wifi: "Does anybody have an address for me?", and a machine called DHCP server answers. This morning it answered everybody except Sam. Its log and its settings are on gw-01, in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/dhcp.log: |
+        Mar 12 08:00:00 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) 3c:22:fb:00:00:01
+        Mar 12 08:00:07 gw dnsmasq-dhcp[31]: DHCPOFFER(eth0) 10.10.0.100 3c:22:fb:00:00:01
+        Mar 12 08:00:07 gw dnsmasq-dhcp[31]: DHCPREQUEST(eth0) 10.10.0.100 3c:22:fb:00:00:01
+        Mar 12 08:00:07 gw dnsmasq-dhcp[31]: DHCPACK(eth0) 10.10.0.100 3c:22:fb:00:00:01 kims-laptop
+        Mar 12 08:00:07 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) a4:83:e7:00:00:02
+        Mar 12 08:00:14 gw dnsmasq-dhcp[31]: DHCPOFFER(eth0) 10.10.0.101 a4:83:e7:00:00:02
+        Mar 12 08:00:14 gw dnsmasq-dhcp[31]: DHCPREQUEST(eth0) 10.10.0.101 a4:83:e7:00:00:02
+        Mar 12 08:00:14 gw dnsmasq-dhcp[31]: DHCPACK(eth0) 10.10.0.101 a4:83:e7:00:00:02 kims-phone
+        Mar 12 08:00:14 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) 3c:22:fb:00:00:03
+        Mar 12 08:00:21 gw dnsmasq-dhcp[31]: DHCPOFFER(eth0) 10.10.0.102 3c:22:fb:00:00:03
+        Mar 12 08:00:21 gw dnsmasq-dhcp[31]: DHCPREQUEST(eth0) 10.10.0.102 3c:22:fb:00:00:03
+        Mar 12 08:00:21 gw dnsmasq-dhcp[31]: DHCPACK(eth0) 10.10.0.102 3c:22:fb:00:00:03 alex-laptop
+        Mar 12 08:00:21 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) a4:83:e7:00:00:04
+        Mar 12 08:00:28 gw dnsmasq-dhcp[31]: DHCPOFFER(eth0) 10.10.0.103 a4:83:e7:00:00:04
+        Mar 12 08:00:28 gw dnsmasq-dhcp[31]: DHCPREQUEST(eth0) 10.10.0.103 a4:83:e7:00:00:04
+        Mar 12 08:00:28 gw dnsmasq-dhcp[31]: DHCPACK(eth0) 10.10.0.103 a4:83:e7:00:00:04 alex-phone
+        Mar 12 08:00:28 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) 3c:22:fb:00:00:09 no address available
+        Mar 12 08:00:35 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) 3c:22:fb:00:00:09 no address available
+        Mar 12 08:00:42 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) 3c:22:fb:00:00:09 no address available
+        Mar 12 08:00:49 gw dnsmasq-dhcp[31]: DHCPDISCOVER(eth0) 3c:22:fb:00:00:09 no address available
+      /srv/dhcp.conf: |
+        # addresses for laptops and phones: from, to, for how long
+        dhcp-range=10.10.0.100,10.10.0.103,24h
+        # everybody also learns the router and the DNS server
+        dhcp-option=option:router,10.10.0.20
+        dhcp-option=option:dns-server,10.10.0.53
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Watch one device arrive"
+    command: "grep 00:00:01 /srv/dhcp.log"
+    match: 'grep\b.*00:00:01.*dhcp\.log'
+    expect: 'DISCOVER[\s\S]*OFFER[\s\S]*REQUEST[\s\S]*ACK'
+    about: "Four steps: DISCOVER (\"is anybody there?\"), OFFER (\"take .100\"), REQUEST (\"yes, please\"), ACK (\"it's yours\"). The device is known only by its MAC address, because it has no other yet."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "See who got an address"
+    command: "grep ACK /srv/dhcp.log"
+    match: 'grep\b.*ACK.*dhcp\.log'
+    expect: 'alex-phone'
+    about: "Four devices, but only two people. Everybody brings a phone."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look for Sam"
+    command: "grep 00:00:09 /srv/dhcp.log"
+    match: 'grep\b.*00:00:09.*dhcp\.log'
+    expect: 'no address available'
+    about: "Sam's laptop asks and asks: `no address available`. Sam sees only \"connected, no internet\", and an address that starts with 169.254. That's what a device invents when nobody answers."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the settings"
+    command: "cat /srv/dhcp.conf"
+    match: '(cat|less|grep|head)\b.*dhcp\.conf'
+    expect: 'dhcp-range=10\.10\.0\.100,10\.10\.0\.103,24h'
+    about: "From .100 to .103: four addresses. Each is lent out for 24 hours (the *lease*), even if the phone left after five minutes. The other lines tell each device its router and its DNS."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Make room"
+    command: "sudo sed -i 's/10.10.0.103,24h/10.10.0.199,8h/' /srv/dhcp.conf"
+    match: '(sed|nano|vim?)\b.*dhcp\.conf'
+    about: "A hundred addresses, each for one working day. Keep the range away from servers: their addresses must never be given to a phone."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Check the new range"
+    command: "grep range /srv/dhcp.conf"
+    match: '(cat|less|grep|head)\b.*dhcp\.conf'
+    expect: '10\.10\.0\.199,8h'
+    about: "In the real office you would restart the service now, and Sam would get .104."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look at your own address"
+    command: "ip addr"
+    match: '^ip\s+a'
+    expect: '10\.10\.0\.10/24'
+    about: "If it starts with 169.254 one day, you know what happened: nobody answered."

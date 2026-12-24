@@ -1,0 +1,113 @@
+id: 63-your-own-certificate
+title: "Signed by yourself"
+topic: "making certificates, self-signed, names"
+skills: [tls]
+proves: "Creates a TLS certificate, configures nginx with it and explains when self-signed is acceptable"
+brief: >
+  blog.lab still speaks plain HTTP. You need a key, a certificate and three lines of settings. Then your own laptop calls the site untrustworthy. Find out why it has a point.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name blog.lab;
+            default_type text/html;
+            location / { return 200 "<h1>My blog, over $scheme</h1>\n"; }
+        }
+
+dns_records:
+  blog.lab: 10.10.0.20
+  diary.lab: blog.lab
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the blog unprotected"
+    command: "curl http://blog.lab/"
+    match: '^curl\b.*blog\.lab'
+    expect: 'over http<'
+    about: "Everyone on the way can read it, and change it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make a key and a certificate"
+    command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=blog.lab -addext subjectAltName=DNS:blog.lab -keyout /etc/nginx/tls/blog.key -out /etc/nginx/tls/blog.crt"
+    match: 'openssl\s+req\b.*-x509'
+    about: "The key is the secret. The certificate says: \"The owner of this key is blog.lab.\" And who signs it? You, with the same key. Hence *self-signed*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read what you made"
+    command: "openssl x509 -noout -subject -issuer -in /etc/nginx/tls/blog.crt"
+    match: 'openssl\s+x509\b.*blog\.crt'
+    expect: 'issuer=CN ?= ?blog\.lab'
+    about: "Subject (whom it's for) and issuer (who vouches for it) are the same. Like a passport you printed at home."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Tell nginx about it"
+    command: "sudo sed -i 's#listen 80;#listen 80; listen 443 ssl; ssl_certificate /etc/nginx/tls/blog.crt; ssl_certificate_key /etc/nginx/tls/blog.key;#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "Listen on 443 with TLS, use this certificate and this key."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Test and restart"
+    command: "sudo nginx -t && sudo systemctl restart nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "Port 443 opens."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be refused by your own laptop"
+    command: "curl https://blog.lab/"
+    match: '^curl\b.*https://blog\.lab'
+    expect: 'self-signed certificate'
+    fails: true
+    about: "`self-signed certificate`. The connection *would* be encrypted. But with whom? Anybody can make a certificate that says blog.lab. It took you one line."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Get the certificate in a safe way"
+    command: "scp web-01:/etc/nginx/tls/blog.crt /tmp/"
+    match: '^scp\b.*blog\.crt'
+    about: "Copy it through SSH, which you already trust. The certificate isn't secret. The key stays where it is!"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Trust exactly this one"
+    command: "curl --cacert /tmp/blog.crt https://blog.lab/"
+    match: '^curl\b.*--cacert.*https://blog\.lab'
+    expect: 'over https<'
+    about: "Now curl knows it's the right one. For your own machines at home, that's fine. For strangers, let an authority sign it: Let's Encrypt does it for free."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try another name"
+    command: "curl --cacert /tmp/blog.crt https://diary.lab/"
+    match: '^curl\b.*https://diary\.lab'
+    expect: 'no alternative certificate subject name'
+    fails: true
+    about: "The same server, the same certificate, but it's made out to blog.lab. Every name needs to be listed in it."

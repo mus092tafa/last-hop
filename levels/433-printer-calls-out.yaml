@@ -1,0 +1,77 @@
+id: 433-printer-calls-out
+title: "I’m the printer!"
+topic: "mDNS, .local names, finding devices without a server"
+skills: [dns, addressing]
+proves: "Explains how devices at home find each other by name"
+brief: >
+  At home nobody has entered the printer in a phone book. And yet your laptop finds `printer.local`. Who told it? The printer did. It listens in on the whole house, and when somebody calls its name, it shouts: "Here!"
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: box-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/heard.txt: |
+        laptop to 224.0.0.251 port 5353: who is printer.local
+        printer to 224.0.0.251 port 5353: me, 10.10.0.80
+        tv to 224.0.0.251 port 5353: i can play films
+
+dns_records:
+  news.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask the phone book"
+    command: "dig printer.local"
+    match: '^dig\b.*printer\.local'
+    expect: 'NXDOMAIN|ANSWER: 0|REFUSED|SERVFAIL'
+    about: "No answer with an address: it isn't in there. `.local` is reserved, and *never* belongs in the normal DNS."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Listen in on the house"
+    command: "cat /srv/heard.txt"
+    match: 'heard\.txt'
+    expect: 'me, 10\.10\.0\.80'
+    about: "The laptop asks *everybody* (224.0.0.251, multicast), and the one it's about answers itself."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Who’s introducing themselves unasked?"
+    command: "grep '^tv' /srv/heard.txt"
+    match: 'grep\b.*heard\.txt'
+    expect: 'films'
+    about: "The TV: \"I can play films.\" That's how the little symbol for casting appears on your phone."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Why doesn’t the guest wifi find it?"
+    command: "echo 'multicast stops at the router' | tee /tmp/why.txt"
+    match: '(echo|printf|tee)\b.*(router|multicast)'
+    expect: 'router'
+    about: "Shouts stay in the room. That's intended. If your phone \"can't find\" the printer, it's nearly always in the *other* wifi."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "And who checks if it’s true?"
+    command: "echo 'nobody: anyone may say they are the printer' | tee /tmp/trust.txt"
+    match: '(echo|printf|tee)\b.*(nobody|anyone)'
+    expect: 'nobody'
+    about: "At home, fine. In a hotel, be careful: there, a stranger answers just as politely."

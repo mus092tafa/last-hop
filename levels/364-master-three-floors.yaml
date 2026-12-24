@@ -1,0 +1,114 @@
+id: 364-master-three-floors
+title: "Masterpiece: three floors"
+topic: "building a layered network with a router and least privilege"
+skills: [routing, firewalls, http, data]
+proves: "Builds a three-tier network in which each layer reaches only the next"
+brief: >
+  The classic plan: visitors reach only the front. The front reaches only the app. The app reaches only the store. gw-01 stands between front (10.20.0.0/24) and the inside (10.30.0.0/24). All the machines are running, but the roads and walls are missing.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: front, name: front, subnet: 10.20.0.0/24 }
+  - { id: inside, name: inside, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, front: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # yours
+    routes: { default: none }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { front: 10.20.0.30, inside: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { inside: 10.30.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "from the inside\n"; }
+        }
+    routes: { 10.20.0.0/24: 10.30.0.30 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { inside: 10.30.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+    routes: { 10.20.0.0/24: 10.30.0.30 }
+
+target_connections:
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The road inside"
+    command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.30\.0\.0/24\s+via\s+10\.20\.0\.30'
+    about: "By way of the router. The way back is already there."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The reception"
+    command: "printf 'server {\\n    listen 80;\\n    location / {\\n        proxy_connect_timeout 2s;\\n        proxy_pass http://10.30.0.31;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "It passes everything on to the app."
+  - from: laptop
+    to: front-01
+    after: 2
+    kind: command
+    label: "Does it work as a whole?"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'from the inside'
+    about: "First make it *work*, and then lock it up. The other way round, you'd be looking for faults in the dark."
+  - from: front-01
+    to: cache-01
+    kind: command
+    label: "What does the front see too much of?"
+    command: "nc -zv -w 3 10.30.0.41 6379"
+    match: '^(nc|redis-cli)\b.*10\.30\.0\.41'
+    expect: 'succeeded|open|PONG'
+    about: "The store! If somebody takes over the front, they've got everything."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "The wall between the floors"
+    command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; sudo iptables -A FORWARD -s 10.20.0.20 -d 10.30.0.31 -p tcp --dport 80 -j ACCEPT; sudo iptables -P FORWARD DROP"
+    match: 'iptables\b.*FORWARD.*10\.30\.0\.31.*ACCEPT.*DROP|iptables\b.*-P\s+FORWARD\s+DROP'
+    go: ["ssh front-01","ssh 10.20.0.30"]
+    about: "Three sentences: answers may pass, front to app on port 80 may pass, and nothing else."
+  - from: front-01
+    to: cache-01
+    after: 5
+    kind: command
+    label: "Prove the wall"
+    command: "nc -zv -w 3 10.30.0.41 6379"
+    match: '^(nc|redis-cli)\b.*10\.30\.0\.41'
+    fails: true
+    about: "Silence."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Prove the road"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'from the inside'
+    about: "Still open. Each floor sees only the next. That's what nearly every serious system in the world looks like, and you've just built it yourself."

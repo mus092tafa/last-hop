@@ -1,0 +1,84 @@
+id: 283-gatehouse-from-nothing
+title: "A gatehouse from nothing"
+topic: "building a bastion: one way in, config, firewall"
+skills: [ssh, firewalls]
+proves: "Makes one machine the only SSH entrance, and keeps it comfortable"
+brief: >
+  Two servers, and both let everybody knock on SSH. From now on there's to be *one* entrance: gate-01. Anyone who wants to get to db-01 goes through there. And it should be as easy as before, because otherwise people will find a way around it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gate-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: db-01
+    kind: command
+    label: "Today: straight in"
+    command: "ssh 10.10.0.40 hostname"
+    match: '^ssh\b.*(10\.10\.0\.40|db-01)\s+hostname'
+    expect: 'db-01'
+    about: "From everywhere, by everyone."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Let the gatehouse in"
+    command: "sudo iptables -A INPUT -p tcp --dport 22 -s 10.10.0.20 -j ACCEPT"
+    match: 'iptables\b.*INPUT.*10\.10\.0\.20.*ACCEPT'
+    about: "First the permission..."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "And nobody else"
+    command: "sudo iptables -A INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP"
+    match: 'iptables\b.*INPUT.*(DROP|REJECT)'
+    about: "...and then the ban. `NEW` means: only new connections, so you don't throw *yourself* out in the middle of a sentence."
+  - from: laptop
+    to: db-01
+    after: 3
+    kind: command
+    label: "Straight in?"
+    command: "nc -zv -w 3 10.10.0.40 22"
+    match: '^(nc|ssh)\b.*(10\.10\.0\.40|db-01)'
+    fails: true
+    about: "Closed."
+  - from: laptop
+    to: db-01
+    after: 3
+    kind: command
+    label: "Through the gate"
+    command: "ssh -J 10.10.0.20 10.10.0.40 hostname"
+    match: '^ssh\b.*-J.*(10\.10\.0\.40|db-01)'
+    expect: 'db-01'
+    about: "`-J` jumps by way of gate-01. Your key stays on your laptop, and the gatehouse only passes sealed packets on."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Make it comfortable"
+    command: "printf 'Host database\\n    HostName 10.10.0.40\\n    ProxyJump 10.10.0.20\\n' >> ~/.ssh/config; tail -n 1 ~/.ssh/config"
+    match: '\.ssh/config'
+    expect: 'ProxyJump'
+    about: "Security that's a nuisance gets avoided. This one isn't."
+  - from: laptop
+    to: db-01
+    after: 6
+    kind: command
+    label: "As short as before"
+    command: "ssh database hostname"
+    match: '^ssh\s+database\b'
+    expect: 'db-01'
+    about: "One entrance to watch, one log to read, and one place to lock when somebody leaves."

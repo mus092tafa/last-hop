@@ -1,0 +1,134 @@
+id: 142-three-nines
+title: "Three nines"
+topic: "availability, error budgets, what a promise costs"
+skills: [scaling, troubleshooting, logs]
+proves: "Turns an uptime promise into minutes, and checks whether it was kept"
+brief: >
+  The new contract says "99.9 percent available". That sounds like always. The sales team wants to promise even 99.99. Before anyone signs, work out what those nines mean in minutes.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mon-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/today.txt: |
+        00:00 ok
+        00:30 ok
+        01:00 ok
+        01:30 ok
+        02:00 ok
+        02:30 ok
+        03:00 DOWN
+        03:30 DOWN
+        04:00 ok
+        04:30 ok
+        05:00 ok
+        05:30 ok
+        06:00 ok
+        06:30 ok
+        07:00 ok
+        07:30 ok
+        08:00 ok
+        08:30 ok
+        09:00 ok
+        09:30 ok
+        10:00 ok
+        10:30 ok
+        11:00 ok
+        11:30 ok
+        12:00 ok
+        12:30 ok
+        13:00 ok
+        13:30 ok
+        14:00 ok
+        14:30 ok
+        15:00 ok
+        15:30 ok
+        16:00 ok
+        16:30 DOWN
+        17:00 ok
+        17:30 ok
+        18:00 ok
+        18:30 ok
+        19:00 ok
+        19:30 ok
+        20:00 ok
+        20:30 ok
+        21:00 ok
+        21:30 ok
+        22:00 ok
+        22:30 ok
+        23:00 ok
+        23:30 ok
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "How long is a month?"
+    command: "echo $((30 * 24 * 60)) minutes"
+    match: 'echo\b.*30\s*\*\s*24\s*\*\s*60'
+    expect: '^43200\b'
+    about: "43,200 minutes."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "How long may we be down?"
+    command: "echo $((43200 / 1000)) minutes"
+    match: 'echo\b.*43200\s*/\s*1000\b'
+    expect: '^43\b'
+    about: "99.9 % means that one part in a thousand may fail: 43 minutes a month. This is your *error budget*."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "And with four nines?"
+    command: "echo $((43200 / 10000)) minutes"
+    match: 'echo\b.*43200\s*/\s*10000\b'
+    expect: '^4\b'
+    about: "4 minutes a month. In that time, nobody has even found their laptop. Four nines need machines that repair themselves, and cost many times more."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Count today’s failures"
+    command: "grep -c DOWN /srv/today.txt"
+    match: 'grep\b.*DOWN.*today\.txt'
+    expect: '^3\s*$|DOWN'
+    about: "mon-01 looks every 30 minutes, and found the shop down three times."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "When was it?"
+    command: "grep DOWN /srv/today.txt"
+    match: 'grep\b.*DOWN.*today\.txt'
+    expect: '03:00 DOWN[\s\S]*16:30 DOWN'
+    about: "At 03:00 and 03:30, and again at 16:30. Two incidents, the first one at least 30 minutes long."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Do the bill"
+    command: "echo $((43 - 3 * 30)) minutes left"
+    match: 'echo\b.*43\s*-\s*3\s*\*\s*30'
+    expect: '^-47\b'
+    about: "-47: the budget for the whole month is gone, on a single day. No new versions for now, only repairs. But is it really 90 minutes? Between two looks, we know nothing."
+  - from: mon-01
+    to: web-01
+    kind: command
+    label: "Look more often"
+    command: "curl -s -o /dev/null -w '%{http_code} in %{time_total} s\\n' http://web-01/"
+    match: 'curl\b.*http_code.*web-01'
+    expect: '200'
+    about: "One look costs a few milliseconds, so a program can do it every ten seconds. Whoever promises minutes has to measure in seconds."

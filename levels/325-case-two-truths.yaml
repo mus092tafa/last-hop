@@ -1,0 +1,96 @@
+id: 325-case-two-truths
+title: "Case 5: two witnesses, two times"
+topic: "correcting clocks before building a timeline"
+skills: [logs, troubleshooting]
+proves: "Corrects wrong clocks before drawing conclusions"
+brief: >
+  The alarm system says: door opened at 21:15. The camera shows Kim at the door at 22:05. "So Kim can't have been the one who opened it!" Not so fast. **Start on clock-01**, with /srv/clocks.txt.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: clock-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/clocks.txt: |
+        true 12:00
+        door-01 shows 11:10
+        cam-01 shows 12:00
+  - id: door-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/door.log: |
+        18:02 closed card=sam
+        21:15 opened card=lost-card
+        21:19 closed card=lost-card
+  - id: cam-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/cam.log: |
+        18:52 sam leaves
+        22:05 kim at the door, with a parcel
+        22:09 kim leaves, without parcel
+
+target_connections:
+  - from: clock-01
+    to: clock-01
+    kind: command
+    label: "How right are the clocks?"
+    command: "cat /srv/clocks.txt"
+    match: 'clocks\.txt'
+    expect: 'door-01 shows 11:10'
+    about: "When it was really 12:00, the door showed 11:10. It's 50 minutes *slow*. The camera is right."
+  - from: door-01
+    to: door-01
+    kind: command
+    label: "What does the door say?"
+    command: "grep opened /srv/door.log"
+    match: 'door\.log'
+    expect: '21:15 opened card=lost-card'
+    about: "21:15, with a card reported as lost."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Calculate the true time"
+    command: "echo $(((21 * 60 + 15 + 50) / 60)):$(((21 * 60 + 15 + 50) % 60))"
+    match: 'echo\b.*21\s*\*\s*60\s*\+\s*15\s*\+\s*50'
+    expect: '^22:5\s*$'
+    about: "22:5, that is 22:05. To the minute when Kim was standing there!"
+  - from: cam-01
+    to: cam-01
+    kind: command
+    label: "Check it with a second event"
+    command: "grep sam /srv/cam.log"
+    match: 'cam\.log'
+    expect: '18:52 sam leaves'
+    about: "Sam left at 18:52, and the door says 18:02 for it. Again, 50 minutes. So the correction is right, and not just a coincidence."
+  - from: cam-01
+    to: cam-01
+    kind: command
+    label: "And what was Kim doing there?"
+    command: "grep parcel /srv/cam.log"
+    match: 'cam\.log'
+    expect: 'without parcel'
+    about: "Kim brought a parcel in, and took nothing out. It was the birthday cake for Sam. With the lost card, because they'd just found it. Case closed."
+  - from: clock-01
+    to: clock-01
+    kind: command
+    label: "So that it doesn’t happen again"
+    command: "echo 'all machines ask the same time server' | tee /tmp/ntp.txt"
+    match: '(echo|printf|tee)\b.*time'
+    expect: 'time'
+    about: "*NTP* does this by itself, for every machine. With wrong clocks, every log is a false witness."

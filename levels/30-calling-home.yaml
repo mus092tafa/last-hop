@@ -1,0 +1,114 @@
+id: 30-calling-home
+title: "Calling home"
+topic: outgoing traffic, OUTPUT rules, egress filtering
+skills: [firewalls, packets]
+proves: Detects unwanted outgoing traffic and limits what a server may contact
+brief: >
+  Most firewalls only watch who comes in. Something on web-01 has been calling *out*, every two seconds, to a machine nobody knows. Find the calls, stop them, then decide what this server may contact at all.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    chatter: { to: stranger, path: "/gate?id=web-01", auth: "bot:ready" }
+  - id: updates-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: stranger
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Listen to the traffic"
+    command: "sudo tcpdump -n -c 6 not port 22"
+    match: 'tcpdump\b'
+    expect: '10\.10\.0\.20\.\d+ > 10\.10\.0\.66'
+    about: "Leave out your own SSH session, and see what remains. Look at the direction: web-01 is the one that calls."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the message"
+    command: "sudo tcpdump -n -A -c 8 host 10.10.0.66"
+    match: 'tcpdump\b.*-\w*A'
+    expect: 'GET /gate\?id=web-01'
+    about: "It reports to a \"gate\" with its own name. This is what malware does: it asks its owner for orders. A connection from the inside passes most firewalls."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Cut the line"
+    command: "sudo iptables -A OUTPUT -d 10.10.0.66 -j REJECT"
+    match: 'iptables\s+-A\s+OUTPUT.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "The `OUTPUT` chain is for packets this machine sends itself. `-d` is the destination."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Prove it"
+    command: "curl -m 3 http://10.10.0.66/"
+    match: '^curl\b.*10\.10\.0\.66'
+    fails: true
+    about: "It worked, for this one address. Tomorrow it calls another one. Turn it around: allow only what the server needs."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Allow answers"
+    command: "sudo iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+    match: 'iptables\s+-A\s+OUTPUT.*ESTABLISHED.*ACCEPT'
+    about: "Answers to visitors, and to your SSH session, are outgoing packets too. Allow them first, or you lock yourself out."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Allow yourself"
+    command: "sudo iptables -A OUTPUT -o lo -j ACCEPT"
+    match: 'iptables\s+-A\s+OUTPUT.*-o lo.*ACCEPT'
+    about: "`-o` is the outgoing network card. Through the loopback, the machine talks to itself."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Allow updates"
+    command: "sudo iptables -A OUTPUT -p tcp -d 10.10.0.30 --dport 80 -j ACCEPT"
+    match: 'iptables\s+-A\s+OUTPUT.*10\.10\.0\.30.*ACCEPT'
+    about: "The one thing this server really has to contact: updates-01, port 80."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Forbid the rest"
+    command: "sudo iptables -P OUTPUT DROP"
+    match: 'iptables\s+-P\s+OUTPUT\s+DROP'
+    about: "From now on, a new call needs a rule."
+  - from: web-01
+    to: updates-01
+    after: 8
+    kind: command
+    label: "Fetch updates"
+    command: "curl -m 3 http://10.10.0.30/"
+    match: '^curl\b.*(10\.10\.0\.30|updates-01)'
+    expect: 'Hello from updates-01'
+    about: "Allowed, so it works."
+  - from: laptop
+    to: web-01
+    after: 8
+    kind: command
+    label: "Visit the site"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Visitors notice nothing. The program that calls home is still on the machine, though. Next you would find and remove it, and install the server again."

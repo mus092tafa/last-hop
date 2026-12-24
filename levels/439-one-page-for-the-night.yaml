@@ -1,0 +1,63 @@
+id: 439-one-page-for-the-night
+title: "A page for three in the morning"
+topic: "runbooks: writing instructions that work under stress"
+skills: [troubleshooting]
+proves: "Writes and tests a short runbook"
+brief: >
+  At three in the morning, the cleverest person is about as clever as a sandwich. So today, awake and with a clear head, you write a page for the poor soul who gets woken up next. That's probably you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "What does the alarm look like?"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "\"Connection refused\". The first line of the page: *how do I recognise it?* Copy it word for word, so that it can be found."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write the page"
+    command: "printf '1 see: connection refused on web-01\\n2 do: ssh web-01, sudo systemctl start nginx\\n3 check: curl http://web-01/ says Hello\\n4 no luck after 10 minutes: call kim\\n' | tee /tmp/page.txt"
+    match: '(printf|echo|tee)\b.*check'
+    expect: 'call kim'
+    about: "See, do, check, get help. Commands to *copy*, not \"restart the service\"."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Now follow only the page: number 2"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Don't think. Whatever you need to know that *isn't* there is missing from the page."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Number 3"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello'
+    about: "Hello. The page works."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "And who looks after it?"
+    command: "echo 'last tried: today, by me' | tee -a /tmp/page.txt"
+    match: '(echo|printf|tee)\b.*(tried|tested)'
+    expect: 'last tried|tested'
+    about: "An old page is more dangerous than none, because people believe it. The best test: let somebody follow it who has *never* done it before. And if it can be followed blindly, a program can do it, too."

@@ -1,0 +1,69 @@
+id: 186-six-digits
+title: "Six digits"
+topic: "one-time codes, TOTP, second factors"
+skills: [tls, http]
+proves: "Explains how one-time codes are made without any connection, and what they do not protect from"
+brief: >
+  Your phone shows six digits, and new ones every 30 seconds. Try it in flight mode: it still works! So who tells the phone the number? Nobody. It calculates it, and the server calculates the same.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: login-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Turn the time into a number"
+    command: "echo $((1772791230 / 30))"
+    match: 'echo\b.*1772791230\s*/\s*30'
+    expect: '^59093041\b'
+    about: "The seconds since 1970, divided by 30. For half a minute, everybody in the world gets the same number: 59093041."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Be the phone: mix it with the secret"
+    command: "printf 59093041 | openssl dgst -sha256 -hmac paper-boat"
+    match: '59093041.*openssl\s+dgst.*-hmac\s+\S*paper-boat'
+    expect: '[0-9a-f]{64}'
+    about: "`paper-boat` is the secret from the square picture that you scanned once. Your phone turns the end of this long number into six digits."
+  - from: login-01
+    to: login-01
+    kind: command
+    label: "Be the server: do the same"
+    command: "printf 59093041 | openssl dgst -sha256 -hmac paper-boat"
+    match: '59093041.*openssl\s+dgst.*-hmac\s+\S*paper-boat'
+    expect: '[0-9a-f]{64}'
+    about: "Exactly the same result, and the two never spoke to each other. They only need the same secret and the same time."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Thirty seconds later"
+    command: "printf 59093042 | openssl dgst -sha256 -hmac paper-boat"
+    match: '59093042.*openssl\s+dgst.*-hmac'
+    expect: '[0-9a-f]{64}'
+    about: "Completely different. A code that somebody saw over your shoulder is soon worthless."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "A phone with a wrong clock"
+    command: "echo $(((1772791230 + 120) / 30))"
+    match: 'echo\b.*1772791230\s*\+\s*120'
+    expect: '^59093045\b'
+    about: "Two minutes fast: 59093045 instead of 41, so all its codes are wrong. \"My codes don't work\" nearly always means: set your clock."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "How good is guessing?"
+    command: "echo $((1000000 / 5)) rounds of five attempts"
+    match: 'echo\b.*1000000\s*/\s*5'
+    expect: '^200000\b'
+    about: "A million possibilities. With only five attempts allowed, a thief has no chance. But codes don't help if you type one into a *false page*: it passes it on at once. Keys that check the address (passkeys) stop that, too."

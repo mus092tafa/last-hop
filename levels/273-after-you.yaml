@@ -1,0 +1,80 @@
+id: 273-after-you
+title: "After you! No, after you!"
+topic: "deadlocks, taking locks in a fixed order"
+skills: [data]
+proves: "Recognises a deadlock and prevents it with a fixed order"
+brief: >
+  To move a cake from shelf A to shelf B, a worker locks *both* shelves. Worker 1 moves from A to B, worker 2 from B to A, at the same moment. Since then, both have been standing there. Politely. For three hours.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Each takes their first shelf"
+    command: "redis-cli -h cache-01 set lock:A worker1 nx; redis-cli -h cache-01 set lock:B worker2 nx"
+    match: 'redis-cli\b.*set\s+lock:B\s+worker2\s+nx'
+    expect: 'OK\s+OK'
+    about: "OK and OK. `nx` means: only if it's still free."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Now each wants the second"
+    command: "redis-cli -h cache-01 set lock:B worker1 nx; redis-cli -h cache-01 set lock:A worker2 nx"
+    match: 'redis-cli\b.*set\s+lock:B\s+worker1\s+nx'
+    expect: '^\s*(\(nil\)\s*){0,2}\s*$'
+    about: "Neither gets it. 1 waits for 2, and 2 waits for 1. That's a *deadlock*, and no waiting in the world will end it. Nothing is broken, no error, and nothing moves."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Somebody has to give in"
+    command: "redis-cli -h cache-01 del lock:B"
+    match: 'redis-cli\b.*del\s+lock:[AB]'
+    expect: '1'
+    about: "Worker 2 is sent away and must start again. Databases do just that: they notice the circle, pick a victim, and report `deadlock detected`."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Free everything"
+    command: "redis-cli -h cache-01 del lock:A lock:B"
+    match: 'redis-cli\b.*del\s+lock:A'
+    expect: '\d'
+    about: "And now so that it never happens again."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "The rule: always A first"
+    command: "redis-cli -h cache-01 set lock:A worker1 nx; redis-cli -h cache-01 set lock:A worker2 nx"
+    match: 'redis-cli\b.*set\s+lock:A\s+worker1\s+nx.*set\s+lock:A\s+worker2\s+nx'
+    expect: '^\s*OK\s*(\(nil\))?\s*$'
+    about: "Both begin with **A**, no matter where the cake is going. Worker 2 doesn't get it, and has *nothing in its hands* yet that anybody else is waiting for. So worker 1 can finish."
+  - from: app-01
+    to: cache-01
+    after: 5
+    kind: command
+    label: "Worker 1 takes B as well"
+    command: "redis-cli -h cache-01 set lock:B worker1 nx"
+    match: 'redis-cli\b.*set\s+lock:B\s+worker1\s+nx'
+    expect: 'OK'
+    about: "OK! If everybody follows the same order, there can be no circle. The simplest rule, and it helps against every deadlock."

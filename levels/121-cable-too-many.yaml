@@ -1,0 +1,106 @@
+id: 121-cable-too-many
+title: "One cable too many"
+topic: "switching loops, broadcast storms, STP"
+skills: [troubleshooting, logs, packets]
+proves: "Recognises a switching loop from MAC addresses that jump between ports"
+brief: >
+  At two minutes past ten, the whole office stood still. All lamps on the switch blink like mad. Shortly before, somebody had found a loose cable under a desk and kindly plugged it back in. The notes of the switch are on gw-01, in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/switch.log: |
+        09:14:20 port 5 up
+        10:01:58 port 7 up
+        10:02:01 MAC 3c:22:fb:00:00:31 moved from port 3 to port 7
+        10:02:01 MAC a4:83:e7:00:00:42 moved from port 3 to port 7
+        10:02:01 MAC 3c:22:fb:00:00:31 moved from port 7 to port 3
+        10:02:01 MAC a4:83:e7:00:00:42 moved from port 7 to port 3
+        10:02:02 MAC 3c:22:fb:00:00:31 moved from port 3 to port 7
+        10:02:02 MAC a4:83:e7:00:00:42 moved from port 3 to port 7
+        10:02:02 MAC 3c:22:fb:00:00:31 moved from port 7 to port 3
+        10:02:02 MAC a4:83:e7:00:00:42 moved from port 7 to port 3
+        10:02:03 MAC 3c:22:fb:00:00:31 moved from port 3 to port 7
+        10:02:03 MAC a4:83:e7:00:00:42 moved from port 3 to port 7
+        10:02:03 MAC 3c:22:fb:00:00:31 moved from port 7 to port 3
+        10:02:03 MAC a4:83:e7:00:00:42 moved from port 7 to port 3
+        10:02:04 MAC 3c:22:fb:00:00:31 moved from port 3 to port 7
+        10:02:04 MAC a4:83:e7:00:00:42 moved from port 3 to port 7
+        10:02:04 MAC 3c:22:fb:00:00:31 moved from port 7 to port 3
+        10:02:04 MAC a4:83:e7:00:00:42 moved from port 7 to port 3
+      /srv/ports.txt: |
+        port-1 210 12
+        port-2 180 9
+        port-3 91 884213
+        port-5 340 17
+        port-7 88 884197
+      /srv/switch.conf: |
+        loop-protection=off
+        port-3=on
+        port-7=on
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the notes"
+    command: "head -n 6 /srv/switch.log"
+    match: '(head|cat|less)\b.*switch\.log'
+    expect: 'port 7 up'
+    about: "At 10:01:58, port 7 came up. Three seconds later, the trouble began."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Follow one computer"
+    command: "grep 00:31 /srv/switch.log"
+    match: 'grep\b.*00:31.*switch\.log'
+    expect: 'from port 3 to port 7'
+    about: "It jumps from port 3 to port 7 and back, twice a second. A switch learns at which port a computer sits. Nobody runs that fast: its packets arrive from two sides."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Compare the ports"
+    command: "cat /srv/ports.txt"
+    match: '(cat|less|sort|awk)\b.*ports\.txt'
+    expect: 'port-3 91 884213'
+    about: "Port, normal packets, broadcasts. Ports 3 and 7 carry 800,000 broadcasts, and the others a handful."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Pick the noisy ones"
+    command: "awk '$3 > 1000 {print $1}' /srv/ports.txt"
+    match: 'awk\b.*ports\.txt'
+    expect: '^port-3\s+port-7\s*$'
+    about: "Both ends of the same cable! A broadcast goes out at each port, so out of 3, in at 7, out of 3 again, for ever. Packets on this level have no counter that ends their life."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Close one end"
+    command: "sudo sed -i 's/port-7=on/port-7=off/' /srv/switch.conf"
+    match: '(sed|nano|vim?)\b.*switch\.conf'
+    about: "The storm ends at once. Pulling out the cable is just as good."
+  - from: gw-01
+    to: gw-01
+    after: 5
+    kind: command
+    label: "Protect against the next cable"
+    command: "sudo sed -i 's/loop-protection=off/loop-protection=on/' /srv/switch.conf"
+    match: '(sed|nano|vim?)\b.*switch\.conf'
+    about: "The real name is STP, *spanning tree*. The switches talk to each other, find loops and close one port by themselves. So you may even lay a second cable on purpose, as a spare."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Check both"
+    command: "cat /srv/switch.conf"
+    match: '(cat|less|grep)\b.*switch\.conf'
+    expect: 'loop-protection=on[\s\S]*port-7=off'
+    about: "Now thank the helpful person, and label the cables."

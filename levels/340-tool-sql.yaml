@@ -1,0 +1,77 @@
+id: 340-tool-sql
+title: "Toolbox: talking to the database"
+topic: "SQL: select, where, order, count, insert, update"
+skills: [data]
+proves: "Asks a database simple questions in SQL"
+brief: >
+  SQL is over fifty years old, and it's nearly English: "*Select the name from the cakes where the price is below 5.*" The words are always in the same order. The database is on db-01, and you're on app-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Make a table, and fill it"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE menu (name text, price int)\"; psql -h db-01 -U app -c \"INSERT INTO menu VALUES ('plum', 5), ('cherry', 7), ('tea', 3)\""
+    match: '^psql\b.*INSERT INTO menu'
+    expect: 'INSERT 0 3'
+    about: "A table has columns with a kind: `text` for words, `int` for whole numbers."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Show everything"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM menu\""
+    match: '^psql\b.*SELECT \* FROM menu"'
+    expect: '3 rows'
+    about: "`*` means \"all columns\"."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Only the cheap ones"
+    command: "psql -h db-01 -U app -c \"SELECT name FROM menu WHERE price < 6\""
+    match: '^psql\b.*WHERE price'
+    expect: '2 rows'
+    about: "`WHERE` picks the *lines*, and after `SELECT` come the *columns*."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "The dearest first"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM menu ORDER BY price DESC\""
+    match: '^psql\b.*ORDER BY price DESC'
+    expect: 'cherry[\s\S]*plum[\s\S]*tea'
+    about: "`DESC` *descending*. Without `ORDER BY`, there's *no* fixed order, even if it looks like it."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "How many?"
+    command: "psql -h db-01 -U app -c \"SELECT count(*) FROM menu\""
+    match: '^psql\b.*count\(\*\)'
+    expect: '\b3\b'
+    about: "Let the database count. Don't fetch a million lines to count them yourself."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Change exactly one"
+    command: "psql -h db-01 -U app -c \"UPDATE menu SET price = 6 WHERE name = 'plum'\""
+    match: '^psql\b.*UPDATE menu.*WHERE'
+    expect: 'UPDATE 1'
+    about: "`UPDATE 1`: one line changed. And if you forget the `WHERE`? Then *all* cakes cost 6. Every professional has done that once. Always write the `WHERE` first."

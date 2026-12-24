@@ -1,0 +1,78 @@
+id: 170-telephone-book
+title: "The telephone book"
+topic: "database indexes, EXPLAIN"
+skills: [data, troubleshooting]
+proves: "Reads a query plan and speeds up a search with an index"
+brief: >
+  Find the number of "name777" in a telephone book. Easy: it's sorted by name. Now find out whose number is 4711. You'd have to read the whole book. Databases feel just the same, and you can ask them how they plan to search.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Print a big book"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE phone AS SELECT n AS id, 'name' || n AS name FROM generate_series(1, 20000) n\""
+    match: '^psql\b.*CREATE TABLE phone'
+    expect: 'SELECT 20000'
+    about: "20,000 people."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Find one of them"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM phone WHERE name = 'name777'\""
+    match: '^psql\b.*SELECT \*.*name777'
+    expect: '777 \| name777'
+    about: "Found. But how much work was it?"
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Ask for the plan"
+    command: "psql -h db-01 -U app -c \"EXPLAIN SELECT * FROM phone WHERE name = 'name777'\""
+    match: '^psql\b.*EXPLAIN.*phone'
+    expect: 'Seq Scan on phone'
+    about: "`Seq Scan`: it reads the book from the first page to the last. The second number at `cost` is the effort: several hundred."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Make an index"
+    command: "psql -h db-01 -U app -c \"CREATE INDEX ON phone (name)\"; psql -h db-01 -U app -c \"ANALYZE phone\""
+    match: '^psql\b.*CREATE INDEX'
+    expect: 'CREATE INDEX'
+    about: "A second, sorted list of the names, with a note where each one stands. `ANALYZE` lets the database look at its data anew."
+  - from: app-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "Ask for the plan again"
+    command: "psql -h db-01 -U app -c \"EXPLAIN SELECT * FROM phone WHERE name = 'name777'\""
+    match: '^psql\b.*EXPLAIN.*phone'
+    expect: 'Index Scan using phone_name_idx'
+    about: "`Index Scan`, and the cost is about 8. With twenty million people it would hardly be more."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Search in another way"
+    command: "psql -h db-01 -U app -c \"EXPLAIN SELECT * FROM phone WHERE id = 777\""
+    match: '^psql\b.*EXPLAIN.*id = 777'
+    expect: 'Seq Scan'
+    about: "`Seq Scan` again! The index is sorted by name, and doesn't help with numbers. Why not put an index on everything? Each one has to be updated with every change, and takes up space. Only where you often search."

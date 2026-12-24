@@ -1,0 +1,113 @@
+id: 229-reception-from-nothing
+title: "A reception from nothing"
+topic: "building a reverse proxy with two servers, headers and a spare page"
+skills: [http, scaling]
+proves: "Builds a load-balancing reverse proxy with a friendly error page from an empty file"
+brief: >
+  Two shop servers stand in the back room, and no visitor can reach them. Build the reception in front: one door for everybody, the work shared out between the two, and a friendly sentence if both are asleep.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # empty: this is your workshop
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Check the back room first"
+    command: "curl -s http://10.20.0.31/; curl -s http://10.20.0.32/"
+    match: 'curl\b.*10\.20\.0\.3[12]'
+    expect: 'app-02'
+    about: "Both are awake. Never build on something that you haven't looked at."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Write the reception"
+    command: "printf 'upstream shop {\\n    server 10.20.0.31;\\n    server 10.20.0.32;\\n}\\n\\nserver {\\n    listen 80;\\n    location / {\\n        proxy_connect_timeout 1s;\\n        proxy_pass http://shop;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    expect: 'proxy_pass http://shop'
+    about: "`upstream` is the list of the people in the back room. `proxy_pass` hands the visitor on to one of them."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Test and start"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Open for business."
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Visit it a few times"
+    command: "curl -s http://front-01/; curl -s http://front-01/"
+    match: 'curl\b.*front-01'
+    expect: '(?=[\s\S]*app-01)[\s\S]*app-02'
+    about: "app-01, app-02. The visitor sees one address, and doesn't know how many are working behind it."
+  - from: front-01
+    to: front-01
+    after: 3
+    kind: command
+    label: "Pass on who’s asking"
+    command: "sudo sed -i 's#proxy_pass http://shop;#proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Otherwise the shop thinks that *all* visitors come from the reception. You know both headers from earlier levels."
+  - from: front-01
+    to: front-01
+    after: 5
+    kind: command
+    label: "Prepare for bad days"
+    command: "sudo sed -i 's#location / {#error_page 502 504 /sorry; location = /sorry { return 200 \"Back in five minutes\\\\n\"; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "If nobody answers in the back, the visitor gets a sentence, and not a bare 502."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "One goes to sleep"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The other takes over."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "And the other"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh front-01","ssh app-02"]
+    about: "Now the back room is dark."
+  - from: laptop
+    to: front-01
+    after: 8
+    kind: command
+    label: "Be a visitor on a bad day"
+    command: "curl http://front-01/"
+    match: 'curl\b.*front-01'
+    expect: 'Back in five minutes'
+    about: "\"Back in five minutes\". Built, tested, and also tested *broken*. That last part is what most people leave out."

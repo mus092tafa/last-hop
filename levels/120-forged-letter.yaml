@@ -1,0 +1,91 @@
+id: 120-forged-letter
+title: "The forged letter"
+topic: "SPF, DMARC, reading mail headers"
+skills: [dns, logs]
+proves: "Reads mail headers and protects a domain against forged senders with SPF and DMARC"
+brief: >
+  The accountant got a mail: "Please pay this today. The boss", from boss@shop.lab. The boss never wrote it. The mail is in /srv/mail.txt on mail-01. Everybody can write any sender on an envelope, but you can tell the world how to spot it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/mail.txt: |
+        Return-Path: <boss@shop.lab>
+        Received: from printer-cheap.example (10.99.0.77) by mail-01
+        Authentication-Results: mail-01; spf=fail (10.99.0.77); dmarc=fail (p=none)
+        From: The boss <boss@shop.lab>
+        Reply-To: boss.shop@freemail.example
+        Subject: Urgent!
+        
+        Please pay this today, and tell nobody. It is a surprise.
+
+dns_extra:
+  - { name: shop.lab, type: TXT, value: "v=spf1 ip4:10.10.0.25 -all" }
+  - { name: _dmarc.shop.lab, type: TXT, value: "v=DMARC1; p=none; rua=mailto:postmaster@shop.lab" }
+
+target_connections:
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Read the letter with its envelope"
+    command: "cat /srv/mail.txt"
+    match: '(cat|less|head)\b.*mail\.txt'
+    expect: 'Received: from printer-cheap'
+    about: "Mail programs hide these first lines. `From` can be made up. `Received` is written by our own server, so it's true: the mail came from 10.99.0.77."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "See where an answer would go"
+    command: "grep Reply-To /srv/mail.txt"
+    match: 'grep\b.*mail\.txt'
+    expect: 'freemail'
+    about: "Not to the boss. Hurry, secrecy and a strange reply address: you don't need any technology to be suspicious."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Who may send for us?"
+    command: "dig +short TXT shop.lab"
+    match: '^dig\b.*TXT.*shop\.lab|^dig\b.*shop\.lab.*TXT'
+    expect: 'v=spf1'
+    about: "SPF: only 10.10.0.25. So 10.99.0.77 was wrong, and the letter says `spf=fail`. Why did it arrive anyway?"
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What should others do with forgeries?"
+    command: "dig +short TXT _dmarc.shop.lab"
+    match: '^dig\b.*_dmarc\.shop\.lab'
+    expect: 'p=none'
+    about: "DMARC is the answer to this question, and ours says `p=none`: do nothing. Just send us a report."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Be strict"
+    command: "sudo sed -i 's/p=none/p=reject/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: '(sed|nano|vim?)\b.*dnsmasq\.conf'
+    about: "`reject`: throw it away at the door. In real life you read the reports for some weeks first. Otherwise you also lose your own newsletter, if somebody else sends it for you."
+  - from: laptop
+    to: dns
+    after: 5
+    kind: command
+    label: "Check it from outside"
+    command: "dig +short TXT _dmarc.shop.lab"
+    match: '^dig\b.*_dmarc\.shop\.lab'
+    expect: 'p=reject'
+    about: "From now on, every mail server in the world can read this and refuse forged letters from shop.lab. It doesn't protect against shop-lab.example, though: there, only your eyes help."

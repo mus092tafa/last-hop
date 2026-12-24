@@ -1,0 +1,96 @@
+id: 215-borrowed-script
+title: "The borrowed script"
+topic: "third-party scripts, subresource integrity"
+skills: [http, tls]
+proves: "Pins a third-party script to its fingerprint so that a change is noticed"
+brief: >
+  The little chat window in our shop is a script from another company. We don't store it, we only point to it. It runs on *our* payment page, with all rights. Nobody broke into our server last night. They broke into theirs.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: chat-cdn
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/cdn;
+        }
+      /var/www/cdn/chat.txt: |
+        show the chat window
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+        }
+      /var/www/shop/index.html: |
+        <h1>Pay here</h1>
+        <script src="http://chat-cdn/chat.txt"
+          integrity="sha256-48f58c714e00a0c0"></script>
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at our page"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'integrity='
+    about: "The `script` line loads something from a stranger's server. Next to it stands `integrity`: the fingerprint that the script had when we checked it."
+  - from: laptop
+    to: chat-cdn
+    kind: command
+    label: "Fetch the script, and check it"
+    command: "curl -s http://chat-cdn/chat.txt | sha256sum"
+    match: '^curl\b.*chat\.txt.*sha256sum'
+    expect: '48f58c714e00a0c0'
+    about: "It starts with the same characters as on our page. (Real pages use a longer form, but the idea is the same.)"
+  - from: chat-cdn
+    to: chat-cdn
+    kind: command
+    label: "Be the burglar"
+    command: "echo 'send card numbers to 10.99.0.13' | sudo tee -a /var/www/cdn/chat.txt"
+    match: '(tee|sed|nano|vim?)\b.*chat\.txt'
+    about: "One more line, on *one* server, and thousands of shops deliver it. This really happened to airlines and ticket sellers."
+  - from: laptop
+    to: chat-cdn
+    after: 3
+    kind: command
+    label: "Check it again"
+    command: "curl -s http://chat-cdn/chat.txt | sha256sum"
+    match: '^curl\b.*chat\.txt.*sha256sum'
+    expect: '^(?!48f58c714e00a0c0)[0-9a-f]{64}'
+    about: "A completely different number. The browser compares, and doesn't run the script. The chat is gone, but the cards are safe."
+  - from: laptop
+    to: chat-cdn
+    after: 3
+    kind: command
+    label: "See what was changed"
+    command: "curl http://chat-cdn/chat.txt"
+    match: '^curl\b.*chat\.txt(?!.*sha)'
+    expect: 'send card numbers'
+    about: "There it is. On a payment page, the best number of borrowed scripts is zero."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Remove it from the page"
+    command: "sudo sed -i -e '/script src/d' -e '/integrity=/d' /var/www/shop/index.html; cat /var/www/shop/index.html"
+    match: '(sed|nano|vim?)\b.*index\.html'
+    expect: '^(?![\s\S]*script)[\s\S]*Pay here'
+    about: "Until the other company has cleaned up."

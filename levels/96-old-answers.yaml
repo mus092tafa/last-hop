@@ -1,0 +1,106 @@
+id: 96-old-answers
+title: "Old answers"
+topic: "DNS TTL, planning a move"
+skills: [dns]
+proves: "Plans a DNS change with the TTL in mind, so that nobody lands at the old address"
+brief: >
+  Tonight the shop moves from web-01 to web-02. Changing the DNS record takes a second. But half of the world remembers the old answer, and you decided long ago for how long. Look it up before you move.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  old.lab: 10.10.0.20
+
+dns_extra:
+  - { name: shop.lab, type: A, value: "10.10.0.20,3600" }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look at the number"
+    command: "dig shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: 'shop\.lab\.\s+3600\s+IN\s+A'
+    about: "In the answer, the number after the name is the TTL: 3600 seconds. Whoever asks now may repeat this answer for an hour without asking again."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Lower it the day before"
+    command: "sudo sed -i '/shop.lab/s/,3600/,60/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "Don't change the address yet, only the number. Then wait for an hour, the *old* number, until everybody has the new one."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Check the number"
+    command: "dig shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: 'shop\.lab\.\s+60\s+IN\s+A\s+10\.10\.0\.20'
+    about: "60 seconds. The old address, but now the world forgets it quickly."
+  - from: dns
+    to: dns
+    after: 3
+    kind: command
+    label: "Move"
+    command: "sudo sed -i '/shop.lab/s/10.10.0.20/10.10.0.30/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "This evening. After one minute, everybody goes to the new place."
+  - from: laptop
+    to: web-02
+    kind: command
+    label: "Visit the new place"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'Hello from web-02'
+    about: "web-02 answers."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the old place"
+    command: "curl http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'Hello from web-01'
+    about: "Leave the old server on for some days. Some programs ignore the TTL and keep coming. Its access log tells you when the last one has moved."
+  - from: dns
+    to: dns
+    after: 5
+    kind: command
+    label: "Raise the number again"
+    command: "sudo sed -i '/shop.lab/s/,60$/,3600/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "A short TTL means more questions and slower visits. Use it for the move, then go back."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look at the result"
+    command: "dig shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: 'shop\.lab\.\s+3600\s+IN\s+A\s+10\.10\.0\.30'
+    about: "The new address, for an hour at a time."

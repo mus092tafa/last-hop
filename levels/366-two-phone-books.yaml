@@ -1,0 +1,83 @@
+id: 366-two-phone-books
+title: "Two phone books"
+topic: "split-horizon DNS: different answers inside and outside"
+skills: [dns]
+proves: "Explains and repairs different DNS answers inside and outside"
+brief: >
+  Inside the office, shop.lab should lead to the inside address, 10.10.0.20. For the rest of the world, it should lead to the public one, 203.0.113.20. So there are two phone books with the *same name* in them. On purpose! Somebody has mixed them up.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/outside.txt: |
+        shop.lab 10.10.0.20
+        mail.lab 203.0.113.25
+
+dns_records:
+  shop.lab: 203.0.113.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What does the inside book say?"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '203\.0\.113\.20'
+    about: "The *public* address. So everybody in the office takes a trip round the world to reach the next room, if it works at all."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And the outside one?"
+    command: "grep shop.lab /srv/outside.txt"
+    match: 'outside\.txt'
+    expect: '10\.10\.0\.20'
+    about: "10.10.0.20: an address that nobody outside can reach. They've been swapped."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Repair the inside"
+    command: "sudo sed -i 's/203.0.113.20/10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "Inside people get the inside address."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Repair the outside"
+    command: "sudo sed -i 's/shop.lab 10.10.0.20/shop.lab 203.0.113.20/' /srv/outside.txt; cat /srv/outside.txt"
+    match: '(sed|nano|vim?|tee)\b.*outside\.txt'
+    expect: 'shop\.lab 203'
+    about: "And outside people the public one. This is called *split horizon*."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Try it"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'Hello from web-01'
+    about: "The short way. The catch: \"It works for me!\" now depends on where you're *sitting*. So with DNS puzzles, always ask first: \"Which phone book are you using?\""

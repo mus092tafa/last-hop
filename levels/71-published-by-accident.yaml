@@ -1,0 +1,101 @@
+id: 71-published-by-accident
+title: "Published by accident"
+topic: "exposed files, web roots, leaked secrets"
+skills: [http, firewalls, logs]
+proves: "Finds files that a web server publishes by accident, and closes the gap"
+brief: >
+  A web server shows every file in its folder, also those that somebody only put there "for a minute". Search your own server before others do. They try the same names on every machine they find.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            location / { index index.html; }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/robots.txt: |
+        User-agent: *
+        Disallow: /backup.sql
+      /var/www/shop/.env: |
+        DB_USER=app
+        DB_PASSWORD=paper-boat
+      /var/www/shop/backup.sql: |
+        INSERT INTO customers VALUES (1, 'Alex', 'alex@office.lab');
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the note to robots"
+    command: "curl http://web-01/robots.txt"
+    match: '^curl\b.*robots\.txt'
+    expect: 'backup\.sql'
+    about: "`robots.txt` asks search engines not to look somewhere. Everybody can read it. So it's also a list of the interesting places."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look there"
+    command: "curl http://web-01/backup.sql"
+    match: '^curl\b.*backup\.sql'
+    expect: 'INSERT INTO customers'
+    about: "A copy of the customer data. \"Nobody knows this address\" is never protection."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try a famous name"
+    command: "curl http://web-01/.env"
+    match: '^curl\b.*/\.env'
+    expect: 'DB_PASSWORD'
+    about: "Files with a dot in front are hidden in Linux, but not on the web. This one has the database password. Scanners ask for `/.env` all day long."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take the backup away"
+    command: "sudo mv /var/www/shop/backup.sql /srv/backup.sql"
+    match: '(mv|rm)\b.*/var/www/shop/backup\.sql'
+    about: "The best repair: files that aren't in the web folder can't be shown."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Refuse hidden files"
+    command: "sudo sed -i 's#location / {#location /. { return 404; } location / {#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "A safety net for the next time: everything that starts with a dot is `404`. Not 403, since that would say \"there is something\"."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try all of it again"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/backup.sql; curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/.env"
+    match: '^curl\b.*/\.env'
+    expect: '404'
+    about: "404 twice."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out who was faster"
+    command: "grep -E 'env|backup' /var/log/nginx/access.log"
+    match: 'grep\b.*access\.log'
+    expect: 'backup\.sql'
+    about: "Closing the hole isn't the end. Did anybody else fetch the files? Here it was only you. If it wasn't, change the password and tell the customers. With a real leak, change it in any case."

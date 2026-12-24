@@ -1,0 +1,70 @@
+id: 380-exam-redis
+title: "Exam: the notebook"
+topic: "five jobs for Redis without hints"
+skills: [data]
+proves: "Solves everyday jobs with Redis without help"
+brief: >
+  cache-01 is running, and you're on app-01. Five little jobs, as they turn up every day. You've done all of them before.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Remember for 30 seconds: the weather is sunny"
+    command: "redis-cli -h cache-01 set weather sunny ex 30; redis-cli -h cache-01 ttl weather"
+    match: 'redis-cli\b.*set\s+weather.*ex\s+30'
+    expect: '(30|29|28)'
+    about: "It forgets by itself."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Count two visitors under \"visitors\""
+    command: "redis-cli -h cache-01 incr visitors; redis-cli -h cache-01 incr visitors"
+    match: 'redis-cli\b.*incr\s+visitors'
+    expect: '2'
+    about: "2."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Put anna and ben in the queue \"line\""
+    command: "redis-cli -h cache-01 rpush line anna ben"
+    match: 'redis-cli\b.*rpush\s+line\s+anna'
+    expect: '2'
+    about: "Two are waiting."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Take out the one who came first"
+    command: "redis-cli -h cache-01 lpop line"
+    match: 'redis-cli\b.*lpop\s+line'
+    expect: 'anna'
+    about: "Anna. In at the right, out at the left."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "A lock \"till\", only if nobody has it, for 20 seconds"
+    command: "redis-cli -h cache-01 set till me nx ex 20"
+    match: 'redis-cli\b.*set\s+till\b(?=.*\bnx\b)(?=.*\bex\b)'
+    expect: 'OK'
+    about: "OK: it's yours. `nx`, only if it doesn't exist yet, and `ex`, in case you fall over. Passed!"

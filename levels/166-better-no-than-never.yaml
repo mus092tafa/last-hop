@@ -1,0 +1,99 @@
+id: 166-better-no-than-never
+title: "Better a no than never"
+topic: "timeouts, failing fast"
+skills: [http, scaling, troubleshooting]
+proves: "Chooses timeouts so that one dead part does not hold up everything else"
+brief: >
+  The shop shows recommendations: "Others also bought..." The machine behind them has died. A pity, but not a tragedy, you'd think. But now the *whole* page hangs, and every visitor holds a place in the queue while waiting for cake tips.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+            location /tips {
+                proxy_connect_timeout 5s;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: tips-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { drop: [80] }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Time the shop"
+    command: "curl -s -o /dev/null -w '%{http_code} after %{time_total} s\\n' http://front-01/"
+    match: '^curl\b.*time_total.*front-01/?(\s|$)'
+    expect: '200 after 0\.0'
+    about: "A few milliseconds."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Time the tips"
+    command: "curl -s -o /dev/null -w '%{http_code} after %{time_total} s\\n' http://front-01/tips"
+    match: '^curl\b.*time_total.*front-01/tips'
+    expect: '504 after 5\.'
+    about: "5 seconds, and then a 504. A quick \"no\" would be fine, but silence is the worst answer of all."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "How many are waiting?"
+    command: "echo $((40 * 5)) visitors"
+    match: 'echo\b.*40\s*\*\s*5'
+    expect: '^200\b'
+    about: "40 visitors per second, and each hangs for 5 seconds: 200 are waiting at any moment. The server has 150 places. So a dead side dish brings down the kitchen."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Be less patient"
+    command: "sudo sed -i 's/proxy_connect_timeout 5s;/proxy_connect_timeout 1s;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Inside one building, a healthy machine answers in 1 ms. Waiting a whole second is generous."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Time the tips again"
+    command: "curl -s -o /dev/null -w '%{http_code} after %{time_total} s\\n' http://front-01/tips"
+    match: '^curl\b.*time_total.*front-01/tips'
+    expect: '504 after 1\.'
+    about: "One second. Still an error, though."
+  - from: front-01
+    to: front-01
+    after: 5
+    kind: command
+    label: "Do without"
+    command: "sudo sed -i -e 's#location /tips {#& error_page 502 504 =200 /no-tips;#' -e 's#location /tips#location = /no-tips { return 200 \"<p>Try our tea!</p>\\\\n\"; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "If the tips fail, show a fixed sentence. `=200`: for the visitor, this is not an error."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "See what visitors see"
+    command: "curl http://front-01/tips"
+    match: '^curl\b.*front-01/tips'
+    expect: 'Try our tea'
+    about: "\"Try our tea!\" Nobody notices, except your alarm, hopefully. This is called *graceful degradation*: losing a finger and not the hand."

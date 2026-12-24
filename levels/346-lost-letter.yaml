@@ -1,0 +1,90 @@
+id: 346-lost-letter
+title: "Ticket 25: the mail never arrives"
+topic: "repairing mail delivery: MX, program, firewall"
+skills: [troubleshooting, dns, ports, firewalls]
+proves: "Repairs mail delivery from the DNS to the program"
+brief: >
+  **Ticket:** "Our partners say that their mails to us come back." A mail server that wants to reach us does three things: ask the DNS for our MX, look up its address, and knock on port 25. Do the same, step by step.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: smtpd, port: 25, running: false }
+    firewall: { drop: [25] }
+
+dns_records:
+  mail.shop.lab: 10.10.0.52
+dns_extra:
+  - { name: shop.lab, type: MX, value: "10 mail.shop.lab" }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Step 1: who takes the mail?"
+    command: "dig +short MX shop.lab"
+    match: '^dig\b.*MX.*shop\.lab|^dig\b.*shop\.lab.*MX'
+    expect: 'mail\.shop\.lab'
+    about: "mail.shop.lab. Good."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Step 2: where does it live?"
+    command: "dig +short mail.shop.lab"
+    match: '^dig\b.*mail\.shop\.lab'
+    expect: '10\.10\.0\.52'
+    about: "10.10.0.**52**. mail-01 has 10.10.0.**25**. Two swapped digits."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Repair it"
+    command: "sudo sed -i 's/10.10.0.52/10.10.0.25/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "Fault one."
+  - from: laptop
+    to: mail-01
+    kind: command
+    label: "Step 3: knock"
+    command: "nc -zv -w 3 10.10.0.25 25"
+    match: '^nc\b.*(10\.10\.0\.25|mail)\S*\s+25'
+    fails: true
+    about: "Silence. So there's more."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Open the way"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    about: "Fault two: the firewall."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "And wake up the postman"
+    command: "sudo systemctl start smtpd"
+    match: 'systemctl\s+(re)?start\s+smtpd'
+    about: "Fault three: behind the closed door, nobody was at home either."
+  - from: laptop
+    to: mail-01
+    after: 6
+    kind: command
+    label: "Close the ticket"
+    command: "printf 'HELO partner\\r\\nQUIT\\r\\n' | nc -w 3 mail.shop.lab 25"
+    match: '\bnc\b.*(mail|10\.10\.0\.25)\S*\s+25'
+    expect: '220'
+    about: "`220`: \"I'm ready.\" The partners' servers will simply try again. Mail is patient; it waits for days before it gives up."

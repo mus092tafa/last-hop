@@ -18,8 +18,27 @@ export interface LevelMachine {
   user: string;
   terminal?: boolean; // player gets a terminal tab on it
   networks: Record<string, string>; // network id → ip
+  /** IPv6 addresses, in networks that have a subnet6. */
+  networks6?: Record<string, string>;
   services?: LevelService[];
-  firewall?: { drop?: number[] }; // ports that silently time out (iptables DROP)
+  /** Ports that silently time out, extra iptables arguments run at the start, and chain policies. */
+  firewall?: { drop?: number[]; rules?: string[]; policy?: Record<string, 'ACCEPT' | 'DROP'> };
+  /** Extra routes at the start: subnet or `default` → gateway address. `default: none` = no way out at all. */
+  routes?: Record<string, string>;
+  /** Extra lines for /etc/hosts: name → address. */
+  hosts?: Record<string, string>;
+  /** Files that exist at the start: path → content. */
+  files?: Record<string, string>;
+  /** Largest packet it sends into a network: network id → bytes. */
+  mtu?: Record<string, number>;
+  /** The certificate nginx starts with (default: a good one for shop.lab). */
+  tls?: 'expired';
+  /** nginx asks for this login ("name:password") below a path. */
+  login?: { path: string; user: string };
+  /** Below this path nginx answers only a few requests per second. */
+  limit?: string;
+  /** nginx passes these paths on to another machine. */
+  proxy?: { path: string; to: string; port: number }[];
   /** haproxy: machines it spreads HTTP requests over (their port 80). */
   backends?: string[];
   /** nginx serves the site of the HTTP level: several status codes, and a second host name. */
@@ -39,10 +58,12 @@ export interface Level {
   /** What finishing it shows, as a line on the CV. */
   proves: string;
   brief: string;
-  networks: { id: string; name?: string; subnet: string }[];
+  networks: { id: string; name?: string; subnet: string; subnet6?: string }[];
   machines: LevelMachine[];
   /** Names the level's DNS machine knows: an IP address, or another name (CNAME). */
   dns_records?: Record<string, string>;
+  /** Other DNS records. MX values look like "10 mail.shop.lab". */
+  dns_extra?: { name: string; type: 'A' | 'MX' | 'TXT' | 'AAAA'; value: string }[];
   target_connections?: TargetConnection[];
 }
 

@@ -1,0 +1,71 @@
+id: 393-one-in-a-hundred
+title: "One letter in a hundred"
+topic: "sampling logs and traces without losing the errors"
+skills: [logs, scaling]
+proves: "Reduces log volume without losing what matters"
+brief: >
+  The logs now cost more than the shop earns. "Then we'll keep only every hundredth line!" Good idea. But which one? The one error of the day will hardly be the hundredth.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: log-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/all.log: |
+        1 200 12ms
+        2 200 14ms
+        3 500 9ms
+        4 200 11ms
+        5 200 4100ms
+        6 200 13ms
+        7 200 12ms
+        8 200 10ms
+
+target_connections:
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Keep every fourth"
+    command: "grep -E '^(4|8) ' /srv/all.log"
+    match: '(4|%).*all\.log'
+    expect: '^4 200 11ms\s+8 200 10ms\s*$'
+    about: "4 and 8. All fine! The error (3) and the slow one (5) are gone."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Always keep the errors"
+    command: "awk '$2 >= 500' /srv/all.log"
+    match: '(awk|grep)\b.*500?.*all\.log'
+    expect: '^3 500 9ms\s*$'
+    about: "Number 3."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "And whatever’s slow"
+    command: "grep -E '[0-9]{4}ms' /srv/all.log"
+    match: '(awk|grep)\b.*all\.log'
+    expect: '^5 200 4100ms\s*$'
+    about: "Number 5: four seconds."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "What does that save?"
+    command: "echo $((100 - 4 * 100 / 8)) percent less"
+    match: 'echo\b.*4\s*\*\s*100\s*/\s*8'
+    expect: '^50'
+    about: "Half in this tiny example. With millions of good lines, it's 98 or 99 percent."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Don’t forget the total"
+    command: "wc -l /srv/all.log"
+    match: 'wc\b.*all\.log'
+    expect: '^8'
+    about: "*Count* all of them, but only *keep* a few. If you count only the ones you've kept, you'll think that half of all visits are errors. And decide at the end of a request, when you know how it went."

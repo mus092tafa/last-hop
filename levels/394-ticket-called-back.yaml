@@ -1,0 +1,72 @@
+id: 394-ticket-called-back
+title: "Calling back a ticket"
+topic: "revoking signed tokens, short lifetimes and refresh"
+skills: [http, data]
+proves: "Revokes a signed token before it expires"
+brief: >
+  A signed ticket (JWT) is practical: every server can check it by itself, without asking anybody. But now Kim's laptop has been stolen, and the ticket's good for another month. How do you call back something that nobody has to ask about?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/token.txt: |
+        id=t77 user=kim valid_minutes=43200
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "How long does the thief have?"
+    command: "echo $((43200 / 60 / 24)) days"
+    match: 'echo\b.*43200\s*/\s*60'
+    expect: '^30'
+    about: "30 days."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Put it on the blocked list"
+    command: "redis-cli -h cache-01 set blocked:t77 yes ex 2592000"
+    match: 'redis-cli\b.*set\s+blocked:t77.*ex'
+    about: "With an expiry: after 30 days, the ticket dies by itself anyway, and the entry can go."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Every check looks there"
+    command: "redis-cli -h cache-01 get blocked:t77; redis-cli -h cache-01 get blocked:t78"
+    match: 'redis-cli\b.*get\s+blocked:t77'
+    expect: 'yes'
+    about: "`yes` for t77, nothing for t78. But now you do have to ask each time. That's just what you wanted to avoid!"
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The better mix"
+    command: "sudo sed -i 's/43200/10/' /srv/token.txt; cat /srv/token.txt"
+    match: '(sed|nano|vim?|tee)\b.*token\.txt'
+    expect: 'valid_minutes=10\b'
+    about: "The ticket's only good for 10 minutes. Then you fetch a new one, and *there* you're checked thoroughly."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What’s left for the thief?"
+    command: "echo 10 minutes instead of $((30 * 24 * 60))"
+    match: 'echo\b.*30\s*\*\s*24\s*\*\s*60'
+    expect: '43200'
+    about: "And your servers ask once every ten minutes, instead of at every click. Between \"always ask\" and \"never ask\", there's nearly always a good number."

@@ -1,0 +1,118 @@
+id: 57-whose-address
+title: "Who is it really?"
+topic: "X-Forwarded-For, trusting headers behind a proxy"
+skills: [http, logs, scaling]
+proves: "Passes the real visitor address through a proxy, and knows when that header can be faked"
+brief: >
+  The shop wants to block a rude visitor, but according to app-01 every single visitor has the same address. Something stands in between. It should pass on who's asking, and not believe everything it hears.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_pass http://10.20.0.31:3000;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 3000;
+            default_type text/plain;
+            location / {
+                return 200 "connection from: $remote_addr\nforwarded for:   $http_x_forwarded_for\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Ask who you are"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'connection from: 10\.20\.0\.20'
+    about: "app-01 tells you what it sees. 10.20.0.20 isn't you, it's front-01. For app-01, *everybody* is front-01."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Read the proxy settings"
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf'
+    expect: 'proxy_pass'
+    about: "`proxy_pass` opens a new connection to app-01. The visitor's address isn't part of it."
+  - from: front-01
+    to: front-01
+    after: 2
+    kind: command
+    label: "Pass the address on"
+    command: "sudo sed -i 's/proxy_pass .*/& proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;/' /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf.*|proxy_add_x_forwarded_for.*'
+    about: "A header can carry it: `X-Forwarded-For`. This is the line that most guides on the internet recommend."
+  - from: front-01
+    to: front-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "Test first, as always."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Ask again"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'forwarded for:\s+10\.10\.0\.10$'
+    about: "There you are: 10.10.0.10."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Now lie"
+    command: "curl -H 'X-Forwarded-For: 1.2.3.4' http://front-01/"
+    match: '^curl\b.*X-Forwarded-For'
+    expect: '1\.2\.3\.4, 10\.10\.0\.10'
+    about: "You wrote the header yourself, and front-01 only added to it. A careless program reads the first address and blocks 1.2.3.4 instead of you."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Stop believing visitors"
+    command: "sudo sed -i 's/$proxy_add_x_forwarded_for/$remote_addr/' /etc/nginx/conf.d/site.conf"
+    match: 'remote_addr.*site\.conf|(nano|vim?)\b.*site\.conf'
+    about: "`$remote_addr` is the address of the real connection, which nobody can invent. It *replaces* whatever the visitor wrote."
+  - from: front-01
+    to: front-01
+    after: 7
+    kind: command
+    label: "Reload once more"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "The first proxy that visitors meet must do this."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Lie again"
+    command: "curl -H 'X-Forwarded-For: 1.2.3.4' http://front-01/"
+    match: '^curl\b.*X-Forwarded-For'
+    expect: 'forwarded for:\s+10\.10\.0\.10$'
+    about: "No chance. Remember it for every header: visitors can write whatever they want."

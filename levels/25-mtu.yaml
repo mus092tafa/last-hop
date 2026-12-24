@@ -1,0 +1,96 @@
+id: 25-mtu
+title: "Too big for the tunnel"
+topic: MTU, packet size, fragmentation
+skills: [routing, troubleshooting]
+proves: Diagnoses an MTU problem with ping and finds the largest packet a path accepts
+brief: >
+  Small things reach the branch office, big ones get stuck. Every link has a largest packet it can carry, the MTU. The link behind gw-01 is a tunnel, and it's a little narrower than yours.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: branch, name: branch, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, branch: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    mtu: { branch: 1400 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { branch: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Send something small"
+    command: "ping -c 2 10.20.0.30"
+    match: '^ping\b.*10\.20\.0\.30'
+    expect: '\b0% packet loss'
+    about: "The path works, both ways. Most people would stop looking here. A normal ping is only 84 bytes long."
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Send a full packet next door"
+    command: "ping -c 1 -M do -s 1472 10.10.0.20"
+    match: '^ping\b.*-s\s*1472.*10\.10\.0\.20'
+    expect: '\b0% packet loss'
+    about: "1472 bytes of data plus 28 bytes of headers is 1500, the usual maximum. `-M do` means: don't cut it up. To the router it fits."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Send it all the way"
+    command: "ping -c 1 -M do -s 1472 10.20.0.30"
+    match: '^ping\b.*-s\s*1472.*10\.20\.0\.30'
+    expect: 'mtu ?= ?1400'
+    fails: true
+    about: "Now it fails. Read the message: gw-01 tells you that the next link only takes 1400. If a firewall swallowed that message, you would never learn why."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Find what fits"
+    command: "ping -c 1 -M do -s 1372 10.20.0.30"
+    match: '^ping\b.*-M\s*do.*10\.20\.0\.30'
+    expect: '\b0% packet loss'
+    about: "1400 minus 28 bytes of headers leaves 1372 bytes of data. That's the largest that gets through."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "See the narrow link"
+    command: "ip link"
+    match: '^ip\s+(l|a)'
+    expect: 'mtu 1400'
+    about: "On gw-01, list the network cards. One says `mtu 1400`. VPNs and tunnels are smaller because they pack every packet into another one."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Send smaller packets from the start"
+    command: "sudo ip link set dev eth0 mtu 1400"
+    match: 'ip\s+l\w*\s+set\b.*mtu\s+1400'
+    about: "Lower the MTU of your own card, so your laptop never makes a packet that's too big for the path."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Get stopped at home"
+    command: "ping -c 1 -M do -s 1472 10.20.0.30"
+    match: '^ping\b.*-s\s*1472'
+    expect: 'message too long'
+    fails: true
+    about: "Same test. Now your own laptop refuses at once, before anything is sent. That's the cheapest place to find out."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Fetch a page"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from files-01'
+    about: "Programs don't notice any of this: TCP cuts its data into pieces that fit."

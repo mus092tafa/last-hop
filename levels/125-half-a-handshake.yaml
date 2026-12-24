@@ -1,0 +1,139 @@
+id: 125-half-a-handshake
+title: "Half a handshake"
+topic: "SYN floods, half-open connections, SYN cookies"
+skills: [packets, ports, logs]
+proves: "Recognises a SYN flood from the states of connections, and knows how SYN cookies help"
+brief: >
+  The computer isn't busy, the line is nearly empty, and still no customer gets in. Imagine a restaurant where sixty people reserve a table and never come. This is what `ss` showed at that moment: /srv/connections.txt on web-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/connections.txt: |
+        LISTEN 0 128 0.0.0.0:80 0.0.0.0:*
+        ESTAB 0 0 10.10.0.20:80 10.10.0.31:52000
+        ESTAB 0 0 10.10.0.20:80 10.10.0.32:52007
+        ESTAB 0 0 10.10.0.20:80 10.10.0.33:52014
+        ESTAB 0 0 10.10.0.20:80 10.10.0.34:52021
+        ESTAB 0 0 10.10.0.20:80 10.10.0.35:52028
+        SYN-RECV 0 0 10.10.0.20:80 10.11.5.7:20000
+        SYN-RECV 0 0 10.10.0.20:80 10.48.96.60:20311
+        SYN-RECV 0 0 10.10.0.20:80 10.85.187.113:20622
+        SYN-RECV 0 0 10.10.0.20:80 10.122.28.166:20933
+        SYN-RECV 0 0 10.10.0.20:80 10.159.119.219:21244
+        SYN-RECV 0 0 10.10.0.20:80 10.196.210.22:21555
+        SYN-RECV 0 0 10.10.0.20:80 10.233.51.75:21866
+        SYN-RECV 0 0 10.10.0.20:80 10.20.142.128:22177
+        SYN-RECV 0 0 10.10.0.20:80 10.57.233.181:22488
+        SYN-RECV 0 0 10.10.0.20:80 10.94.74.234:22799
+        SYN-RECV 0 0 10.10.0.20:80 10.131.165.37:23110
+        SYN-RECV 0 0 10.10.0.20:80 10.168.6.90:23421
+        SYN-RECV 0 0 10.10.0.20:80 10.205.97.143:23732
+        SYN-RECV 0 0 10.10.0.20:80 10.242.188.196:24043
+        SYN-RECV 0 0 10.10.0.20:80 10.29.29.249:24354
+        SYN-RECV 0 0 10.10.0.20:80 10.66.120.52:24665
+        SYN-RECV 0 0 10.10.0.20:80 10.103.211.105:24976
+        SYN-RECV 0 0 10.10.0.20:80 10.140.52.158:25287
+        SYN-RECV 0 0 10.10.0.20:80 10.177.143.211:25598
+        SYN-RECV 0 0 10.10.0.20:80 10.214.234.14:25909
+        SYN-RECV 0 0 10.10.0.20:80 10.1.75.67:26220
+        SYN-RECV 0 0 10.10.0.20:80 10.38.166.120:26531
+        SYN-RECV 0 0 10.10.0.20:80 10.75.7.173:26842
+        SYN-RECV 0 0 10.10.0.20:80 10.112.98.226:27153
+        SYN-RECV 0 0 10.10.0.20:80 10.149.189.29:27464
+        SYN-RECV 0 0 10.10.0.20:80 10.186.30.82:27775
+        SYN-RECV 0 0 10.10.0.20:80 10.223.121.135:28086
+        SYN-RECV 0 0 10.10.0.20:80 10.10.212.188:28397
+        SYN-RECV 0 0 10.10.0.20:80 10.47.53.241:28708
+        SYN-RECV 0 0 10.10.0.20:80 10.84.144.44:29019
+        SYN-RECV 0 0 10.10.0.20:80 10.121.235.97:29330
+        SYN-RECV 0 0 10.10.0.20:80 10.158.76.150:29641
+        SYN-RECV 0 0 10.10.0.20:80 10.195.167.203:29952
+        SYN-RECV 0 0 10.10.0.20:80 10.232.8.6:30263
+        SYN-RECV 0 0 10.10.0.20:80 10.19.99.59:30574
+        SYN-RECV 0 0 10.10.0.20:80 10.56.190.112:30885
+        SYN-RECV 0 0 10.10.0.20:80 10.93.31.165:31196
+        SYN-RECV 0 0 10.10.0.20:80 10.130.122.218:31507
+        SYN-RECV 0 0 10.10.0.20:80 10.167.213.21:31818
+        SYN-RECV 0 0 10.10.0.20:80 10.204.54.74:32129
+        SYN-RECV 0 0 10.10.0.20:80 10.241.145.127:32440
+        SYN-RECV 0 0 10.10.0.20:80 10.28.236.180:32751
+        SYN-RECV 0 0 10.10.0.20:80 10.65.77.233:33062
+        SYN-RECV 0 0 10.10.0.20:80 10.102.168.36:33373
+        SYN-RECV 0 0 10.10.0.20:80 10.139.9.89:33684
+        SYN-RECV 0 0 10.10.0.20:80 10.176.100.142:33995
+        SYN-RECV 0 0 10.10.0.20:80 10.213.191.195:34306
+        SYN-RECV 0 0 10.10.0.20:80 10.0.32.248:34617
+        SYN-RECV 0 0 10.10.0.20:80 10.37.123.51:34928
+        SYN-RECV 0 0 10.10.0.20:80 10.74.214.104:35239
+        SYN-RECV 0 0 10.10.0.20:80 10.111.55.157:35550
+        SYN-RECV 0 0 10.10.0.20:80 10.148.146.210:35861
+        SYN-RECV 0 0 10.10.0.20:80 10.185.237.13:36172
+        SYN-RECV 0 0 10.10.0.20:80 10.222.78.66:36483
+        SYN-RECV 0 0 10.10.0.20:80 10.9.169.119:36794
+        SYN-RECV 0 0 10.10.0.20:80 10.46.10.172:37105
+        SYN-RECV 0 0 10.10.0.20:80 10.83.101.225:37416
+        SYN-RECV 0 0 10.10.0.20:80 10.120.192.28:37727
+        SYN-RECV 0 0 10.10.0.20:80 10.157.33.81:38038
+        SYN-RECV 0 0 10.10.0.20:80 10.194.124.134:38349
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Do a whole handshake"
+    command: "nc -zv web-01 80"
+    match: '^nc\b.*web-01\s+80'
+    expect: 'succeeded|open'
+    about: "Three steps: SYN (\"Hello?\"), SYN-ACK (\"Yes, hello!\"), ACK (\"Good, let's go\"). After the second step, the server keeps a place for you."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the states"
+    command: "awk '{print $1}' /srv/connections.txt | sort | uniq -c"
+    match: 'connections\.txt.*uniq\s+-c'
+    expect: '60 SYN-RECV'
+    about: "5 real guests (`ESTAB`), and 60 times `SYN-RECV`: we said \"Yes, hello!\", and the third step never came."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the senders"
+    command: "awk '$1 == \"SYN-RECV\" {print $5}' /srv/connections.txt | head"
+    match: '(awk|grep)\b.*connections\.txt'
+    expect: '^(?![\s\S]*10\.10\.0\.3\d:)(10\.\S+\s*){5}'
+    about: "All different, from everywhere. They're invented: whoever sends only the first step never needs the answer, so the sender may be a lie."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Is there one we could block?"
+    command: "awk '$1 == \"SYN-RECV\" {print $5}' /srv/connections.txt | cut -d: -f1 | sort | uniq -c | sort -rn | head -n 3"
+    match: 'connections\.txt.*uniq\s+-c'
+    expect: '^\s*[1-3] 10\.'
+    about: "At most once or twice each. Blocking addresses would be useless here, and might hit innocent people."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the real cure"
+    command: "cat /proc/sys/net/ipv4/tcp_syncookies"
+    match: '(cat|sysctl)\b.*tcp_syncookies'
+    expect: '1'
+    about: "`1`: SYN cookies are on. When the places run out, the server stops keeping them. It hides its notes inside the number of its answer, and only real guests bring that number back. So a flood costs no more tables."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come in as a real guest"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Whoever finishes the handshake gets a table. Against really big floods, which fill the whole line, only your provider can help: they must stop them before they reach you."

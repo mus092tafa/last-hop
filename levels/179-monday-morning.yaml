@@ -1,0 +1,119 @@
+id: 179-monday-morning
+title: "Monday morning"
+topic: "following a phishing attack across four logs"
+skills: [logs, dns, firewalls, troubleshooting]
+proves: "Reconstructs a phishing attack from mail, DNS, web and login logs, and contains it"
+brief: >
+  "I think I clicked on something stupid", says Kim at five past ten. Say thank you! Whoever reports it at once saves the company. Now you have to find out four things: what was it, who else clicked, what got lost, and how do we stop it? The logs are on logs-01, in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: logs-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/mail.log: |
+        09:31 to=alex from=it@shop-1ab.example subject="Your password expires today"
+        09:31 to=kim from=it@shop-1ab.example subject="Your password expires today"
+        09:31 to=sam from=it@shop-1ab.example subject="Your password expires today"
+        09:40 to=kim from=maria@shop.lab subject="Lunch?"
+      /srv/dns.log: |
+        09:32 10.10.0.31 shop.lab
+        09:44 10.10.0.42 shop-1ab.example
+        09:47 10.10.0.55 shop-1ab.example
+        09:50 10.10.0.31 shop.lab
+      /srv/web.log: |
+        09:44 10.10.0.42 GET shop-1ab.example/login
+        09:45 10.10.0.42 POST shop-1ab.example/login
+        09:47 10.10.0.55 GET shop-1ab.example/login
+      /srv/login.log: |
+        08:58 kim from 10.10.0.42 ok
+        09:02 sam from 10.10.0.55 ok
+        09:52 kim from 10.99.0.13 ok
+        09:58 alex from 10.10.0.31 ok
+      /srv/people.txt: |
+        alex 10.10.0.31
+        kim 10.10.0.42
+        sam 10.10.0.55
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "What was it?"
+    command: "grep password /srv/mail.log"
+    match: 'grep\b.*mail\.log|(cat|less)\b.*mail\.log'
+    expect: 'shop-1ab'
+    about: "Look closely: `shop-1ab`, with the number one instead of the letter l. Three people got it."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Who clicked?"
+    command: "grep shop-1ab /srv/dns.log"
+    match: 'grep\b.*1ab.*dns\.log'
+    expect: '10\.10\.0\.42[\s\S]*10\.10\.0\.55'
+    about: "Before a browser visits a page, it asks for the name. Two computers did: .42 and .55."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Who are they?"
+    command: "grep -e 10.10.0.42 -e 10.10.0.55 /srv/people.txt"
+    match: 'grep\b.*people\.txt'
+    expect: 'kim[\s\S]*sam'
+    about: "Kim, and Sam! Sam hasn't said anything. Perhaps out of shame. That's why nobody should ever be laughed at for clicking."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "What got lost?"
+    command: "grep POST /srv/web.log"
+    match: 'grep\b.*POST.*web\.log'
+    expect: '10\.10\.0\.42 POST'
+    about: "`GET` is looking and `POST` is typing. Only Kim (.42) sent something: the password, at 09:45. Sam just looked."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Was it used?"
+    command: "grep kim /srv/login.log"
+    match: 'grep\b.*kim.*login\.log'
+    expect: '10\.99\.0\.13'
+    about: "08:58 from Kim's desk, and 09:52 from 10.99.0.13. Seven minutes after the click, somebody else was logged in as Kim."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Shut out the stranger"
+    command: "sudo iptables -A INPUT -s 10.99.0.13 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.99\.0\.13.*(DROP|REJECT)'
+    about: "At the same time, Kim gets a new password, and *all* open sessions are ended. Otherwise the thief just stays logged in."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Protect the others"
+    command: "echo 'address=/shop-1ab.example/0.0.0.0' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "Alex hasn't clicked yet. From now on, the name leads nowhere for the whole office."
+  - from: laptop
+    to: dns
+    after: 7
+    kind: command
+    label: "Test it"
+    command: "dig +short shop-1ab.example"
+    match: '^dig\b.*shop-1ab'
+    expect: '0\.0\.0\.0'
+    about: "0.0.0.0. Four logs, one story, twenty minutes. Without Kim's call, it would have been weeks."

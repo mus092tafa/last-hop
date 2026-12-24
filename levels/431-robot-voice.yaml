@@ -1,0 +1,72 @@
+id: 431-robot-voice
+title: "The robot voice"
+topic: "jitter, buffers in calls and films"
+skills: [packets]
+proves: "Explains why uneven delays ruin calls but not films"
+brief: >
+  "You're br-- up! Can y-- hear me?" The line is fast, and nothing's lost. And yet it's chopped up. It's not that the packets are slow. They're *uneven*.
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: call-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/calm.txt: |
+        40
+        41
+        40
+        42
+      /srv/wild.txt: |
+        20
+        95
+        18
+        60
+
+target_connections:
+  - from: call-01
+    to: call-01
+    kind: command
+    label: "The calm line"
+    command: "sort -n /srv/calm.txt | head -n 1; sort -n /srv/calm.txt | tail -n 1"
+    match: 'calm\.txt'
+    expect: '^40\s+42'
+    about: "Between 40 and 42 ms. Boring, and so perfect."
+  - from: call-01
+    to: call-01
+    kind: command
+    label: "The wild one"
+    command: "sort -n /srv/wild.txt | head -n 1; sort -n /srv/wild.txt | tail -n 1"
+    match: 'wild\.txt'
+    expect: '^18\s+95'
+    about: "From 18 to 95. Often faster than the calm one, but you never know when. This is called *jitter*."
+  - from: call-01
+    to: call-01
+    kind: command
+    label: "A small waiting room"
+    command: "echo everybody waits until $((60)) ms, too late: $(grep -c 95 /srv/wild.txt)"
+    match: 'echo\b.*wild\.txt'
+    expect: 'too late: 1'
+    about: "The phone collects for 60 ms, and then plays evenly. Only one packet comes too late: a tiny click."
+  - from: call-01
+    to: call-01
+    kind: command
+    label: "Why not a big one?"
+    command: "echo $((60 + 500)) ms until you hear an answer"
+    match: 'echo\b.*60\s*\+\s*500'
+    expect: '^560'
+    about: "Then you'd be talking over each other all the time, as on the phone to the moon. A *film* may have a waiting room of 30 seconds, since nobody answers it back."
+  - from: call-01
+    to: call-01
+    kind: command
+    label: "What do you do about it?"
+    command: "printf 'cable instead of wifi\\nstop the upload\\ncamera off\\n' | tee /tmp/call.txt"
+    match: '(printf|echo|tee)\b.*(cable|upload)'
+    expect: 'cable'
+    about: "In this order. A \"faster\" contract hardly helps at all."

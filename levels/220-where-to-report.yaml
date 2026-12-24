@@ -1,0 +1,74 @@
+id: 220-where-to-report
+title: "Where do I report this?"
+topic: "security.txt, .well-known addresses"
+skills: [http]
+proves: "Publishes a security.txt so that finders of a hole know whom to tell"
+brief: >
+  A friendly person has found a hole in our shop. They'd like to tell us. The contact form asks for an order number. The hotline says "please restart your computer". After an hour, they give up. The next person who finds it may be less friendly.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/.well-known/README.txt: |
+        fixed addresses live here
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look where finders look first"
+    command: "curl http://web-01/.well-known/security.txt"
+    match: '^curl\b.*security\.txt'
+    expect: '404'
+    about: "404. For things that every website should have in the *same* place, there's the folder `/.well-known/`. Certificates are renewed over it, too."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write it"
+    command: "printf 'Contact: mailto:security@shop.lab\\nExpires: 2027-01-01T00:00:00Z\\nPreferred-Languages: en, de\\n' | sudo tee /var/www/shop/.well-known/security.txt"
+    match: '(tee|nano|vim?)\b.*security\.txt'
+    about: "Three lines: whom to tell, until when this is valid, and in which languages. An address that somebody really reads!"
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "Read it like a finder"
+    command: "curl http://web-01/.well-known/security.txt"
+    match: '^curl\b.*security\.txt'
+    expect: 'Contact: mailto:security@shop\.lab'
+    about: "Ten seconds instead of an hour."
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "Check the date"
+    command: "curl -s http://web-01/.well-known/security.txt | grep Expires"
+    match: '^curl\b.*security\.txt.*grep\s+-?\w*\s*.?Expires'
+    expect: 'Expires: 2027'
+    about: "With a date, everybody can see whether the file is still looked after. Put it into your calendar."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Prepare the answer"
+    command: "echo 'Thank you! We will answer within 2 days and will not take legal action.' | tee /tmp/answer.txt"
+    match: '(echo|tee|printf|nano|vim?)\b.*answer'
+    expect: 'Thank you'
+    about: "The most important part. Whoever tells you about a hole is giving you a present. Say thank you, repair it, and tell them when it's done."

@@ -1,0 +1,80 @@
+id: 338-tool-iptables
+title: "Toolbox: the doorman’s list"
+topic: "iptables: list, add, insert, delete, count"
+skills: [firewalls]
+proves: "Reads and changes firewall rules without fear"
+brief: >
+  iptables frightens many people, because the lines look so cryptic. But each one is just a sentence: "*In the list INPUT, add: if it's TCP to port 80, then let it in.*" Let's speak it slowly.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the list"
+    command: "sudo iptables -L INPUT -n --line-numbers"
+    match: 'iptables\s+-L\s+INPUT'
+    expect: 'policy ACCEPT'
+    about: "Empty, and `policy ACCEPT`: whoever isn't mentioned may come in. (`-n`: numbers, and not names.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add a sentence"
+    command: "sudo iptables -A INPUT -p tcp --dport 80 -j DROP"
+    match: 'iptables\s+-A\s+INPUT.*80.*DROP'
+    about: "`-A` *append*, `INPUT` who wants to come *in*, `-p` which kind, `--dport` to which door, `-j` *jump*: what happens. DROP: quietly into the bin."
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "Feel it"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "Silence."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "An exception, at the top"
+    command: "sudo iptables -I INPUT 1 -s 10.10.0.10 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s+-I\s+INPUT.*10\.10\.0\.10.*ACCEPT'
+    about: "`-I ... 1` *inserts* as number 1. `-s` is the *source*: only for you. Since the first one that fits wins, it has to stand above the ban."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Feel it again"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "You get in, and the others don't."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Who was counted?"
+    command: "sudo iptables -L INPUT -v -n"
+    match: 'iptables\b.*-\w*v'
+    expect: 'ACCEPT[\s\S]*DROP'
+    about: "`-v` shows how many packets each sentence has caught. A rule with 0 is either new, unnecessary, or in the wrong place."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Strike out number 2"
+    command: "sudo iptables -D INPUT 2; sudo iptables -S INPUT"
+    match: 'iptables\s+-D\s+INPUT\s+2'
+    expect: 'ACCEPT'
+    about: "`-D` *delete*, by number. `-S` shows the list as commands, so you can copy them. Six letters: L, A, I, D, S, and P for the policy. That's nearly the whole of iptables."

@@ -1,0 +1,92 @@
+id: 225-drawers-for-rules
+title: "Drawers for the rules"
+topic: "custom iptables chains, readable firewalls"
+skills: [firewalls]
+proves: "Groups firewall rules in chains of their own"
+brief: >
+  The firewall has 300 rules in one long list. Nobody dares to touch it. "Is this one still needed?" "No idea, leave it." Programmers put things into functions with a name. In iptables, they're called chains, and you can make your own.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: visitor-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make a drawer"
+    command: "sudo iptables -N TROUBLE"
+    match: 'iptables\s+-N\s+TROUBLE'
+    about: "A new, empty chain with a name that says something."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put a rule into it"
+    command: "sudo iptables -A TROUBLE -s 10.10.0.99 -j DROP"
+    match: 'iptables\s+-A\s+TROUBLE.*10\.10\.0\.99.*DROP'
+    about: "visitor-01 has been a nuisance."
+  - from: visitor-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Does it work yet?"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Hello! The drawer exists, but nobody ever opens it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Connect it"
+    command: "sudo iptables -A INPUT -p tcp --dport 80 -j TROUBLE"
+    match: 'iptables\s+-A\s+INPUT.*-j\s+TROUBLE'
+    about: "\"For web visitors, have a look into TROUBLE first.\" `-j` jumps there, and if nothing fits, it comes back and goes on."
+  - from: visitor-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "And now?"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "Silence."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "And others?"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Not affected: nothing in the drawer fits, so back to INPUT, and in."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Look only into this drawer"
+    command: "sudo iptables -L TROUBLE -n"
+    match: 'iptables\b.*-L\s+TROUBLE'
+    expect: '1 references[\s\S]*10\.10\.0\.99'
+    about: "One screen instead of 300 lines. Docker and Kubernetes do it in just this way, with hundreds of chains. Now you can read those, too."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Empty the drawer"
+    command: "sudo iptables -F TROUBLE"
+    match: 'iptables\s+-F\s+TROUBLE'
+    about: "Everything in it is gone, and all the other rules are untouched. Try doing that with one long list!"

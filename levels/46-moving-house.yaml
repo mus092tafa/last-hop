@@ -1,0 +1,114 @@
+id: 46-moving-house
+title: "Moving house"
+topic: "aliases, moving a service with DNS"
+skills: [dns, http]
+proves: "Moves a website to a new server with a DNS alias and no downtime"
+brief: >
+  The shop moves from old-web to new-web. Four names point to it, and nobody may notice. If the names are set up well, you change a single line.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: old-web
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: new-web
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  home.lab: 10.10.0.20
+  www.lab: home.lab
+  shop.lab: home.lab
+  news.lab: home.lab
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Follow an alias"
+    command: "dig www.lab"
+    match: '^dig\b.*www\.lab'
+    expect: 'CNAME\s+home\.lab'
+    about: "Two lines: `CNAME` says that www.lab is only another name for home.lab. Then home.lab has the address, in an `A` record."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Try another one"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.20'
+    about: "The same path. All names lead to home.lab, and only home.lab knows an address."
+  - from: laptop
+    to: new-web
+    kind: command
+    label: "Test the new house first"
+    command: "curl http://10.10.0.30/"
+    match: '^curl\b.*10\.10\.0\.30'
+    expect: 'Hello from new-web'
+    about: "Never move before the new server works. Ask it by its address: visitors don't know it yet."
+  - from: laptop
+    to: new-web
+    kind: command
+    label: "Test it under its real name"
+    command: "curl --resolve shop.lab:80:10.10.0.30 http://shop.lab/"
+    match: '^curl\b.*--resolve\s+shop\.lab:80:10\.10\.0\.30'
+    expect: 'Hello from new-web'
+    about: "`--resolve` tells curl to use another address for a name, just this once. So you see exactly what visitors will see tomorrow."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Change the one line"
+    command: "sudo sed -i 's/home.lab,10.10.0.20/home.lab,10.10.0.30/' /etc/dnsmasq.conf"
+    match: 'dnsmasq\.conf'
+    about: "On the DNS machine. The aliases stay as they are."
+  - from: dns
+    to: dns
+    after: 5
+    kind: command
+    label: "Make it count"
+    command: "sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "On the real internet, other DNS servers remember the old answer for a while (its TTL). So people lower that time days before a move."
+  - from: laptop
+    to: new-web
+    kind: command
+    label: "Visit the shop"
+    command: "curl http://shop.lab/"
+    match: '^curl\b(?!.*resolve).*shop\.lab'
+    expect: 'Hello from new-web'
+    about: "Moved."
+  - from: laptop
+    to: new-web
+    kind: command
+    label: "Visit the news too"
+    command: "curl http://news.lab/"
+    match: '^curl\b.*news\.lab'
+    expect: 'Hello from new-web'
+    about: "You never touched this name, and it moved along."
+  - from: old-web
+    to: old-web
+    after: 8
+    kind: command
+    label: "Check that the old house is empty"
+    command: "tail -n 3 /var/log/nginx/access.log"
+    match: 'access\.log'
+    about: "Before you switch off old-web, look at its log. When no new lines appear for some days, nobody uses it any more."

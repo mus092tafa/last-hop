@@ -1,0 +1,71 @@
+id: 374-stopwatch-thief
+title: "The thief with the stopwatch"
+topic: "timing attacks, constant-time comparison"
+skills: [tls, http]
+proves: "Explains how response times can give away a secret"
+brief: >
+  The program compares passwords letter by letter, and stops at the first wrong one. That's quick and clever. Too clever: somebody's standing outside with a stopwatch.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lock-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/times.txt: |
+        a--- 10
+        b--- 10
+        c--- 20
+        d--- 10
+      /srv/times2.txt: |
+        ca-- 30
+        cb-- 20
+        cc-- 20
+
+target_connections:
+  - from: lock-01
+    to: lock-01
+    kind: command
+    label: "What did the thief measure?"
+    command: "cat /srv/times.txt"
+    match: '^(cat|less)\b.*times\.txt'
+    expect: 'c--- 20'
+    about: "Four guesses, all wrong. But not all equally *fast*."
+  - from: lock-01
+    to: lock-01
+    kind: command
+    label: "Which took the longest?"
+    command: "sort -k 2 -rn /srv/times.txt | head -n 1"
+    match: '^sort\b.*times\.txt'
+    expect: '^c--- 20\s*$'
+    about: "`c`: the program had to look at the second letter, too. So the first one is right!"
+  - from: lock-01
+    to: lock-01
+    kind: command
+    label: "And the second letter?"
+    command: "sort -k 2 -rn /srv/times2.txt | head -n 1"
+    match: 'times2\.txt'
+    expect: '^ca-- 30\s*$'
+    about: "`ca`. Letter by letter, without ever having seen the password."
+  - from: lock-01
+    to: lock-01
+    kind: command
+    label: "How much easier is that?"
+    command: "echo $((26*26*26*26)) becomes $((26 + 26 + 26 + 26))"
+    match: 'echo\b.*26\s*\*\s*26.*26\s*\+\s*26'
+    expect: '^456976 becomes 104'
+    about: "456,976 attempts turn into 104."
+  - from: lock-01
+    to: lock-01
+    kind: command
+    label: "Take away the stopwatch"
+    command: "echo 'always compare to the end, then answer' | tee /tmp/fix.txt"
+    match: '(echo|printf|tee)\b.*(end|always)'
+    expect: 'always'
+    about: "Always equally long, right or wrong. Every serious language has a finished function for it. Never write such things yourself: the mistake is in what you *don't* see."

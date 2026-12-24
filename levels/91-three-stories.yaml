@@ -1,0 +1,99 @@
+id: 91-three-stories
+title: "Three short stories"
+topic: "reading packet captures, SYN, RST, retransmissions"
+skills: [packets, ports]
+proves: "Reads a packet capture and tells success, refusal and silence apart"
+brief: >
+  Somebody recorded twelve packets on web-01 and left them in /srv/capture.txt. They tell three stories: one with a happy end, one with a slammed door, and one where nobody ever answers.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { drop: [8080] }
+    files:
+      /srv/capture.txt: |
+        14:00:01.000100 IP 10.10.0.10.40001 > 10.10.0.20.80: Flags [S], seq 100, length 0
+        14:00:01.000300 IP 10.10.0.20.80 > 10.10.0.10.40001: Flags [S.], seq 900, ack 101, length 0
+        14:00:01.000400 IP 10.10.0.10.40001 > 10.10.0.20.80: Flags [.], ack 901, length 0
+        14:00:01.000500 IP 10.10.0.10.40001 > 10.10.0.20.80: Flags [P.], seq 101:177, length 76: HTTP: GET / HTTP/1.1
+        14:00:01.000900 IP 10.10.0.20.80 > 10.10.0.10.40001: Flags [P.], seq 901:1200, length 299: HTTP: HTTP/1.1 200 OK
+        14:00:03.200100 IP 10.10.0.10.40002 > 10.10.0.20.5432: Flags [S], seq 300, length 0
+        14:00:03.200200 IP 10.10.0.20.5432 > 10.10.0.10.40002: Flags [R.], seq 0, ack 301, length 0
+        14:00:05.700100 IP 10.10.0.10.40003 > 10.10.0.20.8080: Flags [S], seq 700, length 0
+        14:00:06.700300 IP 10.10.0.10.40003 > 10.10.0.20.8080: Flags [S], seq 700, length 0
+        14:00:08.700600 IP 10.10.0.10.40003 > 10.10.0.20.8080: Flags [S], seq 700, length 0
+        14:00:09.000100 IP 10.10.0.10.40001 > 10.10.0.20.80: Flags [F.], seq 177, ack 1200, length 0
+        14:00:09.000200 IP 10.10.0.20.80 > 10.10.0.10.40001: Flags [F.], seq 1200, ack 178, length 0
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open the recording"
+    command: "cat /srv/capture.txt"
+    match: '(cat|less|head)\b.*capture\.txt'
+    expect: 'Flags'
+    about: "Each line: the time, who sends to whom, and flags. The last number of each address is the port."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the greetings"
+    command: "grep -F '[S]' /srv/capture.txt"
+    match: 'grep\b.*\[S\\?\].*capture'
+    expect: '40003'
+    about: "`[S]` is SYN: \"May I come in?\" Five lines, but only three visitors: the ports 40001, 40002 and 40003."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the first story"
+    command: "grep 40001 /srv/capture.txt"
+    match: 'grep\b.*40001.*capture'
+    expect: '200 OK'
+    about: "`[S]`, `[S.]`, `[.]`: the handshake. Then a question and an answer with data (`P`). At the end both say goodbye with `F`. That's how it should be."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the second"
+    command: "grep 40002 /srv/capture.txt"
+    match: 'grep\b.*40002.*capture'
+    expect: '\[R\.\]'
+    about: "`[S]`, and at once `[R.]`: reset. The machine is there, but nobody listens on 5432. Your terminal calls it \"Connection refused\"."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the third"
+    command: "grep 40003 /srv/capture.txt"
+    match: 'grep\b.*40003.*capture'
+    expect: 'seq 700[\s\S]*seq 700[\s\S]*seq 700'
+    about: "The same `[S]` three times, with the same seq, after 1 and then 2 seconds. Nobody answers, so your computer asks again and again. Your terminal calls it \"timed out\"."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Live through the first"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Hello from web-01'
+    about: "Handshake, question, answer, goodbye."
+  - from: laptop
+    to: web-01
+    port: 5432
+    kind: refused
+    label: "Live through the second"
+    command: "nc -zv -w 3 web-01 5432"
+    about: "The slammed door. It's fast, and it's an answer."
+  - from: laptop
+    to: web-01
+    port: 8080
+    kind: timeout
+    label: "Live through the third"
+    command: "nc -zv -w 3 web-01 8080"
+    about: "Silence. A firewall threw your question away. From now on you know what happens behind these messages."

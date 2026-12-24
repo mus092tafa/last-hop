@@ -1,0 +1,103 @@
+id: 129-be-the-authority
+title: "Be the authority"
+topic: "your own certificate authority, signing requests"
+skills: [tls, ssh]
+proves: "Runs a small certificate authority: requests, signing and trust"
+brief: >
+  Signing everything by itself means that each laptop must learn each certificate. Companies do it better: they trust *one* signature, their own. Today your laptop becomes the passport office, and web-01 applies for a passport.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name wiki.lab;
+            default_type text/html;
+            location / { return 200 "<h1>Company wiki, over $scheme</h1>\n"; }
+        }
+
+dns_records:
+  wiki.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Open the passport office"
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=Our-Office-CA -keyout /tmp/ca.key -out /tmp/ca.crt"
+    match: 'openssl\s+req\b.*-x509.*ca\.crt'
+    about: "A CA (*certificate authority*) is just a key and a certificate that others trust. Whoever has ca.key can sign anything, so the real ones lie in a safe."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Apply for a passport"
+    command: "sudo openssl req -newkey rsa:2048 -nodes -subj /CN=wiki.lab -addext subjectAltName=DNS:wiki.lab -keyout /etc/nginx/tls/wiki.key -out /tmp/wiki.csr"
+    match: 'openssl\s+req\b(?!.*-x509).*wiki\.csr'
+    about: "Without `-x509` you get only a *request* (CSR): my name and my public key. The secret key stays on web-01 and never travels."
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "Take the request to the office"
+    command: "scp web-01:/tmp/wiki.csr /tmp/"
+    match: '^scp\b.*wiki\.csr'
+    about: "There's nothing secret in it."
+  - from: laptop
+    to: laptop
+    after: 3
+    kind: command
+    label: "Sign it"
+    command: "openssl x509 -req -in /tmp/wiki.csr -CA /tmp/ca.crt -CAkey /tmp/ca.key -CAcreateserial -copy_extensions copy -days 90 -out /tmp/wiki.crt"
+    match: 'openssl\s+x509\s+-req\b.*wiki'
+    about: "Before signing, a real authority checks that you really own wiki.lab. This check is the whole value of its signature."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read the passport"
+    command: "openssl x509 -noout -subject -issuer -in /tmp/wiki.crt"
+    match: 'openssl\s+x509\b.*wiki\.crt'
+    expect: 'issuer=CN ?= ?Our-Office-CA'
+    about: "For wiki.lab, issued by Our-Office-CA. For the first time, those are two different names."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send it back"
+    command: "scp /tmp/wiki.crt web-01:/tmp/"
+    match: '^scp\b.*wiki\.crt\s+web-01'
+    about: "By now, web-01 has both halves."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Switch on TLS"
+    command: "sudo sed -i 's#listen 80;#listen 80; listen 443 ssl; ssl_certificate /tmp/wiki.crt; ssl_certificate_key /etc/nginx/tls/wiki.key;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "A new port needs a restart."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Trust the office, not the passport"
+    command: "curl --cacert /tmp/ca.crt https://wiki.lab/"
+    match: '^curl\b.*ca\.crt.*https://wiki\.lab'
+    expect: 'over https'
+    about: "You gave curl the certificate of the *office*. It has never seen the one of the wiki, and trusts it anyway. The next hundred servers will work without touching a single laptop."

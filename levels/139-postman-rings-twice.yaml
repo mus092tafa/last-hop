@@ -1,0 +1,100 @@
+id: 139-postman-rings-twice
+title: "The postman rings twice"
+topic: "webhooks, repeated deliveries, idempotency"
+skills: [data, http, logs]
+proves: "Makes sure that a message delivered twice has an effect only once"
+brief: >
+  The bank tells our shop about each payment, with a request to /paid. If it doesn't get an answer quickly, it sends the message again, to be on the safe side. That's kind of the bank. Last night, a customer got the same cake three times.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /paid { return 200 "thanks\n"; }
+        }
+      /srv/bank.log: |
+        02:10:01 event=771 paid cake 20
+        02:10:06 event=771 paid cake 20
+        02:10:16 event=771 paid cake 20
+        02:31:40 event=772 paid tea 4
+        03:02:11 event=773 paid cake 20
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Play the bank"
+    command: "curl -d event=774 http://app-01/paid"
+    match: '^curl\b.*app-01/paid'
+    expect: 'thanks'
+    about: "\"thanks\": that's all the bank wants to hear. If the answer gets lost on the way back, the bank can't know that we got the message. So it has to repeat it."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Look at the night"
+    command: "cat /srv/bank.log"
+    match: '(cat|less|grep|tail|head)\b.*bank\.log'
+    expect: 'event=771'
+    about: "Two cakes were sold, and four went out."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Find the repeated ones"
+    command: "awk '{print $2}' /srv/bank.log | sort | uniq -c"
+    match: 'bank\.log.*uniq\s+-c'
+    expect: '3 event=771'
+    about: "Event 771 came three times. Luckily each event has a number: the same number means the same payment."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Remember the first one"
+    command: "redis-cli -h cache-01 set event:771 done nx ex 86400"
+    match: '^redis-cli\b.*set\s+event:771.*nx'
+    expect: 'OK'
+    about: "`OK`: never seen before, so send the cake. We remember it for a day."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "The postman rings again"
+    command: "redis-cli -h cache-01 set event:771 done nx ex 86400"
+    match: '^redis-cli\b.*set\s+event:771.*nx'
+    expect: 'nil'
+    about: "`(nil)`: known already. Say \"thanks\" to the bank, and bake nothing."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "A new payment"
+    command: "redis-cli -h cache-01 set event:772 done nx ex 86400"
+    match: '^redis-cli\b.*set\s+event:772.*nx'
+    expect: 'OK'
+    about: "`OK`: another number, another customer."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "See what we remember"
+    command: "redis-cli -h cache-01 keys 'event:*'"
+    match: '^redis-cli\b.*keys'
+    expect: 'event:77[12][\s\S]*event:77[12]'
+    about: "The hard word for this is *idempotent*: do it once or ten times, and the result is the same. Pay buttons need it, too. People click twice."

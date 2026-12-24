@@ -1,0 +1,80 @@
+id: 267-nothing-changed
+title: "Ticket 8: “We didn’t change anything!”"
+topic: "finding what changed"
+skills: [troubleshooting, http]
+proves: "Finds a change by comparing files, instead of asking people"
+brief: >
+  **Ticket:** "The prices page is empty since yesterday. Nobody changed anything!" This sentence stands in nearly every ticket. It's hardly ever a lie. The people just don't know.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /tea { return 200 "tea 3\n"; }
+            location /prices { return 204; }
+            location / { return 200 "Welcome\n"; }
+        }
+      /srv/backup/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /tea { return 200 "tea 3\n"; }
+            location /prices { return 200 "cake 5\n"; }
+            location / { return 200 "Welcome\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See the empty page"
+    command: "curl -i http://web-01/prices"
+    match: '^curl\b.*-\w*[iIv].*prices'
+    expect: '204'
+    about: "204, \"No Content\". That isn't an accident. A server only says that if it's been *told* to."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare with the backup"
+    command: "diff /srv/backup/site.conf /etc/nginx/conf.d/site.conf"
+    match: '^(sudo\s+)?diff\b.*site\.conf'
+    expect: 'return 204'
+    about: "One line is different. `<` is the old one, and `>` the new one. Files don't forget, and don't feel guilty."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put back this one line"
+    command: "sudo sed -i 's/return 204;/return 200 \"cake 5\\\\n\";/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: 'site\.conf.*reload|reload|(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Only this one. If you copied back the whole backup, you'd also undo good changes, if there were any."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://web-01/prices"
+    match: '^curl\b.*prices'
+    expect: 'cake 5'
+    about: "The cake has a price again."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Are they the same now?"
+    command: "diff /srv/backup/site.conf /etc/nginx/conf.d/site.conf && echo same"
+    match: 'diff\b.*site\.conf'
+    expect: '^same\s*$'
+    about: "No difference. Professionals keep their settings in *git*. Then every line has a date and a name, and the sentence \"We didn't change anything\" takes ten seconds to check."

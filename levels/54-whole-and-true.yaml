@@ -1,0 +1,145 @@
+id: 54-whole-and-true
+title: "Whole and unchanged"
+topic: "checksums, partial downloads, resuming"
+skills: [http, tls]
+proves: "Resumes broken downloads and checks files with SHA-256 before using them"
+brief: >
+  You download an installer. The line breaks in the middle, and there is also a second, faster server with the same file. Or is it the same? Find out before you run anything.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/files;
+        }
+      /var/www/files/setup.txt: |
+        step 01: copy the files
+        step 02: check the disk
+        step 03: start the service
+        step 04: write the log
+        step 05: copy the files
+        step 06: check the disk
+        step 07: start the service
+        step 08: write the log
+        step 09: copy the files
+        step 10: check the disk
+        step 11: start the service
+        step 12: write the log
+        step 13: copy the files
+        step 14: check the disk
+        step 15: start the service
+        step 16: write the log
+        step 17: copy the files
+        step 18: check the disk
+        step 19: start the service
+        step 20: write the log
+      /var/www/files/setup.sha256: |
+        c6c9030c03737c65a159ba392cf348cb94170bedc335b40848d1a6627c50c536  setup.txt
+  - id: mirror-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/files;
+        }
+      /var/www/files/setup.txt: |
+        step 01: copy the files
+        step 02: check the disk
+        step 03: start the service
+        step 04: write the log
+        step 05: copy the files
+        step 06: check the disk
+        step 07: start the service
+        step 08: write the log
+        step 09: copy the files
+        step 10: check the disk
+        step 11: start the service
+        step 12: write the log
+        step 13: copy the passw
+        step 14: check the disk
+        step 15: start the service
+        step 16: write the log
+        step 17: copy the files
+        step 18: check the disk
+        step 19: start the service
+        step 20: write the log
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Look before you download"
+    command: "curl -I http://files-01/setup.txt"
+    match: '^curl\b.*setup\.txt'
+    expect: 'Accept-Ranges: bytes'
+    about: "Only the headers: `Content-Length` tells the size, and `Accept-Ranges: bytes` that you may ask for pieces."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Have a broken download"
+    command: "curl -s -r 0-199 -o /tmp/setup.txt http://files-01/setup.txt"
+    match: '^curl\b.*-r\s*0-'
+    about: "Pretend that the connection broke after 200 bytes: `-r` asks for that range only."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Go on where it stopped"
+    command: "curl -s -C - -o /tmp/setup.txt http://files-01/setup.txt"
+    match: '^curl\b.*-C\s*-'
+    about: "`-C -` looks at your file and asks for the rest. With a file of ten gigabytes, you will love this option."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Take its fingerprint"
+    command: "sha256sum /tmp/setup.txt"
+    match: '^sha256sum\b'
+    expect: 'c6c9030c03737c65a159ba392cf348cb94170bedc335b40848d1a6627c50c536'
+    about: "SHA-256 turns a file of any size into 64 characters. One changed letter, and all of them are different."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Compare with the original"
+    command: "curl http://files-01/setup.sha256"
+    match: '^curl\b.*setup\.sha256'
+    expect: 'c6c9030c03737c65a159ba392cf348cb94170bedc335b40848d1a6627c50c536'
+    about: "The makers publish the right fingerprint. It's the same as yours: nothing is missing, nothing was changed."
+  - from: laptop
+    to: mirror-01
+    kind: command
+    label: "Try the fast server"
+    command: "curl -s -o /tmp/mirror.txt http://mirror-01/setup.txt"
+    match: '^curl\b.*mirror-01/setup\.txt'
+    about: "The same name and the same size. Good enough?"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check that one too"
+    command: "sha256sum /tmp/setup.txt /tmp/mirror.txt"
+    match: '^sha256sum\b.*mirror'
+    about: "The fingerprints differ. Somebody changed the file on the mirror. Don't run it!"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find the change"
+    command: "diff /tmp/setup.txt /tmp/mirror.txt"
+    match: '^diff\b'
+    expect: 'passw'
+    about: "`diff` shows lines that aren't equal. One line, five letters. And get the fingerprint over HTTPS or from a second place: whoever changes the file can change a fingerprint next to it as well."

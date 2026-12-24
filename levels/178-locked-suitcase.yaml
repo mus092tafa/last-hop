@@ -1,0 +1,87 @@
+id: 178-locked-suitcase
+title: "The locked suitcase"
+topic: "encrypting backups, where the key lives"
+skills: [data, ssh]
+proves: "Encrypts a backup before it leaves the house, and tests that it can be opened again"
+brief: >
+  The backups go to a storage company. Good: if our building burns down, they're safe. Bad: now a stranger has the names of all our customers. Lock the suitcase *before* you give it away, and don't put the key inside.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/backup.sql: |
+        INSERT INTO customers VALUES (1, 'Alex', 'Hill Road 12');
+        INSERT INTO customers VALUES (2, 'Kim', 'Rose Street 4');
+  - id: storage-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "See what a stranger would see"
+    command: "grep Alex /srv/backup.sql"
+    match: '(grep|cat|head|less)\b.*backup\.sql'
+    expect: 'Hill Road'
+    about: "Name and address. The best firewall in front of the database doesn't help if its copy lies around in the open."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Lock it"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -k blue-tea-pot -in /srv/backup.sql -out /tmp/backup.enc"
+    match: 'openssl\s+enc\b(?!.*\s-d\b).*backup'
+    about: "The same password locks and unlocks. In real life you'd read it from a file, because commands end up in the history."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Try to read it"
+    command: "grep -c Alex /tmp/backup.enc"
+    match: 'grep\b.*backup\.enc'
+    expect: '^0\s*$'
+    about: "0. Only noise."
+  - from: db-01
+    to: storage-01
+    kind: command
+    label: "Give it away"
+    command: "scp /tmp/backup.enc storage-01:/tmp/"
+    match: '^scp\b.*backup\.enc\s+storage-01'
+    about: "Now they may keep it, lose it or sell it."
+  - from: storage-01
+    to: storage-01
+    after: 4
+    kind: command
+    label: "Be a curious storage worker"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -k 123456 -in /tmp/backup.enc -out /tmp/peek.sql"
+    match: 'openssl\s+enc\b.*-d\b.*backup'
+    expect: 'bad decrypt'
+    about: "`bad decrypt`."
+  - from: db-01
+    to: storage-01
+    after: 4
+    kind: command
+    label: "The house has burnt down: fetch it"
+    command: "scp storage-01:/tmp/backup.enc /tmp/restored.enc; openssl enc -d -aes-256-cbc -pbkdf2 -k blue-tea-pot -in /tmp/restored.enc -out /tmp/restored.sql"
+    match: 'openssl\s+enc\b.*-d\b.*restored'
+    about: "Do this drill *before* the fire."
+  - from: db-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Compare"
+    command: "diff /srv/backup.sql /tmp/restored.sql && echo identical"
+    match: 'diff\b.*backup\.sql.*restored'
+    expect: 'identical'
+    about: "Identical. And where was the password? If it was only on db-01, it's burnt now, and the backup is noise for ever. Keep it in a third place."

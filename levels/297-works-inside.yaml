@@ -1,0 +1,96 @@
+id: 297-works-inside
+title: "Ticket 16: works in the office, not at home"
+topic: "inside addresses that leak out"
+skills: [troubleshooting, http]
+proves: "Finds internal addresses in answers to outside visitors"
+brief: >
+  **Ticket:** "In the office, the shop opens. At home I get as far as the start page, and after clicking on 'Orders', there's only an error." In the office, you're close to everything. At home, you aren't.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_pass http://10.20.0.31;
+                proxy_redirect off;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /orders { return 302 http://10.20.0.31/orders/list; }
+            location = /orders/list { return 200 "3 orders\n"; }
+            location / { return 200 "Start page\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "From home: the start page"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: 'Start page'
+    about: "Fine."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "And a click"
+    command: "curl -L -m 3 http://front-01/orders"
+    match: '^curl\b.*-\w*L.*front-01/orders'
+    fails: true
+    about: "Broken."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Where are we sent?"
+    command: "curl -i -m 3 http://front-01/orders"
+    match: '^curl\b.*-\w*[iIv].*front-01/orders'
+    expect: 'Location: http://10\.20\.0\.31'
+    about: "To **10.20.0.31**, an address *inside* our house. From the office you get there, and from home you never will."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Say only the path"
+    command: "sudo sed -i 's#http://10.20.0.31/orders/list#/orders/list#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The app shouldn't have to know what it's called outside."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "And keep the visitor’s name"
+    command: "sudo sed -i 's#proxy_pass#proxy_set_header Host $host; &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Without it, the app would build the full address out of *its* own name again."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "curl -L -m 3 http://front-01/orders"
+    match: '^curl\b.*-\w*L.*front-01/orders'
+    expect: '3 orders'
+    about: "3 orders. \"Works here, but not there\": look for addresses that only make sense *here*."

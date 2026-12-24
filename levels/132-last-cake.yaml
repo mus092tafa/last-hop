@@ -1,0 +1,101 @@
+id: 132-last-cake
+title: "The last cake"
+topic: "race conditions, checking and changing in one step"
+skills: [data, scaling]
+proves: "Prevents two servers from selling the same item, by checking and changing in a single step"
+brief: >
+  There's one cake left, and two servers sell it at the same moment. Both look, both see one cake, both sell. One customer will be angry. Be app-01 and app-02 in turn.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21, backend: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Put one cake on the shelf"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE stock (name text, pieces int); INSERT INTO stock VALUES ('cake', 1)\""
+    match: '^psql\b.*stock.*cake'
+    about: "A tiny shop."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "app-01 looks"
+    command: "psql -h db-01 -U app -c \"SELECT pieces FROM stock WHERE name = 'cake'\""
+    match: '^psql\b.*SELECT.*stock'
+    expect: '\b1\b'
+    about: "1. \"I'll sell it!\""
+  - from: app-02
+    to: db-01
+    kind: command
+    label: "app-02 looks, too"
+    command: "psql -h db-01 -U app -c \"SELECT pieces FROM stock WHERE name = 'cake'\""
+    match: '^psql\b.*SELECT.*stock'
+    expect: '\b1\b'
+    about: "Still 1, because app-01 hasn't written yet. \"I'll sell it, too!\""
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "app-01 sells"
+    command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake'\""
+    match: '^psql\b.*UPDATE\s+stock'
+    expect: 'UPDATE 1'
+    about: "Customer one is happy."
+  - from: app-02
+    to: db-01
+    kind: command
+    label: "app-02 sells"
+    command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake'; SELECT pieces FROM stock\""
+    match: '^psql\b.*UPDATE\s+stock'
+    expect: '-1'
+    about: "-1 cakes. Between looking and selling there was a gap, and somebody slipped through. It's called a *race condition*. In tests it never happens. On Black Friday it happens every minute."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Bake one more"
+    command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = 1 WHERE name = 'cake'\""
+    match: '^psql\b.*pieces = 1'
+    expect: 'UPDATE 1'
+    about: "And now properly."
+  - from: app-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Look and sell in one step"
+    command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake' AND pieces > 0\""
+    match: '^psql\b.*UPDATE.*pieces\s*>\s*0'
+    expect: 'UPDATE 1'
+    about: "\"Take one, *if* there is one.\" `UPDATE 1`: got it."
+  - from: app-02
+    to: db-01
+    after: 7
+    kind: command
+    label: "Come too late"
+    command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake' AND pieces > 0\""
+    match: '^psql\b.*UPDATE.*pieces\s*>\s*0'
+    expect: 'UPDATE 0'
+    about: "`UPDATE 0`: nothing changed, so tell the customer \"Sorry, sold out\". The database does one after the other, and there's no gap any more."

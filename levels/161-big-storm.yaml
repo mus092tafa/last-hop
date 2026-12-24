@@ -1,0 +1,171 @@
+id: 161-big-storm
+title: "After the big storm"
+topic: "four faults in a row, from the road to the program"
+skills: [troubleshooting, routing, http, firewalls]
+proves: "Repairs four faults on one path, layer by layer: route, service, upstream and access rule"
+brief: >
+  A storm, a power cut, and four people who all "quickly fixed something" in the night. Now the shop at 10.30.0.30 is gone. You repair one fault, and behind it stands the next. Don't lose heart: every new error message is progress.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: middle, name: middle, subnet: 10.20.0.0/24 }
+  - { id: site, name: site, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, middle: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { 10.30.0.0/24: 10.20.0.30 }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { middle: 10.20.0.30, site: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { 10.10.0.0/24: 10.20.0.20, 10.30.0.30/32: 10.20.0.20 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { site: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    routes: { default: 10.30.0.20 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s
+                proxy_pass http://10.30.0.14;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { site: 10.30.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+    files:
+      /var/www/shop/index.html: |
+        <h1>The shop is open again</h1>
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { allow 10.30.0.99; deny all; root /var/www/shop; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Ping the shop"
+    command: "ping -c 1 10.30.0.30"
+    match: '^ping\b.*10\.30\.0\.30'
+    expect: 'exceeded|Time'
+    fails: true
+    about: "`Time to live exceeded`. You know this one: something walks in circles."
+  - from: gw-02
+    to: gw-02
+    kind: command
+    label: "Find the crooked signpost"
+    command: "ip route"
+    match: '^ip\s+r'
+    expect: '10\.30\.0\.30 via 10\.20\.0\.20'
+    go: ["ssh gw-01","ssh 10.20.0.30"]
+    about: "One line for a single machine: 10.30.0.30 goes back to gw-01. It beats the good line, because it's more exact."
+  - from: gw-02
+    to: gw-02
+    kind: command
+    label: "Take it away"
+    command: "sudo ip route del 10.30.0.30/32"
+    match: 'ip\s+r\w*\s+del\w*\s+10\.30\.0\.30'
+    go: ["ssh gw-01","ssh 10.20.0.30"]
+    about: "The first fault is gone."
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Visit the shop"
+    command: "curl -m 3 http://10.30.0.30/"
+    match: '^curl\b.*10\.30\.0\.30'
+    fails: true
+    about: "\"Connection refused.\" That's progress! The road is fine, and now nobody opens the door."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Ask nginx what’s wrong"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'emerg'
+    fails: true
+    go: ["ssh 10.30.0.30"]
+    about: "Line 5, says nginx. The mistake sits one line *above*: the semicolon after `2s` is missing."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Repair and start"
+    command: "sudo sed -i 's/timeout 2s$/timeout 2s;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh 10.30.0.30"]
+    about: "The second fault is gone."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Visit the shop again"
+    command: "curl -m 5 http://10.30.0.30/"
+    match: '^curl\b.*10\.30\.0\.30'
+    expect: '50[24]'
+    about: "A 502 or 504 page. The door is open, but the shop assistant can't find the storeroom."
+  - from: front-01
+    to: front-01
+    after: 6
+    kind: command
+    label: "Correct the address"
+    command: "sudo sed -i 's/10.30.0.14/10.30.0.41/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh 10.30.0.30"]
+    about: "14 instead of 41. The third fault is gone."
+  - from: laptop
+    to: front-01
+    after: 8
+    kind: command
+    label: "Visit the shop once more"
+    command: "curl -m 5 http://10.30.0.30/"
+    match: '^curl\b.*10\.30\.0\.30'
+    expect: '403'
+    about: "`403 Forbidden`. Now it's app-01 who refuses."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Read the guest list"
+    command: "grep allow /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: '10\.30\.0\.99'
+    go: ["ssh 10.30.0.41"]
+    about: "Only 10.30.0.99 may come in, and front-01 is 10.30.0.30."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Correct it"
+    command: "sudo sed -i 's/allow 10.30.0.99/allow 10.30.0.30/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh 10.30.0.41"]
+    about: "The fourth."
+  - from: laptop
+    to: front-01
+    after: 11
+    kind: command
+    label: "Enter the shop"
+    command: "curl http://10.30.0.30/"
+    match: '^curl\b.*10\.30\.0\.30'
+    expect: 'open again'
+    about: "Open! Exceeded, refused, 502, 403, 200: each message was more polite than the one before, and told you how far you'd got."

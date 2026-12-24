@@ -1,0 +1,76 @@
+id: 375-send-some-home
+title: "Better to send some home"
+topic: "load shedding, protecting the important requests"
+skills: [scaling, http]
+proves: "Rejects unimportant work so that important work survives"
+brief: >
+  There's room for 100, and 150 are coming. If you let them all in, *everybody* gets stuck, and in the end nobody gets a cake. Paying customers must get through. Who can come back later?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Shop\n"; }
+            location /pay { return 200 "Thank you\n"; }
+            location /suggestions { return 200 "You may also like tea\n"; }
+        }
+      /srv/rush.txt: |
+        pay 30
+        shop 60
+        suggestions 60
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who’s coming?"
+    command: "sort -k 2 -n /srv/rush.txt"
+    match: 'rush\.txt'
+    expect: 'suggestions 60'
+    about: "30 + 60 + 60 = 150. 50 too many."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Whom can you do without?"
+    command: "sudo sed -i 's#location /suggestions .*#location /suggestions { add_header Retry-After 60 always; return 503 \"later, please\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The suggestions. A quick, friendly no costs next to nothing."
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "What do they see?"
+    command: "curl -i http://web-01/suggestions"
+    match: '^curl\b.*suggestions'
+    expect: '503[\s\S]*Retry-After: 60'
+    about: "503, and `Retry-After: 60`: \"Not now. In a minute.\""
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "And the till?"
+    command: "curl http://web-01/pay"
+    match: '^curl\b.*web-01/pay'
+    expect: 'Thank you'
+    about: "Works. 90 are left, and there's room for 100."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What would have happened without it?"
+    command: "echo $((100 * 100 / 150)) percent, for everybody, the till too"
+    match: 'echo\b.*100\s*\*\s*100\s*/\s*150'
+    expect: '^66'
+    about: "66, and with retries even less. Decide on a quiet day who has to stay outside first. In a rush, it's too late for discussions."

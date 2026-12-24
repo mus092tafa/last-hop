@@ -1,0 +1,79 @@
+id: 177-never-write-it-down
+title: "Never write it down"
+topic: "password hashes, salt, rainbow tables"
+skills: [data]
+proves: "Explains how passwords are stored: hashed, salted and slow"
+brief: >
+  The best way to keep a secret is not to know it. A good shop *doesn't know* your password, and can still check it. A list of users was stolen from a not so good shop. It's in /srv/users.txt on web-01. See how long it lasts.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/users.txt: |
+        alex a941a4c4fd0c01cddef61b8be963bf4c1e2b0811c037ce3f1835fddf6ef6c223
+        kim bd675248636a5ace120777d28014c86dda8b34aa75e06569dd8fe86e9c238269
+        sam a941a4c4fd0c01cddef61b8be963bf4c1e2b0811c037ce3f1835fddf6ef6c223
+      /srv/common.txt: |
+        8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92 123456
+        5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 password
+        a941a4c4fd0c01cddef61b8be963bf4c1e2b0811c037ce3f1835fddf6ef6c223 sunshine
+        a9c43be948c5cabd56ef2bacffb77cdaa5eec49dd5eb0cc4129cf3eda5f0e74c dragon
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the loot"
+    command: "cut -c 1-24 /srv/users.txt"
+    match: '(cut|cat|less|head)\b.*users\.txt'
+    expect: 'alex \w+'
+    about: "Not passwords, but fingerprints (*hashes*). From a fingerprint, you can't calculate back."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make one yourself"
+    command: "printf sunshine | sha256sum"
+    match: 'sunshine.*sha256sum'
+    expect: '^a941a4c4fd0c01cddef61b8be963bf4c'
+    about: "The same word always gives the same fingerprint. That's how the shop checks you at login. It's also the weakness."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look it up in the list"
+    command: "grep a941a4c4 /srv/users.txt"
+    match: 'grep\b.*a941a4c4.*users\.txt'
+    expect: 'alex[\s\S]*sam'
+    about: "Alex *and* Sam. The same fingerprint means the same password, so one hit opens two accounts."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Be lazy, like real thieves"
+    command: "grep a941a4c4 /srv/common.txt"
+    match: 'grep\b.*a941a4c4.*common\.txt'
+    expect: 'sunshine'
+    about: "Somebody has already calculated the fingerprints of all common passwords, billions of them. You only need to look them up. Kim's long one isn't on any list."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add salt"
+    command: "printf k7:sunshine | sha256sum; printf p2:sunshine | sha256sum"
+    match: 'printf\b.*:sunshine.*sha256sum'
+    expect: '^(?!a941a4c4)[0-9a-f]{64}\s+-\s+(?!a941a4c4)[0-9a-f]{64}'
+    about: "Put something random in front, different for each person. Same password, two different fingerprints, and all the ready-made lists are worthless. The *salt* may stand next to it, readable."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How fast can thieves guess?"
+    command: "echo $((10000000000 / 1000000)) seconds for ten billion guesses"
+    match: 'echo\b.*10000000000\s*/\s*1000000'
+    expect: '^10000\b'
+    about: "With sha256, one computer easily tries a million per second, and a graphics card a thousand times more. So real shops use methods that are slow *on purpose*, such as bcrypt or Argon2. For you it's a tenth of a second, and for a thief it's a thousand years."

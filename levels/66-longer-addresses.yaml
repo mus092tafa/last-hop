@@ -1,0 +1,101 @@
+id: 66-longer-addresses
+title: "A longer address"
+topic: "IPv6 addresses, AAAA records, brackets"
+skills: [addressing, dns]
+proves: "Uses IPv6 addresses, AAAA records and IPv6 options of common tools"
+brief: >
+  IPv4 has four billion addresses, and they ran out years ago. IPv6 has enough for every grain of sand. Your network already speaks both. Look at the other half, which most people never notice.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    networks6: { office: "fd00:10::20" }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            listen [::]:80;
+            default_type text/plain;
+            location / { return 200 "You came from $remote_addr\n"; }
+        }
+
+dns_records:
+  site.lab: 10.10.0.20
+
+dns_extra:
+  - { name: site.lab, type: AAAA, value: "fd00:10::20" }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find your second address"
+    command: "ip -6 addr"
+    match: '^ip\b.*-6'
+    expect: 'inet6 fd00:10::10/64'
+    about: "The same network card has a second address, `fd00:10::10`. It's written in groups of hexadecimal numbers. `::` stands for a row of zeros, so you don't have to type them."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look for the third one"
+    command: "ip addr"
+    match: '^ip\s+a'
+    expect: 'inet6 fe80'
+    about: "There's also an address that starts with `fe80`. Every card makes one by itself. It only works inside the same network, and machines use it to find each other."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ping the long way"
+    command: "ping -c 2 fd00:10::20"
+    match: '^ping\b.*fd00:10::20'
+    expect: '\b0% packet loss'
+    about: "The same ping, with a longer address."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit it"
+    command: "curl http://[fd00:10::20]/"
+    match: '^curl\b.*\[fd00:10::20\]'
+    expect: 'fd00:10::10'
+    about: "IPv6 addresses are full of colons, and in a web address the colon starts the port. So the address goes in square brackets."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask DNS for both"
+    command: "dig +short site.lab; dig +short AAAA site.lab"
+    match: '^dig\b.*AAAA'
+    expect: 'fd00:10::20'
+    about: "IPv4 addresses are in `A` records. IPv6 addresses are four times as long, so theirs is called `AAAA`. Really."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Choose the old way"
+    command: "curl -4 http://site.lab/"
+    match: '^curl\b.*-4.*site\.lab'
+    expect: '10\.10\.0\.10'
+    about: "With `-4`, curl takes the A record. The page shows your IPv4 address."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Choose the new way"
+    command: "curl -6 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    expect: 'fd00:10::10'
+    about: "With `-6` it takes the AAAA record. Without either, programs try IPv6 first and use IPv4 if that's slow. You never notice."

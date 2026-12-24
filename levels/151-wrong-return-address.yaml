@@ -1,0 +1,79 @@
+id: 151-wrong-return-address
+title: "The wrong return address"
+topic: "trusting the Host header, password reset links"
+skills: [http]
+proves: "Explains why links must not be built from the Host header"
+brief: >
+  "Forgot your password? We'll send you a link." The shop builds this link from the name you visited it by. And who tells the shop that name? You do. A stranger asks for a link for *Kim*, and uses a name of their own.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            server_name _;
+            location = /forgot { return 200 "Mail to $arg_user: click http://$host/reset?token=81f3\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Forget your password honestly"
+    command: "curl -H 'Host: shop.lab' 'http://web-01/forgot?user=kim'"
+    match: '^curl\b.*shop\.lab.*forgot'
+    expect: 'http://shop\.lab/reset'
+    about: "We show the mail that Kim would get. The link leads to shop.lab."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be the stranger"
+    command: "curl -H 'Host: thief.lab' 'http://web-01/forgot?user=kim'"
+    match: '^curl\b.*thief\.lab.*forgot'
+    expect: 'http://thief\.lab/reset'
+    about: "A real mail from the real shop, with a real token, but the link leads to thief.lab. Kim trusts it and clicks. The token lands with the thief."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write the name down"
+    command: "sudo sed -i 's#http://$host/reset#http://shop.lab/reset#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The shop knows its own name. It doesn't have to ask the visitor."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Be the stranger again"
+    command: "curl -H 'Host: thief.lab' 'http://web-01/forgot?user=kim'"
+    match: '^curl\b.*thief\.lab.*forgot'
+    expect: 'http://shop\.lab/reset'
+    about: "The link leads home, whatever you write."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Don’t even talk to wrong names"
+    command: "sudo sed -i 's#location = /forgot {#& if ($host !~ ^(shop.lab|web-01)$) { return 421 \"No such shop here\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`421 Misdirected Request`: wrong house. The rule is the same as always: whatever comes from outside is a claim and not a fact."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Be the stranger one last time"
+    command: "curl -i -H 'Host: thief.lab' 'http://web-01/forgot?user=kim'"
+    match: '^curl\b.*thief\.lab.*forgot'
+    expect: '421[\s\S]*No such shop'
+    about: "No mail at all."

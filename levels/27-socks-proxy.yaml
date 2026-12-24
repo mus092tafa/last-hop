@@ -1,0 +1,89 @@
+id: 27-socks-proxy
+title: "Through their eyes"
+topic: ssh -D, SOCKS proxy, where names are looked up
+skills: [ssh, dns]
+proves: Browses a private network through an SSH SOCKS proxy
+brief: >
+  A private network has a whole set of internal websites. One tunnel per site gets tiring. Ask SSH for a proxy instead, and see the network as bastion-01 sees it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bastion-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: wiki-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: wiki-01
+    kind: unknown-host
+    label: "Ask for the wiki"
+    command: "curl -m 3 http://wiki-01/"
+    about: "Your laptop doesn't even know the name. It's only known inside."
+  - from: laptop
+    to: bastion-01
+    kind: command
+    label: "Open a proxy"
+    command: "ssh -f -N -D 1080 bastion-01"
+    match: '^ssh\b.*-\w*D\s*\S*1080'
+    about: "`-D` turns your SSH connection into a SOCKS proxy on port 1080 of your laptop. A program tells the proxy where it wants to go, and bastion-01 makes the connection."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "See it waiting"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '127\.0\.0\.1:1080'
+    about: "Port 1080 on your own laptop, on loopback only, so nobody else can use your proxy."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Read the wiki"
+    command: "curl --socks5-hostname localhost:1080 http://wiki-01/"
+    match: '^curl\b.*socks5(-hostname|h).*wiki-01'
+    expect: 'Hello from wiki-01'
+    about: "The proxy looks up the name *and* makes the connection, both on bastion-01."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Use the same proxy again"
+    command: "curl --socks5-hostname localhost:1080 http://app-01/"
+    match: '^curl\b.*socks5(-hostname|h).*app-01'
+    expect: 'Hello from app-01'
+    about: "One proxy, every site. Browsers can be set to use it as well."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Trip over the name"
+    command: "curl --socks5 localhost:1080 http://wiki-01/"
+    match: '^curl\b.*--socks5\s.*wiki-01'
+    fails: true
+    about: "With plain `--socks5`, curl looks up the name on your laptop first, and fails. It also tells your local DNS server which private sites you visit: a \"DNS leak\"."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Prove it was only the name"
+    command: "curl --socks5 localhost:1080 http://10.20.0.31/"
+    match: '^curl\b.*socks5.*10\.20\.0\.31'
+    expect: 'Hello from wiki-01'
+    about: "With the address there's nothing to look up, so the same option works."

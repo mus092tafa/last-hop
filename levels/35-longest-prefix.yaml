@@ -1,0 +1,100 @@
+id: 35-longest-prefix
+title: "The exception to the rule"
+topic: longest prefix match, host routes
+skills: [routing, addressing]
+proves: Explains and fixes a routing problem caused by a more specific route
+brief: >
+  In the branch office you reach every machine except one. The router works, the machine works, and yet its packets vanish. When several routes fit, Linux has a clear opinion about which one counts.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: branch, name: branch, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.20, 10.20.0.30/32: 10.10.0.21 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, branch: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: gw-old
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.21, branch: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall: { policy: { FORWARD: DROP } }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { branch: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+  - id: wiki-01
+    kind: server
+    user: dev
+    networks: { branch: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+
+target_connections:
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Reach one machine"
+    command: "curl -m 3 http://10.20.0.40/"
+    match: '^curl\b.*10\.20\.0\.40'
+    expect: 'Hello from wiki-01'
+    about: "wiki-01 answers, so the way to the branch office is fine."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Miss its neighbour"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    fails: true
+    about: "files-01 is in the same network, ten numbers away. Nothing."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read your routes"
+    command: "ip route"
+    match: '^ip\s+r\w*\s*$|^ip\s+r\w*\s+(show|list|ls)'
+    expect: '10\.20\.0\.30 via 10\.10\.0\.21'
+    about: "Two lines fit 10.20.0.30: the one for 10.20.0.0/24, and one just for this address. A single address is a `/32`, the smallest network there is."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Ask which one wins"
+    command: "ip route get 10.20.0.30"
+    match: '^ip\s+r\w*\s+g\w*\s+10\.20\.0\.30'
+    expect: 'via 10\.10\.0\.21'
+    about: "The *most specific* route wins, whatever the order: `/32` beats `/24`, and `/24` beats the default. So this goes to gw-old."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "See where it ends"
+    command: "traceroute -n -w 1 -m 3 10.20.0.30"
+    match: '^traceroute\b.*10\.20\.0\.30'
+    expect: '^\s*1\s+10\.10\.0\.21'
+    about: "gw-old takes the packet and passes nothing on. Somebody set this exception years ago."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Remove the exception"
+    command: "sudo ip route del 10.20.0.30"
+    match: 'ip\s+r\w*\s+del\w*\s+10\.20\.0\.30'
+    about: "Without it, the general rule applies to files-01 as well."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Reach files-01"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from files-01'
+    about: "Fixed. Wrong specific routes on the internet can pull a whole company's traffic to the wrong country. That's called a BGP hijack."

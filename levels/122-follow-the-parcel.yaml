@@ -1,0 +1,122 @@
+id: 122-follow-the-parcel
+title: "Follow the parcel"
+topic: "request IDs, tracing a request through several machines"
+skills: [logs, troubleshooting, http]
+proves: "Follows a single request through the logs of several machines"
+brief: >
+  A customer writes: "I can't pay. It says error 7f3a." There are three machines between the customer and the money, and each writes thousands of lines. Luckily, every request gets a number at the door and carries it along, like a parcel.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /pay { return 500 "Sorry, that did not work. Error 7f3a\n"; }
+        }
+      /srv/front.log: |
+        11:00:07 id=a10c POST /pay 200
+        11:01:07 id=b77e POST /pay 200
+        11:02:07 id=7f3a POST /pay 500
+        11:03:07 id=c052 POST /pay 200
+        11:04:07 id=d9e1 POST /pay 200
+        11:05:07 id=e4b8 POST /pay 500
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/app.log: |
+        11:00:07 id=a10c start payment
+        11:00:08 id=a10c paid
+        11:01:07 id=b77e start payment
+        11:01:08 id=b77e paid
+        11:02:07 id=7f3a start payment
+        11:02:12 id=7f3a ERROR db-01 gave no answer for 5 s
+        11:03:07 id=c052 start payment
+        11:03:08 id=c052 paid
+        11:04:07 id=d9e1 start payment
+        11:04:08 id=d9e1 paid
+        11:05:07 id=e4b8 start payment
+        11:05:12 id=e4b8 ERROR db-01 gave no answer for 5 s
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/db.log: |
+        11:00:08 id=a10c saved in 20 ms
+        11:01:08 id=b77e saved in 20 ms
+        11:02:07 id=7f3a waiting for lock on table orders, held by nightly-report
+        11:03:08 id=c052 saved in 20 ms
+        11:04:08 id=d9e1 saved in 20 ms
+        11:05:07 id=e4b8 waiting for lock on table orders, held by nightly-report
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See what the customer sees"
+    command: "curl -X POST http://front-01/pay"
+    match: '^curl\b.*front-01/pay'
+    expect: 'Error 7f3a'
+    about: "A good error page: it says sorry, and shows a number instead of secrets about our machines."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "First station"
+    command: "grep 7f3a /srv/front.log"
+    match: 'grep\b.*7f3a.*front\.log'
+    expect: '500'
+    about: "At 11:02:07, answer 500. front-01 only passes things on."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Second station"
+    command: "grep 7f3a /srv/app.log"
+    match: 'grep\b.*7f3a.*app\.log'
+    expect: 'no answer for 5 s'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The shop waited five seconds for the database and gave up. So it isn't the culprit either."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Last station"
+    command: "grep 7f3a /srv/db.log"
+    match: 'grep\b.*7f3a.*db\.log'
+    expect: 'nightly-report'
+    go: ["ssh front-01","ssh db-01"]
+    about: "There! `nightly-report` holds the table with the orders, at 11 in the morning. Without the number you'd have searched for hours."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Is it the only one?"
+    command: "grep nightly-report /srv/db.log"
+    match: 'grep\b.*(nightly|lock).*db\.log'
+    expect: 'e4b8'
+    go: ["ssh front-01","ssh db-01"]
+    about: "Two parcels got stuck: 7f3a and e4b8."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Check at the door"
+    command: "grep -c 500 /srv/front.log"
+    match: 'grep\b.*500.*front\.log'
+    expect: '2|e4b8'
+    about: "2: the same number as in the database. The explanation covers all errors, and that's how you know that you've found *the* cause and not just *a* problem."

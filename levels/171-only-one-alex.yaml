@@ -1,0 +1,88 @@
+id: 171-only-one-alex
+title: "There can be only one"
+topic: "unique constraints, letting the database guard the rules"
+skills: [data]
+proves: "Prevents duplicate records with a unique constraint"
+brief: >
+  Two people registered with the same mail address, within the same second. The program *does* check whether the address is taken. It looked, for both of them, before either was saved. You know this story from the last cake. This time, the database itself stands guard.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Start without a guard"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE members (mail text, name text)\""
+    match: '^psql\b.*CREATE TABLE members'
+    expect: 'CREATE TABLE'
+    about: "A table that accepts everything."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Register twice"
+    command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alex')\"; psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alexa')\""
+    match: '^psql\b.*INSERT INTO members.*alex@'
+    expect: 'INSERT 0 1'
+    about: "Accepted, both times."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Who logs in now?"
+    command: "psql -h db-01 -U app -c \"SELECT name FROM members WHERE mail = 'alex@shop.lab'\""
+    match: '^psql\b.*SELECT.*members'
+    expect: '2 rows'
+    about: "Two answers to a question that must have only one. Whose orders does the shop show?"
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Start again with a guard"
+    command: "psql -h db-01 -U app -c \"DROP TABLE members\"; psql -h db-01 -U app -c \"CREATE TABLE members (mail text UNIQUE, name text)\""
+    match: '^psql\b.*members.*UNIQUE'
+    expect: 'CREATE TABLE'
+    about: "One word: `UNIQUE`."
+  - from: app-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "Register"
+    command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alex')\""
+    match: '^psql\b.*INSERT INTO members.*alex@'
+    expect: 'INSERT 0 1'
+    about: "The first one gets in."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Register once more"
+    command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alexa')\""
+    match: '^psql\b.*INSERT INTO members.*alex@'
+    expect: 'duplicate key value'
+    about: "`duplicate key value`. However many servers there are, and however fast: they all have to pass this one guard. The program turns the error into \"You already have an account.\""
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Get around the guard"
+    command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('Alex@shop.lab', 'Alexa')\""
+    match: '^psql\b.*INSERT INTO members.*Alex@'
+    expect: 'INSERT 0 1'
+    about: "With a capital A it works! For the database, that's another text. So write all addresses in small letters *before* saving. A guard is only as clever as its rule."

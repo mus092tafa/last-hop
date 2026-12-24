@@ -1,0 +1,76 @@
+id: 153-private-streets
+title: "Private streets"
+topic: "private address ranges, public addresses"
+skills: [addressing]
+proves: "Tells private from public addresses, also at the tricky borders"
+brief: >
+  There's a 10.10.0.20 in your network, and one in thousands of others. It's like "the kitchen": clear to everybody in the house, and useless on a letter. Three ranges are reserved for this. The middle one has a border where even professionals trip.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/sources.txt: |
+        10.10.0.31
+        172.20.4.9
+        172.33.4.9
+        192.168.1.77
+        192.169.1.77
+        8.8.8.8
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The big one"
+    command: "ipcalc 10.0.0.0/8"
+    match: '^ipcalc\b.*10\.0\.0\.0/8'
+    expect: 'HostMax:\s+10\.255\.255\.254'
+    about: "Everything that starts with 10: 16 million addresses, for companies and for this game."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The small one"
+    command: "ipcalc 192.168.0.0/16"
+    match: '^ipcalc\b.*192\.168\.0\.0/16'
+    expect: 'HostMax:\s+192\.168\.255\.254'
+    about: "192.168.*.*: you've seen it at home, on your router."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The one in the middle"
+    command: "ipcalc 172.16.0.0/12"
+    match: '^ipcalc\b.*172\.16\.0\.0/12'
+    expect: 'HostMax:\s+172\.31\.255\.254'
+    about: "From 172.16 to 172.**31**, and not one further. A /12 ends in the middle of a number, so you can't see it at a glance."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look at some senders"
+    command: "cat /srv/sources.txt"
+    match: '(cat|less|head)\b.*sources\.txt'
+    expect: '172\.33'
+    about: "Six packets came in from *outside*. Which of these senders can't be real?"
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Pick out the impossible ones"
+    command: "grep -E '^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)' /srv/sources.txt"
+    match: 'grep\b.*sources\.txt'
+    expect: '^10\.10\.0\.31\s+172\.20\.4\.9\s+192\.168\.1\.77\s*$'
+    about: "Three. On the internet, nobody can answer to a private address, so a packet from there is a lie or a mistake. 172.33 and 192.169 look similar, but belong to somebody."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Close the door to the lies"
+    command: "sudo iptables -A FORWARD -s 172.16.0.0/12 -j DROP"
+    match: 'iptables\b.*FORWARD.*172\.16\.0\.0/12.*(DROP|REJECT)'
+    about: "We don't use this range ourselves, so nobody will miss it. Real routers have such a rule for each foreign range, on the outside port."

@@ -1,0 +1,119 @@
+id: 22-mail-records
+title: "Where does the mail go?"
+topic: MX and TXT records, SMTP, priorities
+skills: [dns]
+proves: Traces where mail for a domain is delivered with MX records, and reads its SPF rule
+brief: >
+  Mail to shop.lab arrives hours late. DNS holds more than addresses: it also says which machine takes a domain's mail, and which machine is the spare.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: root
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: smtpd, port: 25, running: false }
+  - id: mail-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.26 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: smtpd, port: 25 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  mx1.shop.lab: 10.10.0.25
+  mx2.shop.lab: 10.10.0.26
+
+dns_extra:
+  - { name: shop.lab, type: MX, value: "10 mx1.shop.lab" }
+  - { name: shop.lab, type: MX, value: "20 mx2.shop.lab" }
+  - { name: shop.lab, type: TXT, value: "v=spf1 ip4:10.10.0.25 -all" }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Find the website"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.20'
+    about: "The normal question: which address has shop.lab? This is the web server. Mail goes somewhere else."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Find the mail servers"
+    command: "dig MX shop.lab"
+    match: '^dig\b.*\bMX\b'
+    expect: '10 mx1\.shop\.lab'
+    about: "Ask for another kind of record: `MX`, mail exchanger. You get two names, each with a number."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look up the first choice"
+    command: "dig +short mx1.shop.lab"
+    match: '^dig\b.*mx1\.shop\.lab'
+    expect: '10\.10\.0\.25'
+    about: "The *lowest* number is tried first. An MX record gives a name, so its address takes one more question."
+  - from: laptop
+    to: mail-01
+    port: 25
+    kind: refused
+    label: "Knock on the mail port"
+    command: "nc -zv -w 3 mx1.shop.lab 25"
+    about: "Mail servers talk SMTP on port 25. The first choice refuses."
+  - from: laptop
+    to: mail-02
+    port: 25
+    label: "Try the spare"
+    command: "nc -zv -w 3 mx2.shop.lab 25"
+    about: "The second one works. Senders try the first, fail, and come back later or use the spare. That explains the delay, and why no mail was lost."
+  - from: laptop
+    to: mail-02
+    kind: command
+    label: "Let it introduce itself"
+    command: "nc -w 2 mx2.shop.lab 25"
+    match: '^(nc|telnet)\b.*25'
+    expect: '^220 mail-02'
+    about: "In SMTP the server speaks first. Without `-z` you see its greeting. `220` means: ready."
+  - from: mail-01
+    to: mail-01
+    port: 25
+    kind: service
+    label: "Start the first mail server"
+    command: "sudo systemctl start smtpd"
+    about: "Fix the cause: mail-01's mail program isn't running."
+  - from: laptop
+    to: mail-01
+    port: 25
+    label: "Knock again"
+    command: "nc -zv -w 3 mx1.shop.lab 25"
+    about: "The first choice is back, and the spare can rest."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Read who may send"
+    command: "dig TXT shop.lab"
+    match: '^dig\b.*\bTXT\b'
+    expect: 'v=spf1'
+    about: "A `TXT` record holds free text. This one is an SPF rule: only 10.10.0.25 may send mail in the name of shop.lab, and `-all` rejects everyone else. It makes faking the sender harder."

@@ -1,0 +1,88 @@
+id: 262-old-address-book
+title: "Ticket 3: only my computer is wrong"
+topic: "local overrides against DNS"
+skills: [troubleshooting, dns]
+proves: "Finds out which source a name’s address came from"
+brief: >
+  **Ticket:** "For me, wiki.lab still shows the old version. Everybody else has the new one. I've already restarted three times." The DNS server was changed yesterday, and correctly. You're sitting at that computer now.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, hosts: { wiki.lab: 10.10.0.21 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: wiki-old
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: wiki-new
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  wiki.lab: 10.10.0.22
+
+target_connections:
+  - from: laptop
+    to: wiki-old
+    kind: command
+    label: "See what the user sees"
+    command: "curl http://wiki.lab/"
+    match: '^curl\b.*wiki\.lab'
+    expect: 'wiki-old'
+    about: "The old one, indeed."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What does the DNS say?"
+    command: "dig +short wiki.lab"
+    match: '^(dig|nslookup|host)\b.*wiki\.lab'
+    expect: '10\.10\.0\.22'
+    about: "10.10.0.22: the new one! So the DNS is right, and yet the browser goes to the wrong place. Somebody else must have answered."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Ask the way a program asks"
+    command: "getent hosts wiki.lab"
+    match: '^getent\b.*wiki\.lab'
+    expect: '10\.10\.0\.21'
+    about: "10.10.0.21. `dig` asks *only* the DNS. Programs look in a file first."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find the note"
+    command: "grep wiki /etc/hosts"
+    match: '/etc/hosts'
+    expect: '10\.10\.0\.21'
+    about: "Somebody once wrote it down for a test. Restarting doesn't delete notes."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Take it out"
+    command: "sed '/wiki.lab/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts"
+    match: '(sed|nano|vim?|tee|cp)\b.*/etc/hosts'
+    about: "Then the DNS decides again."
+  - from: laptop
+    to: wiki-new
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://wiki.lab/"
+    match: '^curl\b.*wiki\.lab'
+    expect: 'wiki-new'
+    about: "The new wiki. If `dig` and `getent` disagree, you're always looking for a note."

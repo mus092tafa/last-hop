@@ -1,0 +1,112 @@
+id: 56-going-in-circles
+title: "Going in circles"
+topic: "redirect loops, one main address"
+skills: [http, dns]
+proves: "Finds and repairs a redirect loop between two host names"
+brief: >
+  "The page isn't redirecting properly", say the browsers. shop.lab sends visitors to www.shop.lab. And www.shop.lab? Follow the signs one at a time.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name shop.lab;
+            location / { return 301 http://www.shop.lab$request_uri; }
+        }
+        server {
+            listen 80;
+            server_name www.shop.lab;
+            default_type text/html;
+            location / { return 301 http://shop.lab$request_uri; }
+            location /tea { return 200 "<h1>All our teas</h1>\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  www.shop.lab: shop.lab
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Follow the signs"
+    command: "curl -L http://shop.lab/"
+    match: '^curl\b.*-\w*L.*shop\.lab'
+    expect: 'redirects followed'
+    fails: true
+    about: "`-L` follows redirects. curl gives up after 50, browsers after about 20."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Take one step"
+    command: "curl -I http://shop.lab/"
+    match: '^curl\b.*//shop\.lab'
+    expect: 'Location: http://www\.shop\.lab'
+    about: "Without `-L` you see each sign. `Location` points to www.shop.lab."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Take the next step"
+    command: "curl -I http://www.shop.lab/"
+    match: '^curl\b.*//www\.shop\.lab'
+    expect: 'Location: http://shop\.lab'
+    about: "And this one points back. That's the circle."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Test another page"
+    command: "curl -s -L -o /dev/null -w '%{http_code} after %{num_redirects} redirects\\n' http://shop.lab/tea"
+    match: '^curl\b.*shop\.lab/tea'
+    expect: '200 after 1'
+    about: "This page works, after one redirect. So the first rule is fine, and only the main page of www is wrong."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the settings"
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf'
+    expect: 'server_name www\.shop\.lab'
+    about: "Two `server` parts, one for each name. Somebody wanted \"without www\", somebody else \"with www\", and both got their way."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Break the circle"
+    command: "sudo sed -i 's#return 301 http://shop.lab.*;#return 200 \"<h1>Welcome to the shop</h1>\";#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "Choose *one* main address: www. It shows the page, and the other name only points to it. (With `#` between the parts, sed isn't confused by the slashes.)"
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "`&&` starts the second command only if the first one worked. So you never load broken settings."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Follow the signs again"
+    command: "curl -L http://shop.lab/"
+    match: '^curl\b.*-\w*L.*shop\.lab'
+    expect: 'Welcome to the shop'
+    about: "One step, and you're there. If your browser still goes in circles: it remembers a 301 for a long time. Clear its cache."

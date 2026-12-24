@@ -1,0 +1,72 @@
+id: 284-api-from-nothing
+title: "An API from nothing"
+topic: "building an API: version, JSON, honest errors, methods"
+skills: [http]
+proves: "Builds a small API that other programs can rely on"
+brief: >
+  A partner wants to query our cakes by program. No pictures, no colours: only data. What makes an API *good* is mostly how it behaves when something's wrong. Empty file, your turn.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: api-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # nothing here yet
+
+target_connections:
+  - from: api-01
+    to: api-01
+    kind: command
+    label: "Write version 1"
+    command: "printf 'server {\\n    listen 80;\\n    default_type application/json;\\n    location = /v1/cakes {\\n        if ($request_method != GET) { return 405 \"{\\\\\"error\\\\\": \\\\\"only GET\\\\\"}\\\\n\"; }\\n        return 200 \"[{\\\\\"name\\\\\": \\\\\"plum\\\\\", \\\\\"price\\\\\": 5}]\\\\n\";\\n    }\\n    location / { return 404 \"{\\\\\"error\\\\\": \\\\\"no such address\\\\\"}\\\\n\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`/v1/` from the very first day. The day you want to change something, you'll be glad."
+  - from: api-01
+    to: api-01
+    kind: command
+    label: "Start it"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Now be the partner."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Ask for the cakes"
+    command: "curl -i http://api-01/v1/cakes"
+    match: '^curl\b.*v1/cakes'
+    expect: 'application/json[\s\S]*plum'
+    about: "Look at `Content-Type: application/json`: programs decide by that how to read the answer."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Make a mistake"
+    command: "curl -i http://api-01/v1/cake"
+    match: '^curl\b.*v1/cake(\s|$)'
+    expect: '404[\s\S]*"error"'
+    about: "404, and the error is JSON *as well*. A program that expects JSON and gets an HTML page falls over."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Use the wrong verb"
+    command: "curl -X DELETE http://api-01/v1/cakes"
+    match: '^curl\b.*DELETE.*v1/cakes'
+    expect: 'only GET'
+    about: "\"only GET\". It says *what* would be right. Good error messages save phone calls."
+  - from: laptop
+    to: api-01
+    after: 2
+    kind: command
+    label: "Would a program notice the error?"
+    command: "curl -f http://api-01/v1/cake"
+    match: '^curl\b.*-\w*f.*v1/cake(\s|$)'
+    fails: true
+    about: "`-f`: fail on error codes, as scripts do. It did fail, because the code is *honest*. The worst APIs answer: `200 OK {\"error\": ...}`."

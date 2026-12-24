@@ -6,21 +6,23 @@ SSH_PORT=22
 [ -r /etc/netgame.env ] && . /etc/netgame.env
 case "$name" in
   sshd|ssh)   start() { /usr/sbin/sshd -p "$SSH_PORT"; };                 stop() { pkill -x sshd -o; };  pat='sshd: /usr/sbin/sshd' ;;
-  nginx)      start() { nginx; };                          stop() { nginx -s stop; };     pat='nginx: master' ;;
+  nginx)      start() { nginx; }; reload() { nginx -s reload; };                          stop() { nginx -s stop; };     pat='nginx: master' ;;
   postgres|postgresql)
               start() { pg_ctlcluster 15 main start; };    stop() { pg_ctlcluster 15 main stop; }; pat='postgres -D' ;;
   dnsmasq)    start() { dnsmasq; };                        stop() { pkill -x dnsmasq; };  pat='^dnsmasq' ;;
   haproxy)    start() { haproxy -D -f /etc/haproxy/haproxy.cfg -p /run/haproxy.pid; }; stop() { pkill -x haproxy; }; pat='^haproxy' ;;
   redis|redis-server)
               start() { redis-server --daemonize yes --bind 0.0.0.0 --protected-mode no --save '' >/dev/null; }; stop() { pkill -x redis-server; }; pat='^redis-server' ;;
+  smtpd)      start() { setsid /usr/local/bin/smtpd >/dev/null 2>&1 < /dev/null & sleep 0.2; }; stop() { pkill -f /usr/local/bin/smtpd; }; pat='/usr/local/bin/smtpd' ;;
   *) echo "Failed to $action $name.service: Unit $name.service not found."; exit 5 ;;
 esac
 running() { pgrep -f "$pat" >/dev/null; }
 case "$action" in
-  start)   running || start ;;
+  start)   running || start || exit 1 ;;
+  reload)  if type reload >/dev/null 2>&1; then reload; else running && stop; sleep 0.5; start; fi ;;
   stop)    running && stop ;;
   restart) running && stop; sleep 0.5; start ;;
   status)  if running; then echo "● $name.service - active (running)"; else echo "● $name.service - inactive (dead)"; exit 3; fi ;;
-  *) echo "usage: systemctl start|stop|restart|status <service>"; exit 1 ;;
+  *) echo "usage: systemctl start|stop|restart|reload|status <service>"; exit 1 ;;
 esac
 exit 0

@@ -1,0 +1,75 @@
+id: 370-remembered-no
+title: "The no that sticks"
+topic: "negative DNS caching, order of adding a record"
+skills: [dns]
+proves: "Explains why a new name stays unknown for a while"
+brief: >
+  "I've entered new.lab. It works for me, but Kim still gets 'unknown'!" Kim was too quick: they asked *before* the name existed. And the phone book remembers a no just as well as a yes.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/cache.txt: |
+        09:00 new.lab does-not-exist keep=3600
+
+dns_records:
+  old.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for the name"
+    command: "dig new.lab"
+    match: '^dig\s+new\.lab'
+    expect: 'NXDOMAIN'
+    about: "`NXDOMAIN`: there's no such name. This answer, too, comes with a best-before date."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Enter it"
+    command: "echo 'host-record=new.lab,10.10.0.40' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "The one who's responsible knows it now."
+  - from: laptop
+    to: dns
+    after: 2
+    kind: command
+    label: "Ask the source"
+    command: "dig +short new.lab @10.10.0.53"
+    match: '^dig\b.*new\.lab'
+    expect: '10\.10\.0\.40'
+    about: "There it is."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What does Kim’s helper remember?"
+    command: "cat /srv/cache.txt"
+    match: 'cache\.txt'
+    expect: 'does-not-exist'
+    about: "The *no* from nine o'clock, for 3600 seconds."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Until when?"
+    command: "echo until $((9 + 3600 / 3600)):00"
+    match: 'echo\b.*3600\s*/\s*3600'
+    expect: '10:00'
+    about: "10 o'clock. You can only wait, or empty the memory. Next time: first enter the name, and *then* tell people about it. And don't try it out early \"just to see\"."

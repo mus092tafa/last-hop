@@ -1,0 +1,79 @@
+id: 102-room-for-thirty
+title: "Room for thirty"
+topic: "planning subnets, choosing a mask"
+skills: [addressing]
+proves: "Plans subnets of the right size, one after the other and without overlaps"
+brief: >
+  You get 10.50.0.0 for a new building and may cut it up as you like. The sales team has 30 people, there are 10 phones, and one cable joins the building to the head office. Waste nothing, and don't cut too small. You need only your laptop.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Try a /27 for sales"
+    command: "ipcalc 10.50.0.0/27"
+    match: '^ipcalc\b.*10\.50\.0\.0/27'
+    expect: 'Hosts/Net:\s+30'
+    about: "32 addresses, 30 for machines. 30 people, so it fits? No: the router needs one as well. And next month, somebody new starts."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Take the next size"
+    command: "ipcalc 10.50.0.0/26"
+    match: '^ipcalc\b.*10\.50\.0\.0/26'
+    expect: 'Hosts/Net:\s+62'
+    about: "One bit less in the mask, twice the room: 62. Sizes only come in doubles."
+  - from: laptop
+    to: laptop
+    after: 2
+    kind: command
+    label: "Find where it ends"
+    command: "ipcalc 10.50.0.0/26"
+    match: '^ipcalc\b.*10\.50\.0\.0/26'
+    expect: 'Broadcast:\s+10\.50\.0\.63'
+    about: "Look at `Broadcast`: 10.50.0.63. So the next network can start at .64."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Place the phones"
+    command: "ipcalc 10.50.0.64/28"
+    match: '^ipcalc\b.*10\.50\.0\.64/28'
+    expect: 'Hosts/Net:\s+14'
+    about: "A /28 has 14: ten phones, a router and three to spare. It goes from .64 to .79."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Avoid a trap"
+    command: "ipcalc 10.50.0.70/28"
+    match: '^ipcalc\b.*10\.50\.0\.70/28'
+    expect: 'Network:\s+10\.50\.0\.64/28'
+    about: "Could a network start at .70? See `Network`: 10.50.0.64/28. The size decides where networks can start: a /28 only at multiples of 16."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Give the cable its own"
+    command: "ipcalc 10.50.0.80/30"
+    match: '^ipcalc\b.*10\.50\.0\.80/30'
+    expect: 'Hosts/Net:\s+2\b'
+    about: "Two routers, two addresses. A /30 is just right for a line between two points."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "See what is left"
+    command: "ipcalc 10.50.0.128/25"
+    match: '^ipcalc\b.*10\.50\.0\.128/25'
+    expect: 'Hosts/Net:\s+126'
+    about: "The whole upper half is still free: 126 addresses for the years to come. Start with the biggest network and go down in size, and you never get gaps."

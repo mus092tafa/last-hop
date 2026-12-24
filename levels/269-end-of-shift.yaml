@@ -1,0 +1,98 @@
+id: 269-end-of-shift
+title: "Ticket 10: three tickets before the weekend"
+topic: "priorities, one cause behind several complaints"
+skills: [troubleshooting, dns, firewalls]
+proves: "Finds the common cause of several tickets, and works in a sensible order"
+brief: >
+  Friday, half past four. **Three tickets:** "The wiki can't be found." "The shop can't be found." "The printer page (10.10.0.60) hangs." You've got half an hour. Look at all three *before* you start with one.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp, running: false }
+      - { name: dnsmasq, port: 53, running: false }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: printer-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { drop: [80] }
+
+dns_records:
+  wiki.lab: 10.10.0.20
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ticket one"
+    command: "curl -m 5 http://wiki.lab/"
+    match: '^curl\b.*wiki\.lab'
+    fails: true
+    about: "\"Could not resolve\": the *name* is the problem."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ticket two"
+    command: "curl -m 5 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    fails: true
+    about: "The same words. Two tickets, but probably *one* fault. What do both need?"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Is the server behind them alive?"
+    command: "curl http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'Hello from web-01'
+    about: "By number, it works. So it's really only the phone book."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Wake up the phone book"
+    command: "sudo systemctl start dnsmasq"
+    match: 'systemctl\s+(re)?start\s+dnsmasq'
+    about: "First the one that hits everybody, and *then* the printer."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Close two at once"
+    command: "curl http://wiki.lab/; curl http://shop.lab/"
+    match: '^curl\b.*wiki\.lab.*shop\.lab|^curl\b.*(shop|wiki)\.lab'
+    expect: 'Hello from web-01'
+    about: "One repair, two tickets. When ten complaints arrive in a minute, it's hardly ever ten faults."
+  - from: printer-01
+    to: printer-01
+    kind: command
+    label: "Now the printer"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    about: "Silence on port 80, although it's there: the firewall. A fault of its own."
+  - from: laptop
+    to: printer-01
+    after: 6
+    kind: command
+    label: "Close the third"
+    command: "curl -m 3 http://10.10.0.60/"
+    match: '^curl\b.*(10\.10\.0\.60|printer-01)'
+    expect: 'Hello from printer-01'
+    about: "All closed, with ten minutes left. Have a nice weekend!"

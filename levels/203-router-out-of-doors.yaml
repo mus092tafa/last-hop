@@ -1,0 +1,80 @@
+id: 203-router-out-of-doors
+title: "The router runs out of doors"
+topic: "NAT port exhaustion, TIME_WAIT"
+skills: [ports, scaling, troubleshooting]
+proves: "Recognises NAT port exhaustion and names three ways out"
+brief: >
+  All 60 servers go out to the payment company through one router, with one address. Normally it's fine. On the big sale day, every tenth payment fails, at random. No server is busy, and the line is half empty.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/nat.log: |
+        10:00 used=9100 of 28232
+        11:00 used=16400 of 28232
+        12:00 used=28232 of 28232 dropped=310
+        12:30 used=28232 of 28232 dropped=2950
+        13:00 used=21000 of 28232
+      /srv/app.txt: |
+        new_connection_for_each_payment=yes
+        payments_per_second=480
+        port_is_blocked_after_use=60 seconds
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look at the router"
+    command: "cat /srv/nat.log"
+    match: '(cat|less|grep)\b.*nat\.log'
+    expect: 'dropped=2950'
+    about: "At noon it stands still at 28232, and at the same moment `dropped` begins. A number that suddenly stops growing is always a *limit*."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Where does this number come from?"
+    command: "echo $((60999 - 32768 + 1))"
+    match: 'echo\b.*60999\s*-\s*32768'
+    expect: '^2823[12]\b'
+    about: "You know it: those are the source ports. Each connection to the payment company needs a door of its own on the router. With *one* address there are 28,232."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "What does the program do?"
+    command: "cat /srv/app.txt"
+    match: '(cat|less|grep)\b.*app\.txt'
+    expect: 'new_connection'
+    about: "It opens a new connection for each payment. After use, a door stays locked for a while (`TIME_WAIT`), so that late packets don't end up with the next one."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "How many doors does it need?"
+    command: "echo $((480 * 60))"
+    match: 'echo\b.*480\s*\*\s*60'
+    expect: '^28800\b'
+    about: "28,800. Just a few more than there are. With 460 payments per second, nobody would have noticed anything."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Way out 1: a second address"
+    command: "echo $((28232 * 2)) doors"
+    match: 'echo\b.*28232\s*\*\s*2'
+    expect: '^56464\b'
+    about: "Helps at once, and costs a few euros."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Way out 2: don’t hang up"
+    command: "sudo sed -i 's/each_payment=yes/each_payment=no/' /srv/app.txt; echo $((480 / 10)) connections"
+    match: '(sed|nano|vim?)\b.*app\.txt'
+    expect: '^48\b'
+    about: "If one open line is used for ten payments per second, 48 are enough. Not 28,800! The third way: don't go through the router at all (a direct line, or IPv6)."

@@ -1,0 +1,80 @@
+id: 432-off-and-on-again
+title: "Have you tried turning it off and on again?"
+topic: "why restarts help, and what they hide"
+skills: [troubleshooting, logs]
+proves: "Explains what a restart fixes and what evidence it destroys"
+brief: >
+  The most famous sentence in computing. It's annoying, and it *works*. But why? What gets repaired by switching something off and on? And why do professionals do it only as the second step?
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: router-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /srv/memory.txt: |
+        mon 100
+        tue 180
+        wed 260
+        thu 340
+      /srv/router.log: |
+        thu 21:00 memory full
+        thu 21:00 web page stopped
+
+target_connections:
+  - from: laptop
+    to: router-01
+    kind: command
+    label: "It’s stopped working"
+    command: "curl -m 3 http://router-01/"
+    match: '^curl\b.*router-01'
+    fails: true
+    about: "Refused."
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "FIRST look"
+    command: "cat /srv/router.log"
+    match: 'router\.log'
+    expect: 'memory full'
+    about: "\"memory full\". With many devices, this line is gone after a restart. Ten seconds of looking now save you the whole search later."
+  - from: router-01
+    to: router-01
+    after: 2
+    kind: command
+    label: "Then switch it off and on"
+    command: "sudo systemctl restart nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "A fresh start: empty memory, no half-finished business, all settings read again."
+  - from: laptop
+    to: router-01
+    after: 3
+    kind: command
+    label: "It works!"
+    command: "curl http://router-01/"
+    match: '^curl\b.*router-01'
+    expect: 'Hello from router-01'
+    about: "Most people stop here. And next Thursday they're here again."
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "Why Thursday?"
+    command: "cat /srv/memory.txt; echo $((180 - 100)) more every day"
+    match: 'echo\b.*180\s*-\s*100'
+    expect: '80 more'
+    about: "80 a day, and never any less. A program that borrows memory and doesn't give it back: a *leak*. The restart just empties the bucket. The hole's still there."
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "So?"
+    command: "printf 'today: restart every sunday\\nthis month: find the hole\\n' | tee /tmp/plan.txt"
+    match: '(printf|echo|tee)\b.*(restart|hole)'
+    expect: 'hole'
+    about: "Both are honest. It's only wrong to do the first and forget the second."

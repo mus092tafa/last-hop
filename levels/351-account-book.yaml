@@ -1,0 +1,70 @@
+id: 351-account-book
+title: "The account book"
+topic: "event sourcing: storing changes instead of results"
+skills: [data]
+proves: "Rebuilds a state from its history of changes"
+brief: >
+  The database says: "Alex has 40 points." Alex says: "There should be 90!" Who's right? The database only knows the *result*. It has no idea how it got there. A bank has never worked like that.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bank-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/points.txt: |
+        alex 40
+      /srv/book.txt: |
+        mon alex +50 bought cake
+        tue alex +50 bought cake
+        tue kim +20 bought tea
+        wed alex -10 used points
+        thu alex -50 used points
+
+target_connections:
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "Only the result"
+    command: "cat /srv/points.txt"
+    match: 'points\.txt'
+    expect: 'alex 40'
+    about: "40. Why? No answer."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "The history"
+    command: "grep alex /srv/book.txt"
+    match: 'book\.txt'
+    expect: 'thu alex -50'
+    about: "Four entries. Nothing is ever *changed* here, only added at the end."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "Work it out"
+    command: "grep alex /srv/book.txt | awk '{sum += $3} END {print sum}'"
+    match: 'book\.txt.*END'
+    expect: '^40\s*$'
+    about: "50 + 50 - 10 - 50 = 40. The database is right, and now you can *prove* it, line by line."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "How was it on Tuesday evening?"
+    command: "grep alex /srv/book.txt | grep -E '^(mon|tue)' | awk '{sum += $3} END {print sum}'"
+    match: 'book\.txt.*mon.*END'
+    expect: '^100\s*$'
+    about: "100. With only the result, you could never have answered this question."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "Thursday was a mistake"
+    command: "echo 'fri alex +50 correction of thursday' | sudo tee -a /srv/book.txt"
+    match: '(echo|tee|printf)\b.*book\.txt'
+    expect: '\+50'
+    about: "You *don't delete* the wrong line, you add one that evens it out. So everybody can see what happened. 90 points. Alex was right as well!"

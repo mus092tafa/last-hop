@@ -1,0 +1,101 @@
+id: 69-back-soon
+title: "Back at eight"
+topic: "planned maintenance, 503 and Retry-After"
+skills: [http, scaling]
+proves: "Announces planned maintenance so that people, programs and search engines understand it"
+brief: >
+  Tonight web-01 gets a new disk. The shop must close for an hour. You can simply switch it off, or you can close it politely: say why, say until when, and let your own team in to test.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: tester-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / {
+                return 200 "<h1>Shop is open</h1>\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the open shop"
+    command: "curl -i http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Shop is open'
+    about: "`200`: business as usual."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Hang up the sign"
+    command: "sudo sed -i 's#location / {#location / { add_header Retry-After 3600 always; if ($remote_addr != 10.10.0.30) { return 503 \"<h1>Back at eight</h1>\"; }#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "Everyone except tester-01 (10.10.0.30) gets the sign. `503` means: not now. `Retry-After` says how many seconds to wait. `always` is needed, because nginx leaves such headers out of error answers."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "The shop closes without a single broken connection."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the sign"
+    command: "curl -i http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: '\b503\b[\s\S]*Retry-After: 3600'
+    about: "Many sites show such a page with status 200. Then search engines believe that \"Back at eight\" is the new shop, and list it like that."
+  - from: tester-01
+    to: web-01
+    kind: command
+    label: "Let the tester in"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Shop is open'
+    about: "From tester-01 the shop looks open. The team can check the new disk before the customers come."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Take the sign down"
+    command: "sudo sed -i 's/add_header Retry.*}/ /' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "Remove what you added."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Test and reload again"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "Forgetting this step is the classic mistake."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Open the doors"
+    command: "curl -i http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Shop is open'
+    about: "Open again, and nobody saw an error they couldn't understand."

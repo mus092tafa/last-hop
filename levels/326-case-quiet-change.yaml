@@ -1,0 +1,94 @@
+id: 326-case-quiet-change
+title: "Case 6: one of five"
+topic: "finding the odd one out by fingerprint"
+skills: [logs, troubleshooting]
+proves: "Finds the one manipulated file among many equal ones"
+brief: >
+  The cash desks all have the same program. At one of them, there are always a few cents missing in the evening. Not much. Just enough for nobody to look. All programs have the same name, the same size, and the same date. **Start on till-01.**
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: till-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/till.txt: |
+        price=500
+        round=up
+        send=bank-01
+  - id: till-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/till.txt: |
+        price=500
+        round=up
+        send=bank-0l
+  - id: till-03
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.23 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/till.txt: |
+        price=500
+        round=up
+        send=bank-01
+
+target_connections:
+  - from: laptop
+    to: till-01
+    kind: command
+    label: "Compare the sizes"
+    command: "ssh till-01 wc -c /srv/till.txt; ssh till-02 wc -c /srv/till.txt; ssh till-03 wc -c /srv/till.txt"
+    match: 'ssh\b.*till-0\d.*wc'
+    expect: '32[\s\S]*32[\s\S]*32'
+    about: "32, 32, 32. The same size. Whoever did this was careful."
+  - from: laptop
+    to: till-02
+    kind: command
+    label: "Compare the fingerprints"
+    command: "ssh till-01 sha256sum /srv/till.txt; ssh till-02 sha256sum /srv/till.txt; ssh till-03 sha256sum /srv/till.txt"
+    match: 'ssh\b.*till-0\d.*sha256sum'
+    expect: '([0-9a-f]{64})\s+\S+\s+(?!\1)[0-9a-f]{64}\s+\S+\s+\1'
+    about: "1 and 3 are the same, and 2 isn't! Names, sizes and dates can be faked. A fingerprint can't."
+  - from: laptop
+    to: till-02
+    kind: command
+    label: "Fetch both"
+    command: "scp till-01:/srv/till.txt /tmp/good.txt; scp till-02:/srv/till.txt /tmp/odd.txt"
+    match: '^scp\b.*till-02:'
+    about: "Look at them side by side."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "What exactly is different?"
+    command: "diff /tmp/good.txt /tmp/odd.txt"
+    match: '^diff\b'
+    expect: 'bank-0l'
+    about: "`bank-01` and `bank-0l`. One of them ends with the number 1, and the other with a small **L**. This till sends its cents to a different bank!"
+  - from: till-02
+    to: till-02
+    kind: command
+    label: "Put it right"
+    command: "sudo sed -i 's/bank-0l/bank-01/' /srv/till.txt; sha256sum /srv/till.txt"
+    match: '(sed|nano|vim?|tee|cp)\b.*till\.txt'
+    about: "Now it has the same fingerprint as the others. Save the false file as evidence, though (you've still got it: /tmp/odd.txt)."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "A guard for the future"
+    command: "echo 'every night: compare all fingerprints, ring if one is different' | tee /tmp/guard.txt"
+    match: '(echo|printf|tee)\b.*fingerprint'
+    expect: 'fingerprint'
+    about: "That's exactly what programs for *file integrity* do. A thief may change anything, but not without its being noticed."

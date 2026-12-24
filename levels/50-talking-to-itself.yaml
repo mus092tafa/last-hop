@@ -1,0 +1,84 @@
+id: 50-talking-to-itself
+title: "Talking to itself"
+topic: "listening addresses, 127.0.0.1 and 0.0.0.0"
+skills: [ports, http, troubleshooting]
+proves: "Fixes a service that only listens on localhost"
+brief: >
+  "It works on my machine!" The developer is logged in on web-01 and sees the page. Nobody else does. No firewall is involved. Look at *where* the program listens.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, bind: 127.0.0.1 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 127.0.0.1:80;
+            default_type text/html;
+        
+            location / {
+                return 200 "<h1>Welcome to the new shop</h1>\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 80
+    kind: refused
+    label: "Visit the shop"
+    command: "curl -m 3 http://web-01/"
+    about: "Refused at once. A firewall that drops would be silent, so think of the program itself."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Visit it like the developer"
+    command: "curl http://localhost/"
+    match: '^curl\b.*(localhost|127\.0\.0\.1)'
+    expect: 'Welcome to the new shop'
+    about: "On web-01 it works. So the program runs. The developer isn't lying."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the listening address"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '127\.0\.0\.1:80\b'
+    about: "Compare the lines. Port 22 listens on `0.0.0.0`: every network card. Port 80 listens on `127.0.0.1`: only this machine itself."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find it in the settings"
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf'
+    expect: 'listen 127\.0\.0\.1:80'
+    about: "The first line inside `server` says it. Many programs start like this on purpose, so that nothing is open by accident."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Listen to everybody"
+    command: "sudo sed -i 's/127.0.0.1:80/80/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Only the port number means: on every address of this machine."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Restart nginx"
+    command: "sudo systemctl restart nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "A new listening address needs a restart."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Visit the shop again"
+    command: "curl -m 3 http://web-01/"
+    about: "Open for customers. Do the opposite for databases that only this machine uses: there, 127.0.0.1 is the best firewall."

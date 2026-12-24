@@ -1,0 +1,65 @@
+id: 355-onion
+title: "The onion"
+topic: "layered encryption, how Tor hides who talks to whom"
+skills: [tls, packets]
+proves: "Explains onion routing by wrapping a message in layers"
+brief: >
+  HTTPS hides *what* you say, but not *with whom*. What if you give your letter to a stranger, who gives it to another, who gives it to a third? And each of them can only open their own envelope?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/letter.txt: |
+        to the newspaper: look in the cellar
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The innermost envelope"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -pass pass:third -in /srv/letter.txt -out /tmp/one.enc; ls /tmp"
+    match: 'openssl\s+enc\b.*third.*one\.enc'
+    expect: 'one\.enc'
+    about: "Only the *third* helper can open it. So begin with the last one."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Two more around it"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -pass pass:second -in /tmp/one.enc -out /tmp/two.enc; openssl enc -aes-256-cbc -pbkdf2 -pass pass:first -in /tmp/two.enc -out /tmp/three.enc; ls /tmp"
+    match: 'openssl\s+enc\b.*two\.enc.*three\.enc'
+    expect: 'three\.enc'
+    about: "Like an onion, three skins."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The first helper peels"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:first -in /tmp/three.enc -out /tmp/a.enc; ls /tmp"
+    match: 'openssl\s+enc\s+-d\b.*first'
+    expect: 'a\.enc'
+    about: "They know *you*, but in their hands there's only another envelope. They don't know where it's going in the end."
+  - from: desk-01
+    to: desk-01
+    after: 3
+    kind: command
+    label: "The second and the third"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:second -in /tmp/a.enc -out /tmp/b.enc; openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:third -in /tmp/b.enc"
+    match: 'openssl\s+enc\s+-d\b.*third'
+    expect: 'look in the cellar'
+    about: "The third can read it, but doesn't know who it's *from*. No single one knows both. That's how *Tor* works, for people for whom this is a matter of life and death."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What does it cost?"
+    command: "echo $((3 * 60)) ms instead of 60"
+    match: 'echo\b.*3\s*\*\s*60'
+    expect: '^180'
+    about: "Three detours, so it's slow. And if you log in with your real name at the end, all of it was for nothing."

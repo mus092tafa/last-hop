@@ -1,0 +1,69 @@
+id: 279-bucket-with-tokens
+title: "A bucket full of tokens"
+topic: "token buckets, bursts and steady rates"
+skills: [http, scaling, data]
+proves: "Explains a rate limit with bursts and calculates it"
+brief: >
+  "10 requests per second", says the contract. The app opens a page and needs 14 things at once, and then nothing for a minute. Is that too much? Whoever only counts by the second says yes. A bucket is fairer.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Fill the bucket"
+    command: "redis-cli -h cache-01 set bucket:alex 20"
+    match: 'redis-cli\b.*set\s+bucket:alex\s+20'
+    expect: 'OK'
+    about: "20 tokens. Every request takes one out. Every second, 10 new ones drop in, but never more than 20 fit."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The page takes 14 at once"
+    command: "echo $((20 - 14)) left"
+    match: 'echo\b.*20\s*-\s*14'
+    expect: '^6\b'
+    about: "6 are left. Allowed, although it was more than 10 in one second. That's called a *burst*."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Write it down"
+    command: "redis-cli -h cache-01 set bucket:alex 6"
+    match: 'redis-cli\b.*set\s+bucket:alex\s+6\b'
+    expect: 'OK'
+    about: "Now let a second pass."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "One second later"
+    command: "echo $((6 + 10)) then $((6 + 10 + 10))"
+    match: 'echo\b.*6\s*\+\s*10'
+    expect: '^16\b'
+    about: "16. And after two seconds? The calculator says 26, but only 20 fit: the bucket is full. Whoever was quiet for a week doesn't get to send a million at once."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "And somebody greedy?"
+    command: "echo $((20 - 30)) means no"
+    match: 'echo\b.*20\s*-\s*30'
+    expect: '^-10\b'
+    about: "30 at once: 10 of them get a 429 (\"Too Many Requests\"). Two numbers describe every fair limit: how *much* at once, and how *fast* it refills. In nginx they're called `burst` and `rate`."

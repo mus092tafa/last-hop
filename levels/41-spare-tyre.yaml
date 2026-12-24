@@ -1,0 +1,102 @@
+id: 41-spare-tyre
+title: "The spare tyre"
+topic: "backup servers, health checks"
+skills: [scaling, troubleshooting]
+proves: "Adds a backup server that takes over by itself when the main one fails"
+brief: >
+  There is only one web server, and when it stops, visitors see an ugly 503. sorry-01 could at least say "back soon". Make it take over by itself, day or night.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+    backends: [web-01]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: sorry-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Visit the site"
+    command: "curl http://lb-01/"
+    match: '^curl\b.*lb-01'
+    expect: 'Hello from web-01'
+    about: "All is well: web-01 answers."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Break it"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh lb-01","ssh web-01"]
+    about: "Practise the disaster while nobody is watching. Big companies do this on purpose, and call it chaos engineering."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "See what visitors would see"
+    command: "curl http://lb-01/"
+    match: '^curl\b.*lb-01'
+    expect: '503'
+    about: "`503 Service Unavailable`: the load balancer has nobody left to ask."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Add the spare"
+    command: "echo \"  server sorry-01 10.20.0.40:80 check backup\" | sudo tee -a /etc/haproxy/haproxy.cfg"
+    match: 'sorry-01.*backup'
+    about: "`backup` means: only use this server when all the others are gone."
+  - from: lb-01
+    to: lb-01
+    after: 4
+    kind: command
+    label: "Use it"
+    command: "sudo systemctl restart haproxy"
+    match: 'systemctl\s+re(start|load)\s+haproxy'
+    about: "Read the settings again."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Meet the spare"
+    command: "curl http://lb-01/"
+    match: '^curl\b.*lb-01'
+    expect: 'Hello from sorry-01'
+    about: "Much kinder than a 503."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Repair the main server"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh lb-01","ssh web-01"]
+    about: "web-01 returns. You don't have to tell the load balancer: it checks every two seconds."
+  - from: laptop
+    to: lb-01
+    after: 7
+    kind: command
+    label: "See it come back"
+    command: "sleep 3; curl http://lb-01/"
+    match: 'curl\b.*lb-01'
+    expect: 'Hello from web-01'
+    about: "Give the check a moment. The spare steps back by itself."

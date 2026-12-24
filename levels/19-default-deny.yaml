@@ -1,0 +1,102 @@
+id: 19-default-deny
+title: "Closed unless opened"
+topic: default deny, loopback, connection tracking
+skills: [firewalls]
+proves: Builds a stateful default-deny firewall without locking out its own administrator
+brief: >
+  Blocking bad ports one by one never ends. Turn it around on web-01: close everything, then open what's needed. The order matters, because you are working through the very door you are about to close.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis-server, port: 6379 }
+  - id: updates-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Find an open door"
+    command: "redis-cli -h web-01 ping"
+    match: '^redis-cli\b'
+    expect: '^PONG'
+    about: "web-01 also runs a Redis that nobody told you about, open to the whole office. A list of forbidden ports would have missed it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Keep your own way in"
+    command: "sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT"
+    match: 'iptables\s.*INPUT.*--dport 22\b.*ACCEPT'
+    about: "First allow SSH. If you close everything before this, your own session freezes, and somebody has to walk to the machine."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Let the machine talk to itself"
+    command: "sudo iptables -A INPUT -i lo -j ACCEPT"
+    match: 'iptables\s.*INPUT.*-i lo.*ACCEPT'
+    about: "Programs on the same machine talk over `lo`, the loopback. Looking up names uses it here too, so it stays open."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close everything else"
+    command: "sudo iptables -P INPUT DROP"
+    match: 'iptables\s.*-P\s+INPUT\s+DROP'
+    about: "`-P` sets the policy: what happens to packets that no rule matches. From now on, forgotten means closed."
+  - from: laptop
+    to: web-01
+    port: 6379
+    kind: timeout
+    label: "Try the open door again"
+    command: "nc -zv -w 3 web-01 6379"
+    about: "No rule mentions Redis, and that's the point."
+  - from: web-01
+    to: updates-01
+    kind: command
+    label: "Notice what broke"
+    command: "curl -m 3 http://updates-01/"
+    match: '^curl\b.*updates-01'
+    fails: true
+    about: "web-01 can't fetch updates any more. Its question goes out, but the *answer* is an incoming packet, and no rule lets it in."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Let answers in"
+    command: "sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+    match: 'iptables\s.*INPUT.*state\s+\S*ESTABLISHED.*ACCEPT'
+    about: "Linux remembers every connection. This rule accepts packets that belong to one that already exists. Nearly every firewall in the world has this line."
+  - from: web-01
+    to: updates-01
+    kind: command
+    label: "Fetch the updates"
+    command: "curl -m 3 http://updates-01/"
+    match: '^curl\b.*updates-01'
+    expect: 'Hello from updates-01'
+    about: "Same command, and now the answer may come home. Nobody outside gained a way in."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open the shop"
+    command: "sudo iptables -A INPUT -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s.*INPUT.*--dport 80\b.*ACCEPT'
+    about: "It's a web server, so port 80 must be open to everyone."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Visit as a customer"
+    command: "curl -m 3 http://web-01/"
+    about: "SSH and web are open, answers may come back, and everything else is closed: a complete firewall in four rules and a policy."

@@ -1,0 +1,64 @@
+id: 316-long-beats-odd
+title: "Long beats complicated"
+topic: "password strength, guessing speed"
+skills: [tls]
+proves: "Calculates why long passwords beat complicated ones"
+brief: >
+  "At least 8 characters, a capital letter, a number and a special character!" Then everybody writes `Summer2026!`, and sticks it to the screen. Let's calculate what really counts.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/speed.txt: |
+        guesses_per_second=100000000000
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "How fast do thieves guess?"
+    command: "cat /srv/speed.txt"
+    match: 'speed\.txt'
+    expect: '100000000000'
+    about: "100 billion per second, with a stolen list and a few graphics cards."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "8 odd characters"
+    command: "echo $((95 * 95 * 95 * 95 * 95 * 95 * 95 * 95 / 100000000000 / 3600)) hours"
+    match: 'echo\b.*95\s*\*\s*95.*3600'
+    expect: '^18 hours'
+    about: "95 characters on the keyboard, 8 places: 18 hours for *all* possibilities. `T#9k!x2Q` is gone by tomorrow."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "12 simple small letters"
+    command: "echo $((26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 / 100000000000 / 86400)) days"
+    match: 'echo\b.*26\s*\*\s*26.*86400'
+    expect: '^11 days'
+    about: "11 days. With only small letters! 4 places more do more than all the special characters."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "4 random words"
+    command: "echo $((7776 * 7776 * 7776 * 7776 / 100000000000 / 3600)) hours, 5 words: $((7776 * 7776 * 7776 * 7776 / 100000000000 * 7776 / 86400 / 365)) years"
+    match: 'echo\b.*7776\s*\*\s*7776'
+    expect: '^10 hours, 5 words: (8|9) years'
+    about: "A list with 7776 words, chosen by *dice*: 4 words last for 10 hours, and 5 words 9 years. Each word more: 7776 times as long. And you can remember `teapot-river-seven-coat-moon`."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The rule for real life"
+    command: "echo 'long, different everywhere, kept by a password manager' | tee /tmp/rule.txt"
+    match: '(echo|printf|tee)\b.*different'
+    expect: 'different'
+    about: "The best password is no use if it's the same in three places and *one* of them loses it. And none of this helps you on a false page. For that there's the next idea: passkeys."

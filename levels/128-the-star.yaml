@@ -1,0 +1,111 @@
+id: 128-the-star
+title: "What the star covers"
+topic: "wildcard certificates and their limits"
+skills: [tls, dns]
+proves: "Knows exactly which names a wildcard certificate covers"
+brief: >
+  Tea, cake and coffee each get a page of their own: tea.shop.lab, cake.shop.lab, and so on. You don't want a new certificate for each. `*.shop.lab` sounds like the answer to everything. Try where the star ends.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 443 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 443 ssl;
+            ssl_certificate /etc/nginx/tls/site.crt; ssl_certificate_key /etc/netgame/shop.key;
+            default_type text/html;
+            location / { return 200 "<h1>You are at $host</h1>\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  tea.shop.lab: 10.10.0.20
+  cake.shop.lab: 10.10.0.20
+  hot.tea.shop.lab: 10.10.0.20
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make a certificate with a star"
+    command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=star -addext 'subjectAltName=DNS:*.shop.lab' -keyout /etc/nginx/tls/star.key -out /etc/nginx/tls/star.crt"
+    match: 'openssl\s+req\b.*\*\.shop\.lab'
+    about: "Only the names in `subjectAltName` count. Browsers no longer look at `CN`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Use it"
+    command: "sudo sed -i -e 's#tls/site.crt#tls/star.crt#' -e 's#/etc/netgame/shop.key#/etc/nginx/tls/star.key#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Certificate and key, together."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Fetch it"
+    command: "scp web-01:/etc/nginx/tls/star.crt /tmp/"
+    match: '^scp\b.*star\.crt'
+    about: "So that curl can trust it."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Visit tea and cake"
+    command: "curl --cacert /tmp/star.crt https://tea.shop.lab/ https://cake.shop.lab/"
+    match: '^curl\b.*https://(tea|cake)\.shop\.lab'
+    expect: 'cake\.shop\.lab|tea\.shop\.lab'
+    about: "One certificate for both, and for every name you invent tomorrow."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Visit the shop itself"
+    command: "curl --cacert /tmp/star.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'no alternative certificate'
+    fails: true
+    about: "Refused! The star needs something in its place. shop.lab has nothing in front."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Visit the hot tea"
+    command: "curl --cacert /tmp/star.crt https://hot.tea.shop.lab/"
+    match: '^curl\b.*https://hot\.tea\.shop\.lab'
+    expect: 'no alternative certificate'
+    fails: true
+    about: "Refused, too. The star stands for exactly *one* part, and never for two."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Make a better one"
+    command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=star -addext 'subjectAltName=DNS:shop.lab,DNS:*.shop.lab' -keyout /etc/nginx/tls/star.key -out /etc/nginx/tls/star.crt; sudo nginx -t && sudo systemctl reload nginx"
+    match: 'openssl\s+req\b.*DNS:shop\.lab'
+    about: "Both names in one certificate. That's how nearly everybody does it."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Visit the shop itself again"
+    command: "scp web-01:/etc/nginx/tls/star.crt /tmp/; curl --cacert /tmp/star.crt https://shop.lab/"
+    match: 'curl\b.*https://shop\.lab'
+    expect: 'You are at shop\.lab'
+    about: "Works. The price of the star: if its key gets stolen on *one* machine, the thief can play *all* of your names."

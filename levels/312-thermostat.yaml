@@ -1,0 +1,78 @@
+id: 312-thermostat
+title: "The thermostat"
+topic: "desired state, reconciliation loops"
+skills: [scaling, data]
+proves: "Explains how orchestrators keep a system in its desired state"
+brief: >
+  You can say to a heater: "Heat for 10 minutes!" Or you can say to a thermostat: "I want 20 degrees." Then somebody opens a window, and the thermostat takes care of it, without anybody asking. Big systems such as Kubernetes are thermostats for servers.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Say what you want"
+    command: "redis-cli -h cache-01 set want 3"
+    match: 'redis-cli\b.*set\s+want\s+3'
+    expect: 'OK'
+    about: "\"I want 3 shop servers.\" Not *how*, and not *when*. Just the wish."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Look at what there is"
+    command: "redis-cli -h cache-01 set have 2; redis-cli -h cache-01 get have"
+    match: 'redis-cli\b.*(set\s+have\s+2|get\s+have)'
+    expect: '2'
+    about: "Only 2 are running."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Compare"
+    command: "echo $((3 - 2)) missing"
+    match: 'echo\b.*3\s*-\s*2'
+    expect: '^1\b'
+    about: "The whole secret: *wish minus reality*. 1 is missing, so start one."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Act"
+    command: "redis-cli -h cache-01 incr have"
+    match: 'redis-cli\b.*incr\s+have'
+    expect: '3'
+    about: "3. And then compare again, every few seconds, for ever. If the difference is 0, do nothing."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Two die in the night"
+    command: "redis-cli -h cache-01 set have 1; echo $((3 - 1)) missing"
+    match: 'redis-cli\b.*set\s+have\s+1\b'
+    expect: '2 missing'
+    about: "The loop sees \"2 missing\", and starts 2. It doesn't have to know *why* they died. You read about it at breakfast."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Somebody helps by hand"
+    command: "echo $((3 - 4)) missing"
+    match: 'echo\b.*3\s*-\s*4'
+    expect: '^-1\b'
+    about: "Minus 1: one too many. The thermostat switches off your well-meant extra server again! If you want to have 4, change the *wish*, not the reality."

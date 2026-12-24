@@ -1,0 +1,72 @@
+id: 403-forbidden-kitchen
+title: "403: I know you, but no"
+topic: "401, 403 and 404, and what each one gives away"
+skills: [http]
+proves: "Chooses between 401, 403 and 404 on purpose"
+brief: >
+  Level 403, of course, is about 403. Three doors, three refusals: "Who are you?", "Not you!" and "There's nothing here." The last one is sometimes a lie, and sometimes that's exactly right.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /account { return 401 "who are you?\n"; }
+            location /kitchen { return 403 "staff only\n"; }
+            location /secret-project { return 403 "not for you\n"; }
+            location / { return 404 "nothing here\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Who are you?"
+    command: "curl -i http://web-01/account"
+    match: '^curl\b.*web-01/account'
+    expect: '401'
+    about: "401: log in and try again. It's worth trying again."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Not you"
+    command: "curl -i http://web-01/kitchen"
+    match: '^curl\b.*web-01/kitchen'
+    expect: '403'
+    about: "403: logging in won't help. Don't ask again."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Now guess like a spy"
+    command: "curl -s http://web-01/holiday; curl -s http://web-01/secret-project"
+    match: '^curl\b.*secret-project'
+    expect: 'nothing here\s+not for you'
+    about: "\"nothing here\" and \"not for you\". Aha! So there *is* a secret project. The refusal has given it away."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Lie, on purpose"
+    command: "sudo sed -i 's/return 403 \"not for you/return 404 \"nothing here/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The standard expressly allows it. GitHub does the same with private projects."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Guess again"
+    command: "curl -s http://web-01/holiday; curl -s http://web-01/secret-project"
+    match: '^curl\b.*secret-project'
+    expect: 'nothing here\s+nothing here'
+    about: "Twice the same answer. The kitchen may stay on 403: everybody knows that there's a kitchen."

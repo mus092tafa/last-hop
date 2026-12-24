@@ -1,0 +1,108 @@
+id: 39-neighbours
+title: "Knock, knock"
+topic: "ARP, MAC addresses, the neighbour table"
+skills: [addressing, packets]
+proves: "Uses the ARP table to tell a missing machine from a blocked one"
+brief: >
+  IP addresses are for the whole trip. For the last few metres, computers use another kind of address: the MAC address of the network card. Who asks for it, and what happens if nobody answers?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: branch, name: branch, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, branch: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -p icmp -j DROP'] }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { branch: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find your own card"
+    command: "ip link"
+    match: '^ip\s+(l|a)'
+    expect: 'link/ether [0-9a-f:]{17}'
+    about: "`link/ether` is your MAC address: six pairs of letters and digits. It only means something inside your own network."
+  - from: laptop
+    to: gw-01
+    kind: ping
+    label: "Greet the router"
+    command: "ping -c 1 10.10.0.20"
+    about: "Before the ping leaves, your laptop shouts to everybody in the network: \"Who has 10.10.0.20?\" That question is called ARP."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read the notebook"
+    command: "ip neigh"
+    match: '^ip\s+n'
+    expect: '10\.10\.0\.20 .*lladdr'
+    about: "The router answered, and your laptop wrote its MAC address down, so it needn't ask each time."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Call somebody who is not there"
+    command: "ping -c 1 10.10.0.99"
+    match: '^ping\b.*10\.10\.0\.99'
+    expect: 'Host Unreachable'
+    fails: true
+    about: "`Destination Host Unreachable`, and it comes from *your own* address: nobody answered your question."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "See the empty line"
+    command: "ip neigh"
+    match: '^ip\s+n'
+    expect: '10\.10\.0\.99 .*(FAILED|INCOMPLETE)'
+    about: "`FAILED` (or `INCOMPLETE`): no machine in this network has that address."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Call somebody who is silent"
+    command: "ping -c 1 -W 2 10.10.0.30"
+    match: '^ping\b.*10\.10\.0\.30'
+    fails: true
+    about: "web-01 doesn't answer either. Is it missing too?"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Catch it hiding"
+    command: "ip neigh"
+    match: '^ip\s+n'
+    expect: '10\.10\.0\.30 .*lladdr'
+    about: "It has a MAC address in your list! So it's there and switched on: it answered the ARP question, and a firewall dropped the ping. ARP comes before any firewall rule for IP."
+  - from: laptop
+    to: files-01
+    kind: ping
+    label: "Call another network"
+    command: "ping -c 1 10.20.0.30"
+    about: "files-01 is behind gw-01. This works. Which MAC address did your laptop use?"
+  - from: laptop
+    to: laptop
+    after: 8
+    kind: command
+    label: "Look for it in vain"
+    command: "ip neigh"
+    match: '^ip\s+n'
+    expect: '10\.10\.0\.20 .*lladdr'
+    about: "10.20.0.30 isn't here. For other networks, the packet carries files-01's IP address but the *router's* MAC address. The router then asks for the next one."

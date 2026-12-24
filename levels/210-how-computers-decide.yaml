@@ -1,0 +1,75 @@
+id: 210-how-computers-decide
+title: "Neighbour or stranger?"
+topic: "subnet masks in binary, the AND operation"
+skills: [addressing, routing]
+proves: "Calculates network addresses the way a computer does, with AND"
+brief: >
+  For every single packet, your computer asks: "Is the target in my network, or must it go to the router?" It has no `ipcalc`. It has one tiny operation that takes a billionth of a second: AND. You can do it, too.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/bits.txt: |
+        10 = 00001010
+        100 = 01100100
+        192 = 11000000
+        64 = 01000000
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See the bits"
+    command: "cat /srv/bits.txt"
+    match: '(cat|less|grep)\b.*bits\.txt'
+    expect: '11000000'
+    about: "A /26 mask ends in 192: `11000000`. The ones mean \"this belongs to the network\", and the zeros mean \"this is the house number\"."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "In which network is .10?"
+    command: "echo $((10 & 192))"
+    match: 'echo\b.*10\s*&\s*192'
+    expect: '^0\b'
+    about: "`&` is AND: a 1 stays only where *both* have a 1. For 10, nothing is left: network 0."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "And .100?"
+    command: "echo $((100 & 192))"
+    match: 'echo\b.*100\s*&\s*192'
+    expect: '^64\b'
+    about: "64. So 10.10.0.100 lives in the network 10.10.0.64. 0 and 64 aren't equal: strangers, go to the router."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Are .70 and .100 neighbours?"
+    command: "echo $((70 & 192)) $((100 & 192))"
+    match: 'echo\b.*70\s*&\s*192.*100\s*&\s*192'
+    expect: '^64 64\b'
+    about: "64 and 64: neighbours. That's the whole test, in every phone, and in every router."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check with a tool"
+    command: "ipcalc 10.10.0.100/26"
+    match: '^ipcalc\b.*10\.10\.0\.100/26'
+    expect: '10\.10\.0\.64/26'
+    about: "The same result. The tool shows more, but it calculates in the same way."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The last address"
+    command: "echo $((64 + 255 - 192))"
+    match: 'echo\b.*64\s*\+\s*255\s*-\s*192'
+    expect: '^127\b'
+    about: "127: the network's number plus all the zeros of the mask turned into ones. That's the broadcast address. Now you can calculate everything that ipcalc prints."

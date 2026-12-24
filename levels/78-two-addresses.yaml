@@ -1,0 +1,99 @@
+id: 78-two-addresses
+title: "Two addresses"
+topic: "several A records, DNS round robin"
+skills: [dns, scaling]
+proves: "Spreads visitors over two servers with DNS alone, and knows the limits of that"
+brief: >
+  You want two web servers, but there's no money for a load balancer. DNS can do it for free: one name may have several addresses. It works better than you'd think, and worse than you'd like.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+dns_extra:
+  - { name: shop.lab, type: A, value: 10.10.0.21 }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for the address"
+    command: "dig +short shop.lab"
+    match: '^(dig|host|nslookup)\b.*shop\.lab'
+    expect: '10\.10\.0\.2[01]\s[\s\S]*10\.10\.0\.2[01]'
+    about: "Two answers for one name. DNS servers often change the order each time, so visitors spread out by themselves. This is *round robin*."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the shop"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'Hello from web-0'
+    about: "One of the two answers. Repeat it if you like. You can't choose."
+  - from: web-02
+    to: web-02
+    kind: command
+    label: "Break one"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    about: "web-02 stops working. DNS doesn't notice: it only hands out addresses, and never checks who lives there."
+  - from: laptop
+    to: dns
+    after: 3
+    kind: command
+    label: "Ask DNS again"
+    command: "dig +short shop.lab"
+    match: '^(dig|host|nslookup)\b.*shop\.lab'
+    expect: '10\.10\.0\.21'
+    about: "Still two addresses, although one is dead."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Visit it four times"
+    command: "curl -s 'http://shop.lab/?visit=[1-4]'"
+    match: '^curl\b.*shop\.lab.*\[1-\d\]'
+    expect: '(Hello from web-01[\s\S]*){4}'
+    about: "It works every time! If the first address refuses, curl tries the other one. Browsers do this too. But when a machine is gone completely, nobody refuses: every other visitor waits for many seconds."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Take the dead one out"
+    command: "sudo sed -i '/10.10.0.21/d' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "With DNS, a person or a script has to do this. A load balancer does it by itself, within seconds."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Check the answer"
+    command: "dig +short shop.lab"
+    match: '^(dig|host|nslookup)\b.*shop\.lab'
+    expect: '^(?![\s\S]*10\.10\.0\.21)[\s\S]*10\.10\.0\.20'
+    about: "One address. On the real internet, others remember the old answer until its TTL is over. That's why big sites use both: DNS to choose the city, and a load balancer inside each city."

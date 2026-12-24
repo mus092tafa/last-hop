@@ -1,0 +1,85 @@
+id: 295-cannot-leave
+title: "Ticket 14: the database refuses only us"
+topic: "outgoing firewall rules as the cause"
+skills: [troubleshooting, firewalls, data]
+proves: "Checks both ends of a connection, also the sender’s own firewall"
+brief: >
+  **Ticket:** "The database doesn't let app-01 in any more. app-02 is allowed. Please open the firewall on db-01!" You look at db-01, and it has no rules at all. Everybody's looking at the goal. Who's looking at the start?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21, backend: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall: { rules: ['-A OUTPUT -p tcp --dport 5432 -j DROP'] }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22, backend: 10.20.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Confirm it"
+    command: "nc -zv -w 3 10.20.0.40 5432"
+    match: '^(nc|psql)\b.*(10\.20\.0\.40|db-01)'
+    fails: true
+    about: "Silence."
+  - from: app-02
+    to: db-01
+    kind: command
+    label: "And app-02?"
+    command: "nc -zv -w 3 10.20.0.40 5432"
+    match: '^(nc|psql)\b.*(10\.20\.0\.40|db-01)'
+    expect: 'succeeded|open|\d row'
+    about: "Open."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Check the accused"
+    command: "sudo iptables -S"
+    match: 'iptables\b.*-\w*[SL]\b'
+    expect: '-P INPUT ACCEPT|policy ACCEPT'
+    go: ["ssh app-02","ssh db-01"]
+    about: "No rule. db-01 lets everybody in, so the question never even arrives here."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Look at the start"
+    command: "sudo iptables -S OUTPUT"
+    match: 'iptables\b.*-\w*[SL]\b'
+    expect: '(-A OUTPUT.*5432.*DROP|DROP.*5432)'
+    about: "There: app-01 throws away its *own* packets before they leave the house. INPUT is the front door for visitors, and OUTPUT is the one for your own people."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Take it out"
+    command: "sudo iptables -D OUTPUT -p tcp --dport 5432 -j DROP"
+    match: 'iptables\b.*(-D|-F)'
+    about: "It's probably left over from a test."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "psql -h db-01 -U app -c \"SELECT 1\""
+    match: '^psql\b.*SELECT'
+    expect: '1 row'
+    about: "The ticket asked for a repair in the wrong place. If you'd simply done as you were told, you'd still be looking."

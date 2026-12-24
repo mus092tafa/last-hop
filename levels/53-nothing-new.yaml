@@ -1,0 +1,119 @@
+id: 53-nothing-new
+title: "Anything new?"
+topic: "caching, ETag, 304, Cache-Control"
+skills: [http]
+proves: "Uses ETags and Cache-Control to avoid downloading the same thing twice"
+brief: >
+  The fastest download is the one that doesn't happen. Browsers keep copies and ask politely: "Has it changed?" See how that saves work, and why a customer still sees last week's prices.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+        
+            location /prices.txt {
+                add_header Cache-Control "max-age=604800";
+            }
+        }
+      /var/www/shop/prices.txt: |
+        apples 2.10
+        bread 3.40
+        cheese 7.90
+      /var/www/shop/logo.txt: |
+        ########################
+        #########################
+        ##########################
+        ###########################
+        ############################
+        #############################
+        ##############################
+        ###############################
+        ################################
+        #################################
+        ##################################
+        ###################################
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Fetch the logo"
+    command: "curl -i http://web-01/logo.txt"
+    match: '^curl\b.*logo\.txt'
+    expect: 'ETag: "'
+    about: "Look at the headers. `ETag` is a fingerprint of the file: if the file changes, the ETag changes."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Remember the fingerprint"
+    command: "curl -s -o /tmp/logo --etag-save /tmp/tag http://web-01/logo.txt"
+    match: '^curl\b.*--etag-save'
+    about: "Your browser does this for each picture: it keeps the file and its ETag."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask only for news"
+    command: "curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' --etag-compare /tmp/tag http://web-01/logo.txt"
+    match: '^curl\b.*--etag-compare'
+    expect: '^304 0'
+    about: "\"Send it only if it isn't this one.\" The answer is `304` Not Modified, with 0 bytes. You still have the right file."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Change the file"
+    command: "echo \"NEW LOGO\" | sudo tee /var/www/shop/logo.txt"
+    match: '(tee|sed|nano|vim?|cp)\b.*logo\.txt'
+    about: "On web-01, the company gets a new logo."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Ask again"
+    command: "curl -s -w '%{http_code}\\n' --etag-compare /tmp/tag http://web-01/logo.txt"
+    match: '^curl\b.*--etag-compare'
+    expect: 'NEW LOGO'
+    about: "The same question gets a `200` now, and the new file."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at the prices"
+    command: "curl -i http://web-01/prices.txt"
+    match: '^curl\b.*prices\.txt'
+    expect: 'max-age=604800'
+    about: "`Cache-Control: max-age=604800` says: keep this for 604800 seconds and *don't even ask*. That's a week of old prices."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make browsers ask every time"
+    command: "sudo sed -i 's/max-age=604800/no-cache/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "`no-cache` has a confusing name. It means: keep a copy, but ask before you use it. That's right for prices. Long times are good for files that never change."
+  - from: web-01
+    to: web-01
+    after: 7
+    kind: command
+    label: "Use the setting"
+    command: "sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "Visitors notice nothing."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the header"
+    command: "curl -I http://web-01/prices.txt"
+    match: '^curl\b.*prices\.txt'
+    expect: 'Cache-Control: no-cache'
+    about: "New visitors are fine. Those who already have the old copy wait up to a week, and you can't call it back. So be careful with long times."

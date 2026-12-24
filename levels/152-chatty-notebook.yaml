@@ -1,0 +1,92 @@
+id: 152-chatty-notebook
+title: "The chatty notebook"
+topic: "secrets in addresses and logs"
+skills: [logs, http]
+proves: "Keeps secrets out of URLs, and knows what to do when one was logged"
+brief: >
+  The API key is long, random and secret. HTTPS protects it on the way. And then the server writes it into a file, in plain text, once for each visit. Nobody did this on purpose.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /report {
+                if ($arg_key = k-7f31) { return 200 "Sales: 1204 cakes\n"; }
+                if ($http_x_api_key = k-7f31) { return 200 "Sales: 1204 cakes\n"; }
+                return 401 "Wrong key\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the report"
+    command: "curl 'http://web-01/report?key=k-7f31'"
+    match: '^curl\b.*report\?key=k-7f31'
+    expect: '1204 cakes'
+    about: "The key stands in the address. It's so convenient that many APIs do it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the notebook"
+    command: "grep key= /var/log/nginx/access.log"
+    match: 'grep\b.*key.*access\.log'
+    expect: 'key=k-7f31'
+    about: "There it is. Everyone who may read logs now has the key: colleagues, the backup, the company that analyses the logs. It's also in the browser history, and in the `Referer` of the next page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Put the key into a header"
+    command: "curl -H 'X-Api-Key: k-7f31' http://web-01/report"
+    match: '^curl\b.*-H.*k-7f31.*report'
+    expect: '1204 cakes'
+    about: "The same report."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Look at the last line"
+    command: "tail -n 1 /var/log/nginx/access.log"
+    match: 'tail\b.*access\.log'
+    expect: '"GET /report HTTP'
+    about: "`GET /report`, and no key. Headers aren't written down."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Change the key and close the old way"
+    command: "sudo sed -i -e '/arg_key/d' -e 's#k-7f31#k-e902#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "A key that stood in a log is burnt. Deleting the line isn't enough, because you never know who has read it. Make a new one."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Try the burnt key"
+    command: "curl -H 'X-Api-Key: k-7f31' http://web-01/report"
+    match: '^curl\b.*k-7f31.*report'
+    expect: 'Wrong key'
+    about: "Worthless."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Use the new one"
+    command: "curl -H 'X-Api-Key: k-e902' http://web-01/report"
+    match: '^curl\b.*k-e902.*report'
+    expect: '1204 cakes'
+    about: "Same rule for passwords, tokens and names of patients: nothing secret in an address."

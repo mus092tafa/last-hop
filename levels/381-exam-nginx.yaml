@@ -1,0 +1,72 @@
+id: 381-exam-nginx
+title: "Exam: the nginx file"
+topic: "four changes to an nginx file without hints"
+skills: [http]
+proves: "Changes an nginx configuration safely without help"
+brief: >
+  web-01 is running, with a single address. The boss has four wishes. Change, test, load, and look each time. It doesn't matter how you edit the file.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            # wishes go here
+            location / { return 200 "Shop\n"; }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "/hours says \"9 to 5\", and /old leads to /hours for ever"
+    command: "sudo sed -i 's|# wishes go here|location /hours { return 200 \"9 to 5\\\\n\"; }\\n    location /old { return 301 /hours; }\\n    &|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Two boxes."
+  - from: laptop
+    to: web-01
+    after: 1
+    kind: command
+    label: "Prove the first"
+    command: "curl http://web-01/hours"
+    match: '^curl\b.*web-01/hours'
+    expect: '^9 to 5'
+    about: "9 to 5."
+  - from: laptop
+    to: web-01
+    after: 1
+    kind: command
+    label: "Prove the second"
+    command: "curl -i http://web-01/old"
+    match: '^curl\b.*web-01/old'
+    expect: '301[\s\S]*/hours'
+    about: "301, for ever."
+  - from: web-01
+    to: web-01
+    after: 1
+    kind: command
+    label: "/secret is there for nobody (403), and no version number"
+    command: "sudo sed -i 's|# wishes go here|server_tokens off;\\n    location /secret { return 403; }\\n    &|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Two more."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Prove both at once"
+    command: "curl -i http://web-01/secret"
+    match: '^curl\b.*web-01/secret'
+    expect: '403[\s\S]*Server: nginx\s'
+    about: "403, and `Server: nginx` without a number. Passed!"

@@ -1,0 +1,78 @@
+id: 224-unreadable-letter
+title: "The letter that nobody can read"
+topic: "poison messages, dead letter queues"
+skills: [data, scaling, troubleshooting]
+proves: "Keeps one broken message from blocking a queue, with a dead letter queue"
+brief: >
+  The kitchen works through the orders, one after the other. One slip is smeared. The cook can't read it, puts it back on *top*, takes the next one... and it's the same slip. Since eleven o'clock, no cake has left the kitchen.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: worker-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: worker-01
+    to: cache-01
+    kind: command
+    label: "Orders come in"
+    command: "redis-cli -h cache-01 lpush orders '###smeared###' cake-1 cake-2"
+    match: '^redis-cli\b.*lpush\s+orders.*smeared'
+    expect: '3'
+    about: "The first one in is broken."
+  - from: worker-01
+    to: cache-01
+    kind: command
+    label: "Take the next one"
+    command: "redis-cli -h cache-01 rpop orders"
+    match: '^redis-cli\b.*rpop\s+orders'
+    expect: 'smeared'
+    about: "`###smeared###`. The program crashes on it."
+  - from: worker-01
+    to: cache-01
+    kind: command
+    label: "Put it back, like the cook"
+    command: "redis-cli -h cache-01 rpush orders '###smeared###'; redis-cli -h cache-01 rpop orders"
+    match: 'redis-cli\b.*rpush\s+orders'
+    expect: 'smeared'
+    about: "There it is again. And again, and again. The two cakes behind it wait for ever. It's called a *poison message*."
+  - from: worker-01
+    to: cache-01
+    kind: command
+    label: "Put it aside instead"
+    command: "redis-cli -h cache-01 lpush orders:dead '###smeared###,tried=3'"
+    match: '^redis-cli\b.*lpush\s+orders:dead'
+    expect: '1'
+    about: "A second list, the *dead letter queue*. Rule: after three attempts, off to the side, with a note."
+  - from: worker-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "Go on working"
+    command: "redis-cli -h cache-01 rpop orders; redis-cli -h cache-01 rpop orders"
+    match: 'redis-cli\b.*rpop\s+orders'
+    expect: 'cake-1[\s\S]*cake-2'
+    about: "cake-1 and cake-2. The kitchen is running."
+  - from: worker-01
+    to: cache-01
+    kind: command
+    label: "Look at the pile on the side"
+    command: "redis-cli -h cache-01 llen orders:dead"
+    match: '^redis-cli\b.*llen\s+orders:dead'
+    expect: '1'
+    about: "1. Nothing got lost, and somebody can take a look in the morning. Put an alarm on this number: a pile that nobody looks at is only a slower kind of forgetting."

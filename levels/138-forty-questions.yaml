@@ -1,0 +1,134 @@
+id: 138-forty-questions
+title: "Forty little questions"
+topic: "N+1 queries, round trips add up"
+skills: [data, troubleshooting, logs]
+proves: "Spots many small queries behind a slow page, and replaces them with one"
+brief: >
+  The orders page takes two seconds. The database says: "Not me! I answer every question in a millisecond." That's true. It just doesn't mention how many questions there are. app-01 wrote down each one, in /srv/queries.log.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/queries.log: |
+        GET /orders SELECT * FROM orders LIMIT 40
+        GET /orders SELECT name FROM customers WHERE id = 101
+        GET /orders SELECT name FROM customers WHERE id = 102
+        GET /orders SELECT name FROM customers WHERE id = 103
+        GET /orders SELECT name FROM customers WHERE id = 104
+        GET /orders SELECT name FROM customers WHERE id = 105
+        GET /orders SELECT name FROM customers WHERE id = 106
+        GET /orders SELECT name FROM customers WHERE id = 107
+        GET /orders SELECT name FROM customers WHERE id = 108
+        GET /orders SELECT name FROM customers WHERE id = 109
+        GET /orders SELECT name FROM customers WHERE id = 110
+        GET /orders SELECT name FROM customers WHERE id = 111
+        GET /orders SELECT name FROM customers WHERE id = 112
+        GET /orders SELECT name FROM customers WHERE id = 113
+        GET /orders SELECT name FROM customers WHERE id = 114
+        GET /orders SELECT name FROM customers WHERE id = 115
+        GET /orders SELECT name FROM customers WHERE id = 116
+        GET /orders SELECT name FROM customers WHERE id = 117
+        GET /orders SELECT name FROM customers WHERE id = 118
+        GET /orders SELECT name FROM customers WHERE id = 119
+        GET /orders SELECT name FROM customers WHERE id = 120
+        GET /orders SELECT name FROM customers WHERE id = 121
+        GET /orders SELECT name FROM customers WHERE id = 122
+        GET /orders SELECT name FROM customers WHERE id = 123
+        GET /orders SELECT name FROM customers WHERE id = 124
+        GET /orders SELECT name FROM customers WHERE id = 125
+        GET /orders SELECT name FROM customers WHERE id = 126
+        GET /orders SELECT name FROM customers WHERE id = 127
+        GET /orders SELECT name FROM customers WHERE id = 128
+        GET /orders SELECT name FROM customers WHERE id = 129
+        GET /orders SELECT name FROM customers WHERE id = 130
+        GET /orders SELECT name FROM customers WHERE id = 131
+        GET /orders SELECT name FROM customers WHERE id = 132
+        GET /orders SELECT name FROM customers WHERE id = 133
+        GET /orders SELECT name FROM customers WHERE id = 134
+        GET /orders SELECT name FROM customers WHERE id = 135
+        GET /orders SELECT name FROM customers WHERE id = 136
+        GET /orders SELECT name FROM customers WHERE id = 137
+        GET /orders SELECT name FROM customers WHERE id = 138
+        GET /orders SELECT name FROM customers WHERE id = 139
+        GET /orders SELECT name FROM customers WHERE id = 140
+        GET /tea SELECT * FROM products WHERE id = 7
+        GET /tea SELECT count(*) FROM reviews WHERE id = 7
+        GET / SELECT * FROM news LIMIT 3
+      /srv/shop.sql: |
+        CREATE TABLE customers (id int, name text);
+        INSERT INTO customers VALUES (101, 'Alex'), (102, 'Kim'), (103, 'Sam');
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Count by page"
+    command: "awk '{print $2}' /srv/queries.log | sort | uniq -c"
+    match: 'queries\.log.*uniq\s+-c'
+    expect: '41 /orders'
+    about: "Opening the orders page once: 41 questions. The tea page: 2."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Read some of them"
+    command: "head -n 5 /srv/queries.log"
+    match: '(head|less|cat)\b.*queries\.log'
+    expect: 'id = 101'
+    about: "First \"Give me 40 orders\", then for each order \"And what's the name of customer 101? 102? 103?\" Like someone who goes to the supermarket for each egg."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Do the sum"
+    command: "echo $((41 * 50)) ms"
+    match: 'echo\b.*41\s*\*\s*50'
+    expect: '2050'
+    about: "Each question travels to the database and back. Our database is in another city: 50 ms. 41 trips are two seconds, and the database slept for most of them."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Prepare three customers"
+    command: "psql -h db-01 -U app -f /srv/shop.sql"
+    match: '^psql\b.*shop\.sql'
+    expect: 'INSERT 0 3'
+    about: "A small table to try it out."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Ask one by one"
+    command: "psql -h db-01 -U app -c \"SELECT name FROM customers WHERE id = 101\""
+    match: '^psql\b.*id = 10\d'
+    expect: '1 row'
+    about: "One trip, one name."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Ask for all in one go"
+    command: "psql -h db-01 -U app -c \"SELECT id, name FROM customers WHERE id >= 101 AND id <= 140\""
+    match: '^psql\b.*id >= 101 AND'
+    expect: '3 rows'
+    about: "One trip, all names. The page now needs two questions instead of 41: a tenth of a second."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Do the sum again"
+    command: "echo $((2 * 50)) ms"
+    match: 'echo\b.*2\s*\*\s*50'
+    expect: '\b100\b'
+    about: "This mistake is called *N+1*, and it hides well: on the developer's laptop, the database is 0 ms away."

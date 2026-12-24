@@ -1,0 +1,84 @@
+id: 176-signed-not-sealed
+title: "Signed, not sealed"
+topic: "digital signatures, public and private keys"
+skills: [tls]
+proves: "Signs a file and checks the signature, and knows what a signature does not do"
+brief: >
+  An update for our shop program, from a website that anybody could have broken into. The checksum next to it is right, but a burglar would have replaced that as well. You want to know: does it really come from the people who made it?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: maker-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /srv/public;
+        }
+      /srv/public/update.txt: |
+        version 42: better cakes
+
+target_connections:
+  - from: maker-01
+    to: maker-01
+    kind: command
+    label: "Be the maker: get two keys"
+    command: "openssl genpkey -algorithm RSA -out /tmp/maker.key; openssl pkey -in /tmp/maker.key -pubout -out /tmp/maker.pub"
+    match: 'openssl\s+genpkey\b'
+    about: "What the secret key signs, the public one can check. It never works the other way round."
+  - from: maker-01
+    to: maker-01
+    kind: command
+    label: "Sign the update"
+    command: "openssl dgst -sha256 -sign /tmp/maker.key -out /tmp/update.sig /srv/public/update.txt"
+    match: 'openssl\s+dgst\b.*-sign\b.*update'
+    about: "The signature fits exactly this file, and only the owner of the secret key can make it."
+  - from: laptop
+    to: maker-01
+    kind: command
+    label: "Be the customer: fetch everything"
+    command: "curl -s -o /tmp/update.txt http://maker-01/update.txt; scp maker-01:/tmp/update.sig maker-01:/tmp/maker.pub /tmp/ || scp maker-01:/tmp/update.sig /tmp/"
+    match: 'scp\b.*maker-01'
+    about: "The update may come over any way at all. The public key must come over a way that you trust, and just once. Usually it's already built into the program."
+  - from: laptop
+    to: maker-01
+    kind: command
+    label: "Fetch the public key"
+    command: "scp maker-01:/tmp/maker.pub /tmp/"
+    match: '^scp\b.*maker\.pub'
+    about: "This is the one thing you have to believe in."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check"
+    command: "openssl dgst -sha256 -verify /tmp/maker.pub -signature /tmp/update.sig /tmp/update.txt"
+    match: 'openssl\s+dgst\b.*-verify\b'
+    expect: 'Verified OK'
+    about: "`Verified OK`."
+  - from: laptop
+    to: laptop
+    after: 5
+    kind: command
+    label: "Change one letter"
+    command: "sed -i 's/better/bitter/' /tmp/update.txt; openssl dgst -sha256 -verify /tmp/maker.pub -signature /tmp/update.sig /tmp/update.txt"
+    match: 'openssl\s+dgst\b.*-verify\b'
+    expect: 'failure'
+    about: "`Verification failure`. A single letter is enough."
+  - from: laptop
+    to: laptop
+    after: 6
+    kind: command
+    label: "Was it secret?"
+    command: "cat /tmp/update.txt"
+    match: '(cat|less)\b.*update\.txt'
+    expect: 'bitter cakes'
+    about: "No. Everybody can read it: signed isn't sealed. A signature says *who* it's from and that it's *unchanged*. If it has to be secret as well, you must also encrypt it."

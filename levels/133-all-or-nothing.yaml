@@ -1,0 +1,103 @@
+id: 133-all-or-nothing
+title: "All or nothing"
+topic: "transactions, BEGIN and COMMIT"
+skills: [data]
+proves: "Uses a transaction so that related changes happen together or not at all"
+brief: >
+  Alex sends Kim 20 euros. For the database, those are two steps: take from one, give to the other. Exactly between them, the program crashes. Where are the 20 euros?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/pay.sql: |
+        BEGIN;
+        UPDATE accounts SET euros = euros - 20 WHERE name = 'alex';
+        UPDATE accounts SET euros = euros + 20 WHERE name = 'kim';
+        COMMIT;
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Open two accounts"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE accounts (name text, euros int); INSERT INTO accounts VALUES ('alex', 100), ('kim', 50)\""
+    match: '^psql\b.*accounts.*alex'
+    about: "Together 150 euros. Keep this number in mind."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Take from Alex"
+    command: "psql -h db-01 -U app -c \"UPDATE accounts SET euros = euros - 20 WHERE name = 'alex'\""
+    match: '^psql\b.*UPDATE\s+accounts'
+    expect: 'UPDATE 1'
+    about: "Step one is done and saved."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Crash"
+    command: "psql -h db-01 -U app -c \"UPDATE acounts SET euros = euros + 20 WHERE name = 'kim'\""
+    match: '^psql\b.*acounts'
+    expect: 'does not exist'
+    about: "A typing mistake in the program: `acounts`. Step two never happens."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Count the money"
+    command: "psql -h db-01 -U app -c \"SELECT sum(euros) FROM accounts\""
+    match: '^psql\b.*sum\(euros\)'
+    expect: '130'
+    about: "130! 20 euros have vanished from the world."
+  - from: app-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "Give it back"
+    command: "psql -h db-01 -U app -c \"UPDATE accounts SET euros = 100 WHERE name = 'alex'\""
+    match: '^psql\b.*euros = 100'
+    expect: 'UPDATE 1'
+    about: "By hand, and with an apology."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Crash again, but in one piece"
+    command: "psql -h db-01 -U app -c \"BEGIN; UPDATE accounts SET euros = euros - 20 WHERE name = 'alex'; UPDATE acounts SET euros = euros + 20 WHERE name = 'kim'; COMMIT\""
+    match: '^psql\b.*BEGIN.*acounts'
+    expect: 'does not exist'
+    about: "`BEGIN` opens a bracket and `COMMIT` closes it. Same mistake, in the same place."
+  - from: app-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Count the money again"
+    command: "psql -h db-01 -U app -c \"SELECT sum(euros) FROM accounts\""
+    match: '^psql\b.*sum\(euros\)'
+    expect: '150'
+    about: "150! The database took back step one, because the bracket was never closed. All or nothing: that's a *transaction*."
+  - from: app-01
+    to: db-01
+    after: 7
+    kind: command
+    label: "Pay, without a mistake"
+    command: "psql -h db-01 -U app -f /srv/pay.sql; psql -h db-01 -U app -c \"SELECT * FROM accounts\""
+    match: '^psql\b.*pay\.sql'
+    expect: 'alex \|\s+80[\s\S]*kim\s+\|\s+70|kim\s+\|\s+70[\s\S]*alex \|\s+80'
+    about: "Alex 80, Kim 70. No other visitor could ever see the moment in between."

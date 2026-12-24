@@ -1,0 +1,67 @@
+id: 213-recorded-today
+title: "Recorded today, read tomorrow"
+topic: "forward secrecy, stolen keys, old recordings"
+skills: [tls]
+proves: "Explains forward secrecy, and what a stolen server key can and cannot open"
+brief: >
+  Somebody has recorded all our traffic for three years. They can't read it, it's encrypted. They've got patience. One day the server's key will be stolen or thrown away with an old disk. And then?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/diary.txt: |
+        tea on monday
+      /srv/server.key: |
+        old-brass-key
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The old way: always the same key"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -k old-brass-key -in /srv/diary.txt -out /tmp/2023.enc"
+    match: 'openssl\s+enc\b(?!.*\s-d\b).*old-brass-key'
+    about: "Before 2013, most websites did it like this: everything hung on the *one* key of the server."
+  - from: web-01
+    to: web-01
+    after: 1
+    kind: command
+    label: "Three years later, the key is stolen"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -k old-brass-key -in /tmp/2023.enc"
+    match: 'openssl\s+enc\b.*-d\b.*2023'
+    expect: 'tea on monday'
+    about: "\"tea on monday\". All three years are open at once, every password and every letter."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The new way: a key for each visit"
+    command: "openssl rand -hex 16 | tee /tmp/once.key"
+    match: 'openssl\s+rand\b.*once'
+    expect: '^[0-9a-f]{32}'
+    about: "Both sides agree on a fresh number for each conversation (you've calculated it yourself with 5 and 23)."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Encrypt with it, and forget it"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -k \"$(cat /tmp/once.key)\" -in /srv/diary.txt -out /tmp/2026.enc; rm /tmp/once.key"
+    match: 'openssl\s+enc\b.*2026.*'
+    about: "After the visit, both throw it away. It was never written down."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "The thief comes again"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -k old-brass-key -in /tmp/2026.enc -out /tmp/peek.txt"
+    match: 'openssl\s+enc\b.*-d\b.*2026'
+    expect: 'bad decrypt'
+    about: "`bad decrypt`. The big key now only *signs*, to prove who the server is. It opens nothing. This is called *forward secrecy*, and TLS 1.3 doesn't work without it any more."

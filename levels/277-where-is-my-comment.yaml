@@ -1,0 +1,76 @@
+id: 277-where-is-my-comment
+title: "Where is my comment?"
+topic: "replication lag, reading your own writes"
+skills: [data, scaling]
+proves: "Explains replication lag and lets people see their own changes"
+brief: >
+  Alex writes a comment, presses "Send", the page loads again, and the comment is gone. So Alex writes it again. And again. Now it's there three times. The database hasn't lost anything. It's only a little... behind.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/main.txt: |
+        pos=1041 comment "nice cake" by alex
+        pos=1042 comment "very nice cake" by alex
+      /srv/copy.txt: |
+        pos=1040 comment "yum" by kim
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What does the main server know?"
+    command: "tail -n 1 /srv/main.txt"
+    match: 'main\.txt'
+    expect: 'pos=1042'
+    about: "Everything up to number 1042. All *writing* goes here."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "And the copy?"
+    command: "tail -n 1 /srv/copy.txt"
+    match: 'copy\.txt'
+    expect: 'pos=1040'
+    about: "Number 1040. *Reading* goes here, to take the load off the main server. The copy is always a little late, usually by milliseconds, on bad days by minutes."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "How far behind is it?"
+    command: "echo $((1042 - 1040)) entries"
+    match: 'echo\b.*1042\s*-\s*1040'
+    expect: '^2\b'
+    about: "Two: exactly Alex's two comments. This number belongs into your monitoring. It's called *replication lag*."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "A rule for Alex"
+    command: "echo 'read from main for 10 seconds after your own change' | tee /tmp/rule.txt"
+    match: '(echo|printf|tee)\b.*main'
+    expect: 'main'
+    about: "Only Alex is confused, since only Alex *knows* that there's something new. Everybody else may see it two seconds later, and will never notice."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The more exact way"
+    command: "echo 'cookie: seen=1042' | tee /tmp/cookie.txt"
+    match: '(echo|printf|tee)\b.*1042'
+    expect: '1042'
+    about: "Or the app remembers: \"You've seen 1042\", and only asks copies which have got that far."
+  - from: app-01
+    to: app-01
+    after: 5
+    kind: command
+    label: "Which copy may answer?"
+    command: "grep -c 'pos=1042' /srv/main.txt; grep -c 'pos=1042' /srv/copy.txt"
+    match: 'grep\b.*1042.*copy\.txt'
+    expect: '^1\s+0\s*$'
+    about: "1 and 0: only the main server right now. For a bank balance, always ask the main one. For the number of likes, never."

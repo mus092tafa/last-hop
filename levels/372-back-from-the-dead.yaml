@@ -1,0 +1,70 @@
+id: 372-back-from-the-dead
+title: "Back from the dead"
+topic: "tombstones, deleting in replicated data"
+skills: [data]
+proves: "Explains why deleting needs a marker when data is copied"
+brief: >
+  Alex deletes their address. The next morning it's back. Alex deletes it again. It comes back. Haunted? No: three copies, and one of them was asleep during the deletion.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: sync-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/a.txt: |
+        kim Lane 4
+      /srv/b.txt: |
+        kim Lane 4
+      /srv/c.txt: |
+        alex Road 1
+        kim Lane 4
+
+target_connections:
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "Who still has Alex?"
+    command: "grep -l alex /srv/a.txt /srv/b.txt /srv/c.txt"
+    match: 'grep\b.*alex.*c\.txt'
+    expect: '^/srv/c\.txt\s*$'
+    about: "Only c, which was switched off at the time."
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "Now they compare notes"
+    command: "cat /srv/a.txt /srv/c.txt | sort | uniq"
+    match: 'a\.txt.*c\.txt.*(uniq|sort)'
+    expect: 'alex Road 1'
+    about: "\"Oh, you're missing Alex? Here you are!\" Nobody can tell *deleted* from *never heard of*."
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "Leave a gravestone instead"
+    command: "echo 'alex DELETED' | sudo tee -a /srv/a.txt"
+    match: '(echo|tee|printf)\b.*a\.txt'
+    expect: 'DELETED'
+    about: "You don't take the line away, you write \"deleted\". That's a piece of news, and can be passed on."
+  - from: sync-01
+    to: sync-01
+    after: 3
+    kind: command
+    label: "Compare notes again"
+    command: "grep -h alex /srv/a.txt /srv/c.txt | sort | head -n 1"
+    match: 'grep\b.*alex.*a\.txt.*c\.txt.*sort'
+    expect: '^alex DELETED\s*$'
+    about: "The gravestone wins against the old address."
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "When may the stone go?"
+    command: "echo after $((10 + 1)) days, if no copy sleeps longer than 10"
+    match: 'echo\b.*10\s*\+\s*1'
+    expect: 'after 11'
+    about: "Too early, and the ghosts come back. Never, and the cemetery is fuller than the town."

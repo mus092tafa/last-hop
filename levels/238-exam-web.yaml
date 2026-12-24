@@ -1,0 +1,99 @@
+id: 238-exam-web
+title: "Exam: the web"
+topic: "three HTTP faults without hints"
+skills: [http, troubleshooting]
+proves: "Finds and repairs web server faults without help"
+brief: >
+  **The complaint:** "The start page says Forbidden, /shop goes round and round, and /api says Bad Gateway." Three sentences, three faults, one file. The api program runs on web-01 itself, on port 8080.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 8080 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = / { deny all; root /var/www/shop; try_files /index.html =404; }
+            location = /shop { return 302 /shop; }
+            location = /cakes { return 200 "All our cakes\n"; }
+            location /api { proxy_pass http://127.0.0.1:8008; }
+        }
+        
+        server {
+            listen 8080;
+            default_type application/json;
+            location / { return 200 "{\"cakes\": 12}\n"; }
+        }
+      /var/www/shop/index.html: |
+        <h1>Welcome</h1>
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See all three with your own eyes"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/; curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/shop; curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/api"
+    match: 'curl\b.*web-01'
+    expect: '403|302|502'
+    about: "Write down the three numbers. Each means something different."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Where does /shop send you?"
+    command: "curl -i http://web-01/shop"
+    match: '^curl\b.*-\w*[iIv].*web-01/shop'
+    expect: 'Location: \S*/shop\s'
+    about: "Look at `Location`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which ports are really in use?"
+    command: "ss -tln"
+    match: '\bss\b.*-\w*l'
+    expect: ':8080'
+    about: "And which one does the settings file believe in?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Repair all three"
+    command: "sudo sed -i -e 's# deny all;##' -e 's#return 302 /shop;#return 302 /cakes;#' -e 's#127.0.0.1:8008#127.0.0.1:8080#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "/shop should lead to /cakes."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Show the start page"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Welcome'
+    about: "One."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Show the shop"
+    command: "curl -L http://web-01/shop"
+    match: '^curl\b.*-\w*L.*web-01/shop'
+    expect: 'All our cakes'
+    about: "Two."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Show the api"
+    command: "curl http://web-01/api"
+    match: '^curl\b.*web-01/api'
+    expect: '"cakes": 12'
+    about: "Three. Passed!"

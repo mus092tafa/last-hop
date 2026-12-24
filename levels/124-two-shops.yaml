@@ -1,0 +1,127 @@
+id: 124-two-shops
+title: "Two shops, one switch"
+topic: "blue-green deployment, rollback"
+skills: [scaling, http, troubleshooting]
+proves: "Releases a new version by switching between two environments, and switches back within seconds"
+brief: >
+  The new shop is ready. Don't build it on top of the old one: put it *next to* it. Green is open and blue is the new one. front-01 decides which one the customers see. The nicest thing about a switch is that it goes both ways.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 8080 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream live {
+            server 10.20.0.31;
+        }
+        
+        server {
+            listen 80;
+            location / { proxy_pass http://live; }
+        }
+        
+        server {
+            listen 8080;
+            location / { proxy_pass http://10.20.0.32; }
+        }
+  - id: green-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location = / { return 200 "<h1>Shop 1, green</h1>\n"; }
+            location = /pay { return 200 "paid\n"; }
+        }
+  - id: blue-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location = / { return 200 "<h1>Shop 2, blue</h1>\n"; }
+            location = /pay { return 500 "pay: missing password for the bank\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Visit the open shop"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: 'green'
+    about: "Customers see green."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Peek at the new one"
+    command: "curl http://front-01:8080/"
+    match: '^curl\b.*front-01:8080'
+    expect: 'blue'
+    about: "Port 8080 leads to blue, for the team only. You test the real machine, before anybody depends on it."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Turn the switch"
+    command: "sudo sed -i 's/server 10.20.0.31/server 10.20.0.32/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "One address changes. Visits that are under way finish on green, and new ones go to blue."
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Visit the shop"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: 'blue'
+    about: "Blue is live."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Try to pay"
+    command: "curl http://front-01/pay"
+    match: '^curl\b.*front-01/pay'
+    expect: 'missing password'
+    about: "Oh no. We tested the front page, and nobody tried to pay."
+  - from: front-01
+    to: front-01
+    after: 5
+    kind: command
+    label: "Turn it back"
+    command: "sudo sed -i 's/server 10.20.0.32/server 10.20.0.31/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "First go back, and *then* look for the mistake. Green was running all the time, so this takes seconds."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Pay"
+    command: "curl http://front-01/pay"
+    match: '^curl\b.*front-01/pay'
+    expect: 'paid'
+    about: "Paid. Repair blue in peace, test paying on port 8080, and try again tomorrow. One thing is harder to switch back: the database, if blue has changed it."

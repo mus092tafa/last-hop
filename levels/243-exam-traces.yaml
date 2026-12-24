@@ -1,0 +1,149 @@
+id: 243-exam-traces
+title: "Exam: the traces"
+topic: "reading an access log without hints"
+skills: [logs, troubleshooting]
+proves: "Answers questions from an access log without help"
+brief: >
+  No fault, but five questions. You've got a log with a few dozen lines, and the tools `grep`, `awk`, `sort`, `uniq`, `head` and `wc`. The file is /srv/exam.log on logs-01. Whoever can do this needs no expensive software.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: logs-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/exam.log: |
+        10.10.0.31 - - [12/Mar/2026:09:00:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:00:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:01:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:01:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:01:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:02:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:02:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:03:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:03:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:03:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:04:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:04:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:05:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:05:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:05:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:06:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:06:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:06:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:06:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:06:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:06:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:07:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:07:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:07:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:07:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:07:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:07:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:07:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:08:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:08:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:08:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:08:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:08:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:08:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:09:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:09:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:09:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:09:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:09:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:09:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:09:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:10:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:10:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:10:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:10:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:10:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:10:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:11:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:11:19 +0000] "GET /cakes HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:11:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:11:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:11:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:11:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:11:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:12:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:12:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:12:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:12:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:12:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:12:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:13:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:13:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:13:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:13:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:13:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:13:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:13:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:14:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:14:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.99 - - [12/Mar/2026:09:14:40 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:14:43 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:14:46 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.99 - - [12/Mar/2026:09:14:49 +0000] "GET /login HTTP/1.1" 401 312 "-" "curl/8.5"
+        10.10.0.31 - - [12/Mar/2026:09:15:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:15:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:15:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:16:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:16:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:17:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:17:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:17:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:18:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:18:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:19:04 +0000] "GET / HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:19:19 +0000] "GET /cakes HTTP/1.1" 500 312 "-" "Mozilla/5.0"
+        10.10.0.55 - - [12/Mar/2026:09:19:33 +0000] "GET /tea HTTP/1.1" 200 312 "-" "Mozilla/5.0"
+
+target_connections:
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "How many requests are there altogether?"
+    command: "wc -l /srv/exam.log"
+    match: 'exam\.log'
+    expect: '^86\b'
+    about: "A number is enough."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Which address asks the most?"
+    command: "awk '{print $1}' /srv/exam.log | sort | uniq -c | sort -rn | head -n 1"
+    match: 'exam\.log.*uniq\s+-c'
+    expect: '^\s*36 10\.10\.0\.99\s*$'
+    about: "Only the first line of the ranking."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Which status codes are there, and how often?"
+    command: "awk '{print $9}' /srv/exam.log | sort | uniq -c"
+    match: 'exam\.log.*uniq\s+-c'
+    expect: '200[\s\S]*401[\s\S]*500'
+    about: "In this format, the code is the ninth word."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Since when has /cakes been broken?"
+    command: "grep ' 500 ' /srv/exam.log | head -n 1"
+    match: 'exam\.log.*head'
+    expect: '^[^\n]*09:12:19[^\n]* 500 [^\n]*\s*$'
+    about: "The very first error. That's when somebody changed something."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Did the attacker get in?"
+    command: "grep 10.10.0.99 /srv/exam.log | grep -c ' 200 '"
+    match: 'exam\.log'
+    expect: '^0\s*$'
+    about: "Look for a single success among the failures. 0: no. Passed!"

@@ -1,0 +1,84 @@
+id: 281-short-links-from-nothing
+title: "Short links from nothing"
+topic: "building a link shortener: redirects, a default, a private corner"
+skills: [http]
+proves: "Builds a small redirect service from an empty file"
+brief: >
+  Posters need short addresses: `go.lab/tea` instead of 80 characters. Build it: `/tea` leads to http://shop.lab/tea?from=poster, unknown short names get a friendly 404, and it must be possible to *change* the goal later. nginx is waiting with an empty file.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # nothing here yet
+
+dns_records:
+  go.lab: 10.10.0.20
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write the first link"
+    command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location = /tea { return 302 http://shop.lab/tea?from=poster; }\\n    location / { return 404 \"We do not know this link\\\\n\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "302 and not 301: \"for now\". Browsers remember a 301 for ever, and then you could never change the goal of a printed poster."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Start it"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Your service is running."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Scan the poster"
+    command: "curl -i http://go.lab/tea"
+    match: '^curl\b.*go\.lab/tea'
+    expect: 'Location: http://shop\.lab/tea\?from=poster'
+    about: "`Location` holds the long address, with `from=poster`. Now you'll see in the log how many people came because of the poster."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Mistype it"
+    command: "curl http://go.lab/tee"
+    match: '^curl\b.*go\.lab/te(?!a)'
+    expect: 'do not know'
+    about: "A friendly sentence instead of a grey page."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Change the goal"
+    command: "sudo sed -i 's#shop.lab/tea?from=poster#shop.lab/green-tea?from=poster#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "All posters in the city now lead somewhere else."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Scan again"
+    command: "curl -i http://go.lab/tea"
+    match: '^curl\b.*go\.lab/tea'
+    expect: 'green-tea'
+    about: "Practical, and exactly the danger as well: with a short link, nobody sees where it goes, and it can lead somewhere else tomorrow. `curl -I` lets you look before you jump."

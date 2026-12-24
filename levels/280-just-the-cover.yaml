@@ -1,0 +1,71 @@
+id: 280-just-the-cover
+title: "Only the cover, please"
+topic: "HEAD requests, Content-Length, Range support"
+skills: [http]
+proves: "Inspects a download before fetching it"
+brief: >
+  Behind this link lies a file. It might be 3 kilobytes, or 300 gigabytes. It might be a picture, or a program. You're on a train with a weak signal. Look at the cover before you carry the book home.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/files;
+            default_type application/octet-stream;
+        }
+      /var/www/files/holiday.txt: |
+        Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one. Plum cake at the sea, page one.
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Only the cover"
+    command: "curl -I http://files-01/holiday.txt"
+    match: '^curl\b.*(-\w*I|--head).*holiday'
+    expect: 'Content-Length: 1280'
+    about: "`-I` sends **HEAD** in place of GET: \"The same answer, but without the content.\" You see the size, the type, and how old it is."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Can it be fetched in pieces?"
+    command: "curl -I http://files-01/holiday.txt | grep -i accept-ranges"
+    match: '^curl\b.*holiday.*grep'
+    expect: 'Accept-Ranges: bytes'
+    about: "`bytes`: yes. If the train goes into a tunnel, you can continue afterwards."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Read just the first line"
+    command: "curl -r 0-19 http://files-01/holiday.txt"
+    match: '^curl\b.*(-r|--range|Range).*holiday'
+    expect: '^Plum cake at the sea'
+    about: "20 bytes. Enough to see what it is."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Does it even exist?"
+    command: "curl -s -I -o /dev/null -w '%{http_code}\\n' http://files-01/nothing.txt"
+    match: '^curl\b.*(-\w*I|--head).*nothing'
+    expect: '404'
+    about: "404, for just a few bytes. This is how programs check thousands of links overnight without downloading half the internet."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Now fetch it"
+    command: "curl -s -o /tmp/holiday.txt http://files-01/holiday.txt; wc -c /tmp/holiday.txt"
+    match: '^curl\b.*holiday.*wc'
+    expect: '1280'
+    about: "1280: as much as was promised on the cover. If it were less, something would be missing."

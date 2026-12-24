@@ -1,0 +1,70 @@
+id: 313-cake-that-isnt
+title: "The cake that doesn’t exist"
+topic: "cache penetration, caching a “no”"
+skills: [data, scaling]
+proves: "Protects a database from questions about things that do not exist"
+brief: >
+  The cache works splendidly: 99 percent of all questions never reach the database. Until somebody asks for cake number 999999. It doesn't exist. So it isn't in the cache. So ask the database. Every. Single. Time.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Ask the cache"
+    command: "redis-cli -h cache-01 get cake:999999"
+    match: 'redis-cli\b.*get\s+cake:999999'
+    expect: '^\s*(\(nil\))?\s*$'
+    about: "`(nil)`: not there."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "So the database is asked"
+    command: "redis-cli -h cache-01 incr db:questions"
+    match: 'redis-cli\b.*incr\s+db:questions'
+    expect: '1'
+    about: "The database looks everywhere, and says \"doesn't exist\". The app stores *nothing*, since there's nothing to store. And the next one starts again from the beginning."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Remember the “no” as well"
+    command: "redis-cli -h cache-01 set cake:999999 none ex 30"
+    match: 'redis-cli\b.*set\s+cake:999999\s+\S+\s+ex\s+\d+'
+    expect: 'OK'
+    about: "A \"no\" is also an answer. Only keep it briefly, since the cake might be baked tomorrow."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "The next one asks"
+    command: "redis-cli -h cache-01 get cake:999999"
+    match: 'redis-cli\b.*get\s+cake:999999'
+    expect: 'none'
+    about: "\"none\", straight from the cache. The database sleeps on."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "And if somebody makes up new ones?"
+    command: "echo 999999 | grep -E '^[0-9]{1,5}$' || echo 'refused at the door'"
+    match: 'grep\s+-E.*\|\|'
+    expect: 'refused'
+    about: "Attackers don't take one number, but millions of different ones. So check first whether the question makes any *sense*: our cakes have 5 digits at most."

@@ -1,0 +1,97 @@
+id: 228-website-from-nothing
+title: "A website from nothing"
+topic: "writing an nginx server block from an empty file"
+skills: [http, ports]
+proves: "Writes a working nginx website from an empty configuration file"
+brief: >
+  Until now, somebody else had always built the thing, and you repaired it. From here on, you build. web-01 is an empty workshop: nginx is installed, and its settings contain nothing. An hour from now there will be a website here. You need only five words of nginx.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # empty: this is your workshop
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock first"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "Refused. There's nobody there yet."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make a folder with a page"
+    command: "sudo mkdir -p /var/www/tea; echo '<h1>The tea shop</h1>' | sudo tee /var/www/tea/index.html"
+    match: '(tee|nano|vim?)\b.*/var/www/tea/index\.html'
+    about: "A website is a folder with files. `index.html` is the page you get when you don't ask for a certain one."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write the settings"
+    command: "printf 'server {\\n    listen 80;\\n    server_name web-01;\\n    root /var/www/tea;\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    expect: 'root /var/www/tea'
+    about: "`server` is one website. `listen`: on which port. `server_name`: under which name. `root`: in which folder. That's all it takes."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Test it, then start"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Always test first. It takes a second, and saves an evening."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Visit your shop"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'The tea shop'
+    about: "You built that!"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add a second page"
+    command: "echo 'Green tea: 4 euros' | sudo tee /var/www/tea/prices.txt"
+    match: '(tee|nano|vim?)\b.*/var/www/tea/(?!index)\S+'
+    about: "No new settings, no restart. A new file is a new page."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Read it"
+    command: "curl http://web-01/prices.txt"
+    match: '^curl\b.*prices\.txt'
+    expect: 'Green tea'
+    about: "The path in the address is the path in the folder."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Make an address without a file"
+    command: "sudo sed -i 's#root /var/www/tea;#& location = /health { return 200 \"ok\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`location` is a rule for certain paths. A `/health` page comes in handy for every monitoring system."
+  - from: laptop
+    to: web-01
+    after: 8
+    kind: command
+    label: "Check it"
+    command: "curl http://web-01/health"
+    match: '^curl\b.*web-01/health'
+    expect: 'ok'
+    about: "ok. Five words: server, listen, server_name, root, location. Most of the websites in the world are made of these."

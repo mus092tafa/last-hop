@@ -1,0 +1,104 @@
+id: 187-three-copies
+title: "Three copies"
+topic: "ransomware, the 3-2-1 rule, untouchable backups"
+skills: [data, logs, troubleshooting]
+proves: "Recovers from ransomware with a clean backup and plans copies that survive an attack"
+brief: >
+  Friday, 6:10. All files on files-01 end in `.locked`, and a note demands money. "No problem, we have backups!" The backup disk was connected, so it's locked as well. Is there another copy, and from *before* they came in?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/README.locked: |
+        Your files are encrypted. Pay 3 coins.
+      /srv/disk.log: |
+        Thu 02:14 login admin from 10.99.0.13
+        Thu 02:20 files read: 18000
+        Fri 05:58 backup disk connected
+        Fri 06:01 renamed *.locked: 18000
+        Fri 06:04 backup disk: renamed *.locked: 18000
+  - id: vault-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/list.txt: |
+        Tue 23:00 orders ok
+        Wed 23:00 orders ok
+        Thu 23:00 orders ok
+      /srv/wed.csv: |
+        order,cake
+        1,apple
+        2,plum
+      /srv/thu.csv: |
+        order,cake
+        1,apple
+        2,plum
+        3,cherry
+
+target_connections:
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Read the note"
+    command: "cat /srv/README.locked"
+    match: '(cat|less)\b.*README'
+    expect: 'encrypted'
+    about: "Don't pay. One in five never gets a key, and all the others are on the list of people who pay."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "When did it start?"
+    command: "cat /srv/disk.log"
+    match: '(cat|less|head|grep)\b.*disk\.log'
+    expect: 'Thu 02:14'
+    about: "Locked on Friday at 6:01. But they'd been in the house since *Thursday, 02:14*! And at 02:20 they read everything. So they may also publish it."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Cut the connection to them"
+    command: "sudo iptables -A INPUT -s 10.99.0.13 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.99\.0\.13.*(DROP|REJECT)'
+    about: "First close the door, and then clean up. Otherwise they'll simply do it again."
+  - from: vault-01
+    to: vault-01
+    kind: command
+    label: "Look into the vault"
+    command: "cat /srv/list.txt"
+    match: '(cat|less)\b.*list\.txt'
+    expect: 'Wed 23:00'
+    about: "This copy survived. vault-01 *fetches* the files itself, and files-01 has no key for it. So nobody who breaks in there gets to the vault."
+  - from: files-01
+    to: vault-01
+    kind: command
+    label: "Restore the right evening"
+    command: "scp vault-01:/srv/wed.csv /tmp/orders.csv"
+    match: '^scp\b.*vault-01:/srv/wed\.csv'
+    about: "Wednesday: before they came. On Thursday they could already have changed things, or left something behind."
+  - from: files-01
+    to: vault-01
+    kind: command
+    label: "See what’s missing"
+    command: "scp vault-01:/srv/thu.csv /tmp/thu.csv; diff /tmp/orders.csv /tmp/thu.csv"
+    match: 'diff\b.*thu\.csv'
+    expect: 'cherry'
+    about: "One order. Check such lines by hand and add them."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Write down the rule"
+    command: "echo '3 copies, 2 kinds of storage, 1 out of reach' | tee /tmp/rule.txt"
+    match: '(echo|tee|printf|nano|vim?)\b.*rule'
+    expect: '1 out of reach'
+    about: "The *3-2-1 rule*. Here, the last number saved the company. A backup disk that's always connected is only another folder."

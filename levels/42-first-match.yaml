@@ -1,0 +1,81 @@
+id: 42-first-match
+title: "First come, first served"
+topic: "rule order, iptables -I, line numbers"
+skills: [firewalls, troubleshooting]
+proves: "Finds and repairs firewall rules that are in the wrong order"
+brief: >
+  "But I did open the port!" says your colleague, and they're right: the rule is there. It just never gets a turn. A firewall reads its list from the top and stops at the first rule that fits.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -p tcp --dport 22 -j ACCEPT', '-A INPUT -s 10.10.0.0/24 -p tcp -j DROP', '-A INPUT -p tcp --dport 80 -j ACCEPT'] }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 80
+    kind: timeout
+    label: "Knock on the open port"
+    command: "nc -zv -w 3 web-01 80"
+    about: "Silence, so a firewall drops you."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the rules in order"
+    command: "sudo iptables -L INPUT -n --line-numbers"
+    match: 'iptables\s.*-[LS]'
+    expect: '^3\s+ACCEPT.*dpt:80'
+    about: "Follow a packet from your laptop to port 80. Rule 1? No, that's port 22. Rule 2? It comes from the office, so it fits: dropped. Nobody ever looks at rule 3."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add it at the end again"
+    command: "sudo iptables -A INPUT -s 10.10.0.10 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s+-A\s+INPUT.*ACCEPT'
+    about: "Try what most people try: one more rule, more exact this time. `-A` appends it at the end."
+  - from: laptop
+    to: web-01
+    after: 3
+    port: 80
+    kind: timeout
+    label: "Be none the wiser"
+    command: "nc -zv -w 3 web-01 80"
+    about: "No change. Being more exact doesn't help here. In a routing table the most specific line wins; in a firewall it's the first."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Tidy up"
+    command: "sudo iptables -D INPUT 4"
+    match: 'iptables\s+-D\s+INPUT'
+    about: "Delete a rule by its number. Rules that do nothing only confuse the next person."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Insert it in the right place"
+    command: "sudo iptables -I INPUT 2 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s+-I\s+INPUT.*80.*ACCEPT'
+    about: "`-I` inserts at a position. The new rule becomes number 2, and the DROP moves down."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Knock again"
+    command: "curl -m 3 http://web-01/"
+    about: "Same rules, different order, different result."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check the final list"
+    command: "sudo iptables -L INPUT -n --line-numbers"
+    match: 'iptables\s.*-[LS]'
+    expect: '^2\s+ACCEPT.*dpt:80'
+    about: "First the exceptions, then the big DROP. The old rule for port 80 at the end can go too."

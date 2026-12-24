@@ -1,0 +1,65 @@
+id: 382-exam-iptables
+title: "Exam: the doorman’s list"
+topic: "four firewall jobs without hints"
+skills: [firewalls]
+proves: "Changes and checks firewall rules without help"
+brief: >
+  web-01 has a website and a Redis. Four orders from the boss. For each, *one* line will do, but the order in the list matters.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Nobody may reach Redis from outside, quietly"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 ! -s 127.0.0.1 -j DROP"
+    match: 'iptables\b.*INPUT.*6379.*DROP'
+    about: "`!` turns the condition round: everybody *except* the machine itself."
+  - from: laptop
+    to: web-01
+    after: 1
+    kind: command
+    label: "Prove it"
+    command: "nc -zv -w 3 web-01 6379"
+    match: '^(nc|redis-cli)\b.*web-01'
+    fails: true
+    about: "Silence."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Your laptop may, though (10.10.0.10)"
+    command: "sudo iptables -I INPUT 1 -s 10.10.0.10 -p tcp --dport 6379 -j ACCEPT"
+    match: 'iptables\s+-I\s+INPUT.*10\.10\.0\.10.*ACCEPT'
+    about: "At the *top*, or it'll never get its turn."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Prove that, too"
+    command: "redis-cli -h web-01 ping"
+    match: '^(nc|redis-cli)\b.*web-01'
+    expect: 'PONG|open|succeeded'
+    about: "PONG."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Show the list as commands"
+    command: "sudo iptables -S INPUT"
+    match: 'iptables\s+-S'
+    expect: '10\.10\.0\.10[\s\S]*DROP'
+    about: "Two sentences, in the right order. Passed!"

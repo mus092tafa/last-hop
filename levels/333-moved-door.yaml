@@ -1,0 +1,63 @@
+id: 333-moved-door
+title: "Ticket 21: SSH says “refused”"
+topic: "a service that moved to another port"
+skills: [troubleshooting, ssh, ports]
+proves: "Finds a service that has moved to another port"
+brief: >
+  **Ticket:** "I can't get on to web-01 any more: Connection refused. But the website is running!" It's the same machine. So it's alive. Only this one door has disappeared.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 2222 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try it"
+    command: "ssh -p 22 web-01 hostname"
+    match: '^ssh\b.*web-01'
+    fails: true
+    about: "*Refused*, not silence: the machine is answering, and says nobody's there."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look for other doors"
+    command: "nmap -p 22,80,443,2022,2222 web-01"
+    match: '^nmap\b.*web-01'
+    expect: '2222/tcp\s+open'
+    about: "2222 is open."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Who lives there?"
+    command: "ssh -p 2222 web-01 hostname"
+    match: '^ssh\b.*-p\s*2222.*web-01'
+    expect: 'web-01'
+    about: "SSH. Somebody moved it so that fewer robots knock. That does make the log quieter. But it isn't protection: it took *you* ten seconds as well."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write it down for all time"
+    command: "printf 'Host web-01\\n    Port 2222\\n' >> ~/.ssh/config; tail -n 1 ~/.ssh/config"
+    match: '\.ssh/config'
+    expect: 'Port 2222'
+    about: "And write it into the team's notes. A change that nobody hears about is the next ticket."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "ssh web-01 hostname"
+    match: '^ssh\s+(\w+@)?web-01\s+hostname'
+    expect: 'web-01'
+    about: "As before, without having to think."

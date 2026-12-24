@@ -1,0 +1,107 @@
+id: 200-first-answer-wins
+title: "The first answer wins"
+topic: "DNS cache poisoning, random ports, transaction numbers"
+skills: [dns, packets]
+proves: "Explains cache poisoning and why DNS questions use random ports and numbers"
+brief: >
+  Our DNS server shouts a question into the world: "Where's the bank?" The first answer that fits is believed, and remembered for hours. What if somebody else shouts faster? The log of one such night is on dns, in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+    files:
+      /srv/night.log: |
+        question id=4711 port=5353 bank.lab
+        answer id=1001 port=5353 bank.lab 10.99.0.13 wrong id
+        answer id=1002 port=5353 bank.lab 10.99.0.13 wrong id
+        answer id=1003 port=5353 bank.lab 10.99.0.13 wrong id
+        answer id=4711 port=5353 bank.lab 10.10.0.20 accepted
+        question id=1004 port=5353 bank.lab
+        answer id=1004 port=5353 bank.lab 10.99.0.13 accepted
+        answer id=1004 port=5353 bank.lab 10.10.0.20 too late
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  bank.lab: 10.99.0.13
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for the bank"
+    command: "dig +short bank.lab"
+    match: '^dig\b.*bank\.lab'
+    expect: '10\.99\.0\.13'
+    about: "10.99.0.13. That's not the bank! Our own server says so, and everybody in the office believes it."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Look at the first round"
+    command: "head -n 5 /srv/night.log"
+    match: '(head|cat|less)\b.*night\.log'
+    expect: 'id=4711.*accepted'
+    about: "Each question carries a number (`id`). Somebody sent forged answers with guessed numbers: 1001, 1002, 1003. All wrong. The real one came, and fitted."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Look at the second"
+    command: "tail -n 3 /srv/night.log"
+    match: '(tail|cat|less)\b.*night\.log'
+    expect: '10\.99\.0\.13 accepted[\s\S]*too late'
+    about: "This time the guess was right, and a moment faster. The real answer came too late, and was thrown away."
+  - from: dns
+    to: dns
+    kind: command
+    label: "How hard is it to guess?"
+    command: "echo $((256 * 256))"
+    match: 'echo\b.*256\s*\*\s*256'
+    expect: '^65536\b'
+    about: "65,536 numbers. A computer sends so many packets within a second. That's far too few!"
+  - from: dns
+    to: dns
+    kind: command
+    label: "What stayed the same every time?"
+    command: "grep -c port=5353 /srv/night.log"
+    match: 'grep\b.*5353.*night\.log'
+    expect: '^8\s*$|port=5353'
+    about: "All of them: the server always asked from the same port. If it takes a random port as well, the forger has to guess that, too."
+  - from: dns
+    to: dns
+    kind: command
+    label: "How hard is it now?"
+    command: "echo $((65536 * 28000)) possibilities"
+    match: 'echo\b.*65536\s*\*\s*28000'
+    expect: '^1835008000\b'
+    about: "1.8 billion instead of 65 thousand. In 2008, all DNS servers in the world were changed for this reason, within a few weeks. Signed answers (DNSSEC) help even more."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Throw out the poison"
+    command: "sudo sed -i 's/bank.lab,10.99.0.13/bank.lab,10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "A restart also empties the server's memory."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Visit the bank"
+    command: "curl http://bank.lab/"
+    match: '^curl\b.*bank\.lab'
+    expect: 'Hello from web-01'
+    about: "The right one. And even with a poisoned answer, HTTPS would have warned you: the forger has no certificate for the bank."

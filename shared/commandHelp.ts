@@ -71,6 +71,8 @@ const TOOLS: Record<string, Tool> = {
       '-J': { value: 'host', help: (v) => `jump: connect to ${v} first and hop through it (the network-crossing trick, in one command).` },
       '-f': { help: () => 'go to the background once connected, so you get your prompt back.' },
       '-N': { help: () => "don't start a shell, only keep the connection open (used for tunnels)." },
+      '-R': { value: 'spec', help: (v) => `remote port forward (${v}): a port on the *other* machine is tunnelled back to a port that this machine can reach.` },
+      '-D': { value: 'port', help: (v) => `open a SOCKS proxy on port ${v} here. Programs that use it reach the network as if they ran on the other machine.` },
       '-L': { value: 'spec', help: (v) => `local port forward (${v}): a port on this machine is tunnelled through SSH to a port on the other side.` },
       '-o': { value: 'option', help: (v) => `set an SSH option (\`${v}\`).` },
     },
@@ -99,6 +101,22 @@ const TOOLS: Record<string, Tool> = {
       '-o': { value: 'file', help: (v) => `save the answer to \`${v}\` instead of printing it${v === '/dev/null' ? ' (`/dev/null` throws it away)' : ''}.` },
       '-m': { value: 'seconds', help: (v) => `give up after ${v} seconds. Without it, curl waits about two minutes when a firewall swallows the packets silently.` },
       '--max-time': { value: 'seconds', help: (v) => `give up after ${v} seconds. Without it, curl waits about two minutes when a firewall swallows the packets silently.` },
+      '-u': { value: 'login', help: () => 'log in with this name and password (`name:password`).' },
+      '--socks5-hostname': { value: 'proxy', help: (v) => `go through the SOCKS proxy at ${v}, and let the proxy look up the name too.` },
+      '-c': { value: 'file', help: (v) => `save the cookies you get in ${v} (the "cookie jar").` },
+      '-b': { value: 'cookies', help: (v) => `send cookies: from a file, or written as name=value (${v}).` },
+      '-r': { value: 'range', help: (v) => `only ask for these bytes (${v}).` },
+      '-C': { value: 'offset', help: () => 'continue a download. `-` means: look at the file and go on where it ends.' },
+      '-O': { help: () => 'save it in a file with the same name as on the server.' },
+      '-f': { help: () => 'fail: treat status 400 and higher as an error.' },
+      '-4': { help: () => 'only use IPv4.' },
+      '-6': { help: () => 'only use IPv6.' },
+      '--max-redirs': { value: 'count', help: (v) => `follow at most ${v} redirects.` },
+      '--etag-save': { value: 'file', help: (v) => `keep the page's ETag (its fingerprint) in ${v}.` },
+      '--etag-compare': { value: 'file', help: (v) => `only send the page if its ETag differs from the one in ${v}.` },
+      '--resolve': { value: 'name:port:address', help: (v) => `use this address for the name, only for this request (${v}).` },
+      '--socks5': { value: 'proxy', help: (v) => `go through the SOCKS proxy at ${v}, but look up the name here first.` },
+      '--tls-max': { value: 'version', help: (v) => `behave like an old program that knows no TLS newer than ${v}.` },
       '--cacert': { value: 'file', help: (v) => `trust the certificate authority in \`${v}\` when checking the server's certificate.` },
       '--connect-timeout': { value: 'seconds', help: (v) => `give up if the connection isn't open after ${v} seconds.` },
       '-X': { value: 'method', help: (v) => `use the HTTP method ${v} instead of GET.` },
@@ -124,6 +142,9 @@ const TOOLS: Record<string, Tool> = {
       '-i': { value: 'seconds', help: (v) => `wait ${v} seconds between packets (default 1).` },
       '-W': { value: 'seconds', help: (v) => `wait at most ${v} seconds for each reply.` },
       '-w': { value: 'seconds', help: (v) => `stop after ${v} seconds in total.` },
+      '-s': { value: 'bytes', help: (v) => `put ${v} bytes of data in each packet. Headers add 28 bytes, so the packet is ${Number(v) + 28} bytes long.` },
+      '-t': { value: 'hops', help: (v) => `let the packet live for ${v} hop${v === '1' ? '' : 's'}. Each router takes one away.` },
+      '-M': { value: 'strategy', help: (v) => (v === 'do' ? "`do` forbids routers to cut the packet into pieces, so a packet that's too big fails." : `packet cutting strategy: ${v}.`) },
       '-q': { help: () => 'quiet: only print the summary at the end.' },
     },
     args: ([host]) => (host ? [hostHelp(host)] : []),
@@ -165,6 +186,7 @@ const TOOLS: Record<string, Tool> = {
       '-d': { value: 'database', help: (v) => `**database**: which database on the server to open (\`${v}\`). Without \`-d\`, psql opens the database with the same name as the user.` },
       '-p': { value: 'port', help: (v) => `connect to port ${v} instead of 5432.` },
       '-c': { value: 'sql', help: (v) => `run this one SQL command (\`${v}\`), print the result and quit, instead of opening the \`=>\` prompt.` },
+      '-f': { value: 'file', help: (v) => `run all SQL commands in the file ${v}.` },
       '-l': { help: () => 'list the databases on the server and quit.' },
       '-W': { help: () => 'ask for a password before connecting.' },
     },
@@ -172,6 +194,11 @@ const TOOLS: Record<string, Tool> = {
       ...(db ? [`the database to open (\`${db}\`), same as \`-d ${db}\`.`] : []),
       ...(user ? [`the user to log in as (\`${user}\`), same as \`-U ${user}\`.`] : []),
     ],
+  },
+  pg_dump: {
+    summary: 'pg_dump writes a whole PostgreSQL database as text: the commands that would build it again.',
+    opts: { '-h': { value: 'host', help: (v) => `the machine the database runs on (${v}).` }, '-U': { value: 'user', help: (v) => `log in to the database as ${v}.` }, '--inserts': { help: () => 'write the rows as ordinary INSERT commands, which are easier to read.' } },
+    args: () => [],
   },
   'redis-cli': {
     summary: 'redis-cli sends commands to a Redis server (port 6379), a fast store that keeps its data in memory.',
@@ -184,6 +211,118 @@ const TOOLS: Record<string, Tool> = {
       return [...(cmd ? [verbs[cmd.toLowerCase()] ?? 'the Redis command to run.'] : []), ...rest.map((_, i) => (i === 0 ? 'the name (key).' : 'the value.'))];
     },
   },
+  sleep: { summary: 'sleep does nothing for some seconds. `;` starts the next command afterwards.', opts: {}, args: (args) => args.map((a) => (/^\d/.test(a) ? `how many seconds (${a.replace(';', '')}).` : 'part of the next command.')) },
+  scp: {
+    summary: 'scp copies files between machines through SSH. A place on another machine is written as host:/path.',
+    opts: { '-r': { help: () => 'copy a whole folder.' }, '-J': { value: 'host', help: (v) => `jump: go through ${v} first.` }, '-i': { value: 'file', help: (v) => `use the private key in ${v}.` } },
+    args: (args) => args.map((a, i) => `${i ? 'where the copy goes' : 'the file to copy'}${a.includes(':') ? ` (on ${a.split(':')[0]})` : ' (on this machine)'}.`),
+  },
+  chmod: { summary: 'chmod changes who may read, write or start a file.', opts: {}, args: (args) => args.map((a, i) => (i ? 'the file.' : `${a}: one digit each for the owner, the group and everybody else. 4 is read, 2 is write, 1 is start.`)) },
+  'ssh-keygen': {
+    summary: 'ssh-keygen makes a pair of SSH keys: a private one that stays with you, and a public one (.pub) for the servers.',
+    opts: {
+      '-t': { value: 'type', help: (v) => `the kind of key. ${v} is modern and short.` }, '-f': { value: 'file', help: (v) => `the file of the private key (${v}).` }, '-C': { value: 'comment', help: (v) => `a name to recognise it by (${v}).` },
+      '-N': { value: 'password', help: () => "the password for the key file. '' means none." }, '-q': { help: () => 'quiet.' }, '-l': { help: () => 'show the fingerprint of a key.' },
+    },
+    args: (args) => args.map(() => 'an argument for ssh-keygen.'),
+  },
+  diff: { summary: "diff compares two files and prints the lines that aren't equal. `<` is from the first file, `>` from the second. It prints nothing when they are the same.", opts: {}, args: (args) => args.map((_, i) => (i ? 'the second file.' : 'the first file.')) },
+  mkdir: { summary: 'mkdir makes a folder.', opts: { '-p': { help: () => "also make the folders above it, and don't complain if it exists." } }, args: (args) => args.map((a) => `the new folder ${a}.`) },
+  od: { summary: 'od shows the bytes of a text as numbers.', opts: { '-An': { help: () => 'leave out the line numbers.' }, '-tx1': { help: () => 'one byte at a time, in hexadecimal.' } }, args: (args) => args.map((a) => `the file ${a}.`) },
+  sha256sum: { summary: "sha256sum calculates a file's fingerprint. If one single letter changes, the fingerprint is completely different.", opts: { '-c': { help: () => 'check files against a list of fingerprints.' } }, args: (args) => args.map((a) => `the file (${a}).`) },
+  nginx: { summary: 'nginx is the web server. You normally start it as a service; by hand it can check its settings.', opts: { '-t': { help: () => "test the settings, don't start." }, '-s': { value: 'signal', help: (v) => `send a message to the running nginx (${v}).` } } },
+  sort: {
+    summary: 'sort puts lines in order.',
+    opts: { '-n': { help: () => 'compare as numbers, so 9 comes before 10.' }, '-r': { help: () => 'reverse the order.' }, '-u': { help: () => 'show equal lines only once.' }, '-k': { value: 'column', help: (v) => `sort by column ${v}.` } },
+    args: (args) => args.map((a) => (a.startsWith('/') ? `the file to read (${a}).` : 'part of the next program in the pipe.')),
+  },
+  tr: { summary: 'tr changes or removes single characters.', opts: { '-d': { value: 'characters', help: (v) => `remove these characters (\`${v}\`${v === '\\n' ? ' is the end of a line' : ''}).` } }, args: (args) => args.map(() => 'the characters.') },
+  'iptables-save': { summary: 'iptables-save prints all firewall rules in a form that iptables-restore can read again.', opts: { '-t': { value: 'table', help: (v) => `only the ${v} table.` } }, args: () => [] },
+  'iptables-restore': { summary: 'iptables-restore replaces the firewall rules with the ones in a file.', opts: {}, args: (args) => args.map(() => 'the file with the saved rules.') },
+  cut: {
+    summary: 'cut takes one piece out of every line.',
+    opts: { '-d': { value: 'character', help: (v) => `the character between the pieces (\`${v}\`).` }, '-f': { value: 'number', help: (v) => `which piece to keep (number ${v}).` } },
+    args: (args) => args.map((a) => (a.startsWith('/') ? `the file to read (${a}).` : 'part of the next program in the pipe.')),
+  },
+  haproxy: { summary: 'haproxy is the load balancer. You normally start it as a service; by hand it can check its settings.', opts: { '-c': { help: () => "only check the settings, don't start." }, '-f': { value: 'file', help: (v) => `the settings file (${v}).` } } },
+  pkill: { summary: 'pkill stops programs by name.', opts: { '-f': { help: () => 'compare with the whole command line, not only the name.' } }, args: (args) => args.map((a) => `the text to look for (\`${a}\`).`) },
+  printf: { summary: 'printf prints text exactly as you write it. `\\r\\n` is the line ending that network protocols such as SMTP and HTTP use.', opts: {}, args: (args) => args.map(() => 'the text.') },
+  openssl: {
+    summary: 'openssl is the toolbox for certificates and encryption. `openssl s_client` opens a TLS connection, `openssl x509` reads a certificate.',
+    opts: {
+      '-connect': { value: 'host:port', help: (v) => `the server to connect to (${v}).` },
+      '-in': { value: 'file', help: (v) => `read the certificate from ${v}.` },
+      '-x509': { help: () => 'make a finished certificate, signed by its own key.' },
+      '-newkey': { value: 'type', help: (v) => `make a new key as well (${v}).` },
+      '-sign': { value: 'key', help: (v) => `sign the file with this secret key (${v}).` },
+      '-verify': { value: 'key', help: (v) => `check a signature with this public key (${v}).` },
+      '-signature': { value: 'file', help: (v) => `the signature to check (${v}).` },
+      '-hex': { help: () => 'write it with the digits 0-9 and a-f.' },
+      '-algorithm': { value: 'name', help: (v) => `which kind of key (${v}).` },
+      '-aes-256-cbc': { help: () => 'the way to encrypt: AES with a 256-bit key.' },
+      '-pbkdf2': { help: () => 'make guessing the password slow.' },
+      '-k': { value: 'password', help: () => 'the password.' },
+      '-d': { help: () => 'decrypt.' },
+      '-servername': { value: 'name', help: (v) => `say that you want to visit ${v}. One machine can have certificates for many names.` },
+      '-pubkey': { help: () => 'print the public key inside the certificate.' },
+      '-pubout': { help: () => 'print the public half of the key.' },
+      '-ext': { value: 'name', help: (v) => `print this extra field (${v}).` },
+      '-req': { help: () => 'the input is a request that somebody wants signed.' },
+      '-CA': { value: 'file', help: (v) => `the certificate of the authority that signs (${v}).` },
+      '-CAkey': { value: 'file', help: (v) => `the secret key of the authority (${v}).` },
+      '-CAcreateserial': { help: () => 'start counting the certificates that this authority signs.' },
+      '-copy_extensions': { value: 'how', help: () => 'take the names over from the request.' },
+      '-nodes': { help: () => "don't protect the key file with a password, so nginx can read it." },
+      '-days': { value: 'days', help: (v) => `valid for ${v} days.` },
+      '-subj': { value: 'name', help: (v) => `whom the certificate is for (${v}).` },
+      '-addext': { value: 'text', help: (v) => `more details (${v}). Browsers read the names here.` },
+      '-keyout': { value: 'file', help: (v) => `where the secret key goes (${v}).` },
+      '-out': { value: 'file', help: (v) => `where the certificate goes (${v}).` },
+      '-sha256': { help: () => 'use the SHA-256 method.' },
+      '-hmac': { value: 'key', help: (v) => `mix the secret key (${v}) into the sum. Without the key, nobody can make the same one.` },
+      '-noout': { help: () => "don't print the certificate's code itself." },
+      '-dates': { help: () => 'print from when until when it is valid.' },
+      '-enddate': { help: () => 'print the last day it is valid.' },
+    },
+    args: (args) => args.map((a) => (a === 'x509' ? 'read a certificate (X.509 is the name of the format).' : a === 's_client' ? 'act as a TLS client.' : a === 'req' ? 'make a request for a certificate (or, with -x509, a finished one).' : a === 'rand' ? 'random numbers.' : a === 'genpkey' ? 'make a new secret key.' : a === 'enc' ? 'encrypt or decrypt a file.' : a === 'pkey' ? 'read a private key.' : a === 'dgst' ? 'digest: make a short sum of the text.' : 'an argument for openssl.')),
+  },
+  nmap: {
+    summary: 'nmap tries to connect to many ports of a machine and lists the ones that answer. Only scan machines that you own or may test.',
+    opts: {
+      '-p': { value: 'ports', help: (v) => (v === '-' ? 'try all 65535 ports. Without it, nmap only tries the 1000 most common ones.' : `only try these ports: ${v}.`) },
+      '-p-': { help: () => 'try all 65535 ports. Without it, nmap only tries the 1000 most common ones.' },
+      '-Pn': { help: () => "don't check first whether the machine is up." },
+    },
+    args: (args) => args.map((a) => hostHelp(a)),
+  },
+  getent: {
+    summary: 'getent asks for a name in the same way as ordinary programs do: first the file /etc/hosts, then DNS. (dig skips the file.)',
+    opts: {},
+    args: (args) => args.map((_, i) => (i ? 'the name to look up.' : 'the kind of entry to look for: host names.')),
+  },
+  cat: { summary: 'cat prints a file.', opts: {}, args: (args) => args.map(() => 'the file to print.') },
+  cp: { summary: 'cp copies a file.', opts: {}, args: (args) => args.map((_, i) => (i ? 'where the copy goes. An existing file is replaced.' : 'the file to copy.')) },
+  mv: { summary: 'mv moves a file, or gives it another name.', opts: {}, args: (args) => args.map((_, i) => (i ? 'its new place.' : 'the file to move.')) },
+  wc: { summary: 'wc counts lines, words and letters.', opts: { '-l': { help: () => 'count only the lines.' } }, args: (args) => args.map((a) => `the file to count (${a}).`) },
+  rm: { summary: 'rm deletes a file. There is no way back.', opts: { '-r': { help: () => 'a folder, with everything in it.' }, '-f': { help: () => 'ask nothing, and accept it if the file is already gone.' } }, args: (args) => args.map(() => 'the file to delete.') },
+  ls: { summary: 'ls lists the files in a folder.', opts: { '-l': { help: () => 'long: with owner, size and date.' } }, args: (args) => args.map(() => 'the folder.') },
+  tail: {
+    summary: 'tail prints the end of a file. New lines of a log are added at the end, so this shows what happened last.',
+    opts: { '-n': { value: 'count', help: (v) => `print the last ${v} lines.` }, '-f': { help: () => 'keep going: print new lines as they arrive. Stop with Ctrl+C.' } },
+    args: (args) => args.map(() => 'the file to read.'),
+  },
+  head: { summary: 'head prints the beginning of a file.', opts: { '-n': { value: 'count', help: (v) => `print the first ${v} lines.` } }, args: (args) => args.map(() => 'the file to read.') },
+  grep: {
+    summary: 'grep prints only the lines that contain a text.',
+    opts: {
+      '-c': { help: () => 'count the lines instead of printing them.' },
+      '-v': { help: () => "the other way round: lines that don't contain it." },
+      '-i': { help: () => 'treat upper and lower case as the same.' },
+    },
+    args: (args) => args.map((a, i) => (i ? 'the file to search.' : `the text to look for (\`${a}\`).`)),
+  },
+  awk: { summary: "awk works on columns. `{print $1}` prints the first word of every line; a condition in front, like `$9 == 500`, picks the lines.", opts: {}, args: (args) => args.map((_, i) => (i ? 'the file to read.' : 'what to do with every line.')) },
+  sed: { summary: "sed changes text line by line: `s/old/new/` replaces, `/text/d` deletes lines.", opts: { '-i': { help: () => 'change the file itself instead of printing the result.' } }, args: (args) => args.map((_, i) => (i ? 'the file to read.' : 'the change to make.')) },
   tcpdump: {
     summary: 'tcpdump prints the packets that pass a network card, as they pass. It needs administrator rights, because it shows everything.',
     opts: {
@@ -220,20 +359,28 @@ const TOOLS: Record<string, Tool> = {
     summary: "iptables shows and changes the machine's firewall rules. Packets are checked against the rules from top to bottom.",
     opts: {
       '-t': { value: 'table', help: (v) => `use the ${v} table${v === 'nat' ? ': the rules that rewrite addresses' : ''}.` },
+      '-N': { value: 'chain', help: (v) => `make a new chain of your own, called ${v}.` },
+      '-P': { value: 'chain', help: (v) => `set the policy of the ${v} chain: what happens to packets that no rule matches.` },
+      '-i': { value: 'interface', help: (v) => (v === 'lo' ? 'only packets from `lo`, the loopback: the machine talking to itself.' : `only packets that came in on ${v}.`) },
+      '-m': { value: 'module', help: (v) => (v === 'conntrack' ? 'use connection tracking: the firewall remembers which connections exist.' : `use the extra match \`${v}\`.`) },
+      '--ctstate': { value: 'states', help: () => '`ESTABLISHED` and `RELATED` mean packets of a connection that was already allowed, such as answers.' },
       '-R': { value: 'chain', help: (v) => `replace a rule in the ${v} chain. The number after it says which one.` },
       '-s': { value: 'source', help: (v) => `only packets that come from ${v}.` },
       '-d': { value: 'destination', help: (v) => `only packets that go to ${v}.` },
       '--line-numbers': { help: () => 'number the rules, so you can replace or delete one by its number.' },
+      '--to-ports': { value: 'port', help: (v) => `send the packets to port ${v} on this same machine.` },
       '--to-destination': { value: 'address', help: (v) => `send the packets to ${v} instead.` },
       '-L': { help: () => 'list the rules (of the chain named after it).' },
       '-n': { help: () => 'numeric: show addresses and port numbers without looking up names.' },
+      '-v': { help: () => 'more details: also count the packets that each rule matched.' },
+      '-Z': { help: () => 'set the counters back to zero.' },
       '-A': { value: 'chain', help: (v) => `append a rule to the ${v} chain.` },
       '-D': { value: 'chain', help: (v) => `delete the matching rule from the ${v} chain${v === 'INPUT' ? ' (incoming traffic)' : ''}.` },
       '-p': { value: 'protocol', help: (v) => `only packets of this protocol (${v}).` },
       '--dport': { value: 'port', help: (v) => `only packets going to port ${v}${portName(v)}.` },
       '-j': { value: 'target', help: (v) => `what happens to them: ${({ DROP: '`DROP` throws them away without an answer', REJECT: '`REJECT` blocks them and says so, so the sender sees "refused"', ACCEPT: '`ACCEPT` lets them in', DNAT: '`DNAT` changes where they go', MASQUERADE: "`MASQUERADE` puts this machine's address in place of the sender's" } as Record<string, string>)[v] ?? `\`${v}\``}.` },
     },
-    args: (args) => args.map((a) => (a === 'INPUT' ? 'the chain (rule list) for incoming traffic.' : a === 'PREROUTING' ? 'the chain for packets that just arrived.' : a === 'POSTROUTING' ? 'the chain for packets about to leave.' : /^\d+$/.test(a) ? 'the number of the rule.' : 'an argument for iptables.')),
+    args: (args) => args.map((a) => (a === '!' ? 'the opposite: the next condition must **not** be true.' : a === 'INPUT' ? 'the chain (rule list) for incoming traffic.' : a === 'FORWARD' ? 'the chain for packets that only pass through this machine.' : a === 'OUTPUT' ? 'the chain for packets this machine sends.' : a === 'PREROUTING' ? 'the chain for packets that just arrived.' : a === 'POSTROUTING' ? 'the chain for packets about to leave.' : /^\d+$/.test(a) ? 'the number of the rule.' : 'an argument for iptables.')),
   },
   dig: {
     summary: 'dig asks a DNS server which IP address belongs to a name, and shows the full answer.',
@@ -243,6 +390,8 @@ const TOOLS: Record<string, Tool> = {
     args: (args) =>
       args.map((a) =>
         a.startsWith('@') ? `ask the DNS server at ${a.slice(1)} instead of the one in /etc/resolv.conf.`
+        : a === '+tcp' ? 'use TCP instead of UDP for the question.'
+        : /^\+(time|tries)=/.test(a) ? (a.startsWith('+time') ? 'how many seconds to wait for an answer.' : 'how often to try.')
         : a === '+short' ? 'print only the answer (just the IP).'
         : /^(A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|ANY)$/i.test(a) ? `the record type to ask for (${a.toUpperCase()}${a.toUpperCase() === 'A' ? ' = IPv4 address' : ''}).`
         : `the name to look up.`,
@@ -271,7 +420,7 @@ const TOOLS: Record<string, Tool> = {
   },
   ip: {
     summary: "ip shows and changes the machine's network settings.",
-    opts: {},
+    opts: { '-s': { help: () => 'with statistics: how many packets, and how many errors.' } },
     args: ([obj, verb, net, via, gw]) =>
       /^r/.test(obj ?? '') && verb
         ? [
@@ -299,6 +448,7 @@ const TOOLS: Record<string, Tool> = {
         start: 'start the service. Its port opens again',
         stop: 'stop it. Its port closes, so connections get "refused"',
         restart: 'stop it, then start it again',
+        reload: 'read the settings again without stopping',
         status: 'show whether it runs',
       };
       return [
@@ -327,7 +477,12 @@ function words(line: string): string[] {
   return out;
 }
 
+TOOLS.ip6tables = { ...TOOLS.iptables, summary: "ip6tables is iptables for IPv6. It has rules of its own: what you write in one doesn't count in the other." };
+
 export function explainCommand(line: string): CommandHelp | null {
+  const pause = line.match(/^\s*sleep\s+(\d+)\s*;\s*(.+)$/);
+  const after = pause && explainCommand(pause[2]);
+  if (after) return { ...after, parts: [{ text: `sleep ${pause[1]};`, meaning: `wait ${pause[1]} second${pause[1] === '1' ? '' : 's'}. After the \`;\` comes the next command.` }, ...after.parts] };
   const w = words(line.trim());
   const parts: CommandPart[] = [];
   while (w.length && (w[0] === 'sudo' || /^\w+=/.test(w[0]))) {

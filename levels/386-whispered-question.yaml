@@ -1,0 +1,68 @@
+id: 386-whispered-question
+title: "The whispered question"
+topic: "DNS over HTTPS, who sees your DNS questions"
+skills: [dns, tls]
+proves: "Explains what encrypted DNS hides, and from whom"
+brief: >
+  Websites have been encrypted for years. But before every visit, your computer *shouts* the name through the room: "Where does doctor-for-secret-things.lab live?" DNS is a postcard.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: cafe-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/overheard.txt: |
+        10:01 port53 who is doctor.lab
+        10:01 port443 ????????
+        10:04 port53 who is jobs-elsewhere.lab
+        10:04 port443 ????????
+
+target_connections:
+  - from: cafe-01
+    to: cafe-01
+    kind: command
+    label: "What does the café read?"
+    command: "grep port53 /srv/overheard.txt"
+    match: 'overheard\.txt'
+    expect: 'doctor\.lab[\s\S]*jobs'
+    about: "The doctor, and looking for a new job. The pages themselves (`????`) are secret, but that's hardly any use now."
+  - from: cafe-01
+    to: cafe-01
+    kind: command
+    label: "Put the questions in an envelope, too"
+    command: "sudo sed -i 's/port53 who is .*/port443 ????????/' /srv/overheard.txt; cat /srv/overheard.txt"
+    match: '(sed|nano|vim?|tee)\b.*overheard\.txt'
+    expect: '10:01 port443 \?+\s+10:01 port443'
+    about: "*DNS over HTTPS*: the question looks like any other website visit."
+  - from: cafe-01
+    to: cafe-01
+    after: 2
+    kind: command
+    label: "What does the café know now?"
+    command: "grep -c doctor /srv/overheard.txt || echo nothing about doctors"
+    match: 'grep\b.*doctor.*overheard\.txt'
+    expect: 'nothing about doctors'
+    about: "Zero."
+  - from: cafe-01
+    to: cafe-01
+    kind: command
+    label: "Who knows it instead?"
+    command: "echo 'cafe: no, dns company: everything' | tee /tmp/who.txt"
+    match: '(echo|printf|tee)\b.*(dns|company)'
+    expect: 'everything'
+    about: "The one you ask. Trust hasn't gone away, it has *moved*. Do you know them better than the café?"
+  - from: cafe-01
+    to: cafe-01
+    kind: command
+    label: "And in the office?"
+    command: "echo 'own names like printer.lab: ask the office dns' | tee /tmp/office.txt"
+    match: '(echo|printf|tee)\b.*(office|printer)'
+    expect: 'office'
+    about: "Out there, nobody knows printer.lab. And filters against bad sites no longer work if everybody asks around them. That's why firms like to switch it off. Both sides have good reasons."

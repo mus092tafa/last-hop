@@ -1,0 +1,66 @@
+id: 311-twice-is-no-harm
+title: "Twice does no harm"
+topic: "idempotent scripts, checking before changing"
+skills: [troubleshooting, firewalls]
+proves: "Writes setup steps that can safely run again"
+brief: >
+  The setup script broke off in the middle. May you simply start it again? With most scripts: better not. They'd do half the things *twice*. A good script doesn't say "add a rule", but "make sure that this rule is there".
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/hosts.add: |
+        10.10.0.40 store.lab
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The careless way, twice"
+    command: "echo limit=5 >> /tmp/app.conf; echo limit=5 >> /tmp/app.conf; cat /tmp/app.conf"
+    match: '>>\s*/tmp/app\.conf'
+    expect: 'limit=5\s+limit=5'
+    about: "Now it's in there twice. Harmless today. With `count=count+1` it wouldn't be."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Clean up"
+    command: "echo limit=5 > /tmp/app.conf; cat /tmp/app.conf"
+    match: '[^>]>\s*/tmp/app\.conf'
+    expect: '^limit=5\s*$'
+    about: "One line again."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Look first, then add"
+    command: "grep -q limit=5 /tmp/app.conf || echo limit=5 >> /tmp/app.conf; cat /tmp/app.conf"
+    match: 'grep\s+-q.*\|\|.*app\.conf'
+    expect: '^limit=5\s*$'
+    about: "\"Is it there? *Or else* write it.\" Run it as often as you like: it stays at one line. The word for that is **idempotent**."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "A route: add, twice"
+    command: "sudo ip route add 10.50.0.0/24 via 10.10.0.10; sudo ip route add 10.50.0.0/24 via 10.10.0.10"
+    match: 'ip\s+route\s+add\s+10\.50'
+    expect: 'File exists'
+    about: "The second time: `File exists`, an error, and a strict script stops right there."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "A route: the calm way"
+    command: "sudo ip route replace 10.50.0.0/24 via 10.10.0.10; sudo ip route replace 10.50.0.0/24 via 10.10.0.10 && echo calm"
+    match: 'ip\s+route\s+replace\s+10\.50'
+    expect: '^calm\s*$'
+    about: "`replace`: \"make sure that it's like this\". Whether it was there before doesn't matter. With files, there's `mkdir -p`, and in SQL, `CREATE TABLE IF NOT EXISTS`. Look for the calm version."

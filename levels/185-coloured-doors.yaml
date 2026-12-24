@@ -1,0 +1,90 @@
+id: 185-coloured-doors
+title: "Coloured doors"
+topic: "VLANs, access ports and trunks"
+skills: [packets, troubleshooting]
+proves: "Reads a switch configuration and finds a port in the wrong VLAN"
+brief: >
+  One switch, 48 sockets, and three groups that must not see each other: staff, guests and cameras. Three switches? No, one with *colours*. A packet that enters by a green door only gets out by green doors. The colours are called VLANs, and they're simply numbers.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/switch.txt: |
+        port=01 mode=access vlan=10 # reception
+        port=02 mode=access vlan=10 # accounting
+        port=03 mode=access vlan=20 # guest wifi
+        port=04 mode=access vlan=30 # camera entrance
+        port=05 mode=access vlan=20 # new desk of Kim
+        port=48 mode=trunk vlan=10,30 # to the switch upstairs
+      /srv/vlans.txt: |
+        10 staff
+        20 guests
+        30 cameras
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Learn the colours"
+    command: "cat /srv/vlans.txt"
+    match: '(cat|less)\b.*vlans\.txt'
+    expect: '20 guests'
+    about: "Three numbers, three groups."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Find the doors of the staff"
+    command: "grep vlan=10 /srv/switch.txt"
+    match: 'grep\b.*10.*switch\.txt'
+    expect: 'reception[\s\S]*accounting'
+    about: "`access` means: one computer, one colour. The computer doesn't know anything about it."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Kim can’t reach the printer"
+    command: "grep Kim /srv/switch.txt"
+    match: 'grep\b.*(Kim|05).*switch\.txt'
+    expect: 'vlan=20'
+    about: "Kim got a new desk. The cable is fine, and the light is on. But the port is 20: Kim sits with the *guests*. Before, that socket was used in the waiting room."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Paint the door in the right colour"
+    command: "sudo sed -i '/Kim/s/vlan=20/vlan=10/' /srv/switch.txt"
+    match: '(sed|nano|vim?)\b.*switch\.txt'
+    about: "No cable was moved, and nobody had to stand up."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The guests upstairs have no wifi"
+    command: "grep trunk /srv/switch.txt"
+    match: 'grep\b.*(trunk|48).*switch\.txt'
+    expect: 'vlan=10,30'
+    about: "A `trunk` carries several colours over one cable. Each packet gets a small label with its number, so that the other switch can sort them again. Only 10 and 30 are allowed here, and guests are 20."
+  - from: desk-01
+    to: desk-01
+    after: 4
+    kind: command
+    label: "Let them through"
+    command: "sudo sed -i '/trunk/s/vlan=10,30/vlan=10,20,30/' /srv/switch.txt; grep trunk /srv/switch.txt"
+    match: '(sed|nano|vim?)\b.*switch\.txt'
+    expect: '10,20,30'
+    about: "When \"one group\" has no network on \"one floor\", look at the trunk. It's nearly always a missing number."
+  - from: desk-01
+    to: desk-01
+    after: 4
+    kind: command
+    label: "Check everything once more"
+    command: "grep -c vlan=20 /srv/switch.txt"
+    match: 'grep\b.*vlan=20.*switch\.txt'
+    expect: '^1\s*$|guest wifi'
+    about: "1: only the guest wifi is left with the guests. And if a guest wants to talk to the staff? Then the packet has to go through a router, and there stands a firewall."

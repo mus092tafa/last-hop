@@ -1,0 +1,111 @@
+id: 328-exam-builder
+title: "Exam: the builder"
+topic: "building a service from a description"
+skills: [http, firewalls, dns]
+proves: "Turns a written wish into a working, protected service"
+brief: >
+  **The wish:** "http://tea.lab should show *Tea house*. On /api, visitors should get what app-01 (10.20.0.31) answers. And nobody but front-01 may talk to app-01's port 80." front-01 is 10.10.0.20. Everything's installed, and nothing's set up.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # your work
+  - id: other-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30, backend: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "fresh from the app\n"; }
+        }
+
+dns_records:
+  old.lab: 10.10.0.99
+
+target_connections:
+  - from: dns
+    to: dns
+    kind: command
+    label: "The name"
+    command: "echo 'host-record=tea.lab,10.10.0.20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "A name that leads to front-01."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The website and the api"
+    command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location / { return 200 \"Tea house\\\\n\"; }\\n    location /api { proxy_pass http://10.20.0.31; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Two locations are enough."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Switch it on"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "First check, then start."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The guard"
+    command: "sudo iptables -A INPUT -p tcp --dport 80 ! -s 10.20.0.20 -j DROP"
+    match: 'iptables\b.*INPUT.*(DROP|REJECT)'
+    go: ["ssh front-01","ssh app-01"]
+    about: "\"Nobody but front-01.\""
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Check wish one"
+    command: "curl http://tea.lab/"
+    match: '^curl\b.*tea\.lab/?(\s|$)'
+    expect: 'Tea house'
+    about: "Tea house."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Check wish two"
+    command: "curl http://tea.lab/api"
+    match: '^curl\b.*tea\.lab/api'
+    expect: 'fresh from the app'
+    about: "From the app."
+  - from: other-01
+    to: app-01
+    after: 4
+    kind: command
+    label: "Check wish three"
+    command: "curl -m 3 http://10.20.0.31/"
+    match: '^(curl|nc)\b.*10\.20\.0\.31'
+    fails: true
+    about: "Silence for everybody else. Three wishes, three proofs. Passed!"

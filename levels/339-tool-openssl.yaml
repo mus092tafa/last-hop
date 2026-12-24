@@ -1,0 +1,73 @@
+id: 339-tool-openssl
+title: "Toolbox: the locksmith’s case"
+topic: "openssl: random numbers, fingerprints, certificates"
+skills: [tls]
+proves: "Uses openssl for everyday tasks with keys and certificates"
+brief: >
+  `openssl` is a case with a hundred drawers. Its words are odd, and nobody knows all of them by heart. Five drawers are enough for ordinary days.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: box-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/letter.txt: |
+        Meet me at the bakery
+
+target_connections:
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "A good password"
+    command: "openssl rand -hex 16"
+    match: 'openssl\s+rand'
+    expect: '^[0-9a-f]{32}\s*$'
+    about: "32 characters of pure chance. Never think up a secret yourself; people are terribly predictable."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "A fingerprint"
+    command: "openssl dgst -sha256 /srv/letter.txt"
+    match: 'openssl\s+dgst\s+-sha256\s+/srv'
+    expect: '[0-9a-f]{64}'
+    about: "The same as `sha256sum`: if a single letter changes, everything changes."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Lock a file"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -pass pass:tea -in /srv/letter.txt -out /tmp/letter.enc; ls /tmp"
+    match: 'openssl\s+enc\b(?!.*-d\b)'
+    expect: 'letter\.enc'
+    about: "`-in`, `-out`, and a password. `-pbkdf2` makes guessing slow."
+  - from: box-01
+    to: box-01
+    after: 3
+    kind: command
+    label: "Open it again"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:tea -in /tmp/letter.enc"
+    match: 'openssl\s+enc\b.*-d\b'
+    expect: 'Meet me at the bakery'
+    about: "`-d` *decrypt*."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Make a certificate"
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=box.lab -addext subjectAltName=DNS:box.lab -keyout /tmp/box.key -out /tmp/box.crt"
+    match: 'openssl\s+req\b.*-x509'
+    about: "Self-signed, for 30 days: enough for practising."
+  - from: box-01
+    to: box-01
+    after: 5
+    kind: command
+    label: "Read a certificate"
+    command: "openssl x509 -noout -subject -dates -in /tmp/box.crt"
+    match: 'openssl\s+x509\b.*box\.crt'
+    expect: 'box\.lab[\s\S]*notAfter'
+    about: "For whom, from when, until when. If it's on another machine, `openssl s_client -connect name:443` fetches it. Those are the five drawers."

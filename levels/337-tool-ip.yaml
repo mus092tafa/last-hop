@@ -1,0 +1,88 @@
+id: 337-tool-ip
+title: "Toolbox: roads and addresses"
+topic: "the ip command: addr, route, neigh"
+skills: [addressing, routing]
+proves: "Reads and changes addresses and routes with ip"
+brief: >
+  `ip` is the one command for everything below the programs: *Who am I? Who are my neighbours? Which way do my packets go?* Three questions, three little words behind it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.20.0.20 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Who am I?"
+    command: "ip addr"
+    match: '^ip\s+(a|addr|address)\s*(show)?\s*$'
+    expect: 'inet 10\.10\.0\.10/24'
+    about: "Look for `inet`: your address, and after the `/` the size of your network. `lo` is only you talking to yourself."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which ways do I know?"
+    command: "ip route"
+    match: '^ip\s+r(oute)?\s*(show)?\s*$'
+    expect: '10\.10\.0\.0/24 dev'
+    about: "Each line: *goal*, `via` *next stop*, `dev` *through which cable*. `default` is for everything else."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Add a way"
+    command: "sudo ip route add 10.20.0.0/24 via 10.10.0.20"
+    match: 'ip\s+route\s+(add|replace)\s+10\.20\.0\.0/24\s+via\s+10\.10\.0\.20'
+    about: "Read it aloud: \"To 10.20.0.0/24, by way of 10.10.0.20.\""
+  - from: laptop
+    to: laptop
+    after: 3
+    kind: command
+    label: "Which way would this packet take?"
+    command: "ip route get 10.20.0.30"
+    match: '^ip\s+route\s+get\s+10\.20\.0\.30'
+    expect: 'via 10\.10\.0\.20'
+    about: "Don't work it out in your head, *ask*. This is the best friend in any routing trouble."
+  - from: laptop
+    to: files-01
+    after: 3
+    kind: command
+    label: "Try it"
+    command: "ping -c 1 10.20.0.30"
+    match: '^ping\b.*10\.20\.0\.30'
+    expect: '1 received'
+    about: "It works."
+  - from: laptop
+    to: laptop
+    after: 5
+    kind: command
+    label: "Whom have I met?"
+    command: "ip neigh"
+    match: '^ip\s+n(eigh)?'
+    expect: '10\.10\.0\.20'
+    about: "Your neighbours with their hardware addresses. files-01 isn't there: you've never met. You only know the router who carries things to it."
+  - from: laptop
+    to: laptop
+    after: 6
+    kind: command
+    label: "Take the way out again"
+    command: "sudo ip route del 10.20.0.0/24"
+    match: 'ip\s+route\s+del\s+10\.20\.0\.0/24'
+    about: "`add`, `del`, `replace`. All of this is gone after a restart. That's good for trying things out, and a trap for everything else."

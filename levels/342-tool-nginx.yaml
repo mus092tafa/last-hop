@@ -1,0 +1,90 @@
+id: 342-tool-nginx
+title: "Toolbox: reading an nginx file"
+topic: "server, listen, location, and testing changes"
+skills: [http]
+proves: "Reads and extends an nginx settings file"
+brief: >
+  Half the levels in this game have an nginx file in them. It consists of boxes in boxes. If you can read three words, you can read them all: `server`, `listen`, `location`.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+        
+            location / {
+                return 200 "Welcome\n";
+            }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read it"
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '^(cat|less)\b.*site\.conf'
+    expect: 'location / \{'
+    about: "`server { }` is *one* website. `listen` is its door. `location` says what happens at which address. Every setting ends with `;`, and every box with `}`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See what it does"
+    command: "curl http://web-01/; curl http://web-01/whatever"
+    match: '^curl\b.*web-01'
+    expect: 'Welcome\s+Welcome'
+    about: "`location /` fits *everything* that begins with a slash, so really everything."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add a second address"
+    command: "sudo sed -i 's#    location / {#    location /tea { return 200 \"Tea\\\\n\"; }\\n&#' /etc/nginx/conf.d/site.conf; cat /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    expect: 'location /tea'
+    about: "(`&` in sed is \"what you found\".) The more exact address wins."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Is it there already?"
+    command: "curl http://web-01/tea"
+    match: '^curl\b.*web-01/tea'
+    expect: 'Welcome'
+    about: "\"Welcome\". No! nginx only reads its file when you *tell* it to."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Test, then load"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'nginx\s+-t.*reload'
+    about: "`-t` finds typos and tells you the line. `reload` changes over without anybody being thrown out."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Now"
+    command: "curl http://web-01/tea"
+    match: '^curl\b.*web-01/tea'
+    expect: '^Tea'
+    about: "Tea."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Where does it tell you things?"
+    command: "tail -n 1 /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: 'GET /tea'
+    about: "Who, when, what, which code. The faults are next door, in `error.log`. Change, test, load, look, read the log: that's the whole craft."

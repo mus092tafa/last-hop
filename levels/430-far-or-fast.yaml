@@ -1,0 +1,66 @@
+id: 430-far-or-fast
+title: "Far or fast"
+topic: "2.4 and 5 GHz wifi, range against speed"
+skills: [packets]
+proves: "Chooses the right wifi band for a place"
+brief: >
+  Your router has two radios: a deep voice (2.4 GHz) and a high one (5 GHz). You hear a neighbour's party in the same way: through the wall comes only the *bass*.
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: wifi-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/rooms.txt: |
+        kitchen low=60 high=600
+        bedroom low=50 high=200
+        cellar low=30 high=0
+
+target_connections:
+  - from: wifi-01
+    to: wifi-01
+    kind: command
+    label: "Measure in every room"
+    command: "cat /srv/rooms.txt"
+    match: '^(cat|less)\b.*rooms\.txt'
+    expect: 'cellar low=30 high=0'
+    about: "In the kitchen, right beside the router, the high one is ten times as fast. In the cellar, there's nothing left of it."
+  - from: wifi-01
+    to: wifi-01
+    kind: command
+    label: "Where does only the low one work?"
+    command: "grep 'high=0' /srv/rooms.txt"
+    match: 'grep\b.*rooms\.txt'
+    expect: '^cellar[^\n]*\s*$'
+    about: "The cellar. Better 30 than nothing."
+  - from: wifi-01
+    to: wifi-01
+    kind: command
+    label: "A film needs 25. Where will it run?"
+    command: "grep -c low= /srv/rooms.txt"
+    match: 'grep\s+-c\b.*rooms\.txt'
+    expect: '^3'
+    about: "In all three, if the phone picks the right voice. Many phones cling to the wrong one, until you switch the wifi off and on."
+  - from: wifi-01
+    to: wifi-01
+    kind: command
+    label: "A second box, by radio"
+    command: "echo $((200 / 2)) left, by cable still 200"
+    match: 'echo\b.*200\s*/\s*2'
+    expect: '^100'
+    about: "A repeater has to hear and repeat everything, on the same air. That costs *half*. With a cable behind it, it doesn't."
+  - from: wifi-01
+    to: wifi-01
+    kind: command
+    label: "The best advice"
+    command: "echo 'whatever does not move gets a cable' | tee /tmp/advice.txt"
+    match: '(echo|printf|tee)\b.*gets.*cable'
+    expect: 'cable'
+    about: "The TV, the computer on the desk, the console. Then the air belongs to those who really walk about."

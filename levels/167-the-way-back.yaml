@@ -1,0 +1,95 @@
+id: 167-the-way-back
+title: "The way back"
+topic: "safe changes: copy, compare, test, roll back"
+skills: [troubleshooting, http]
+proves: "Changes a live server with a copy, a comparison, a test and a way back"
+brief: >
+  "Just a tiny change." Those four words come before most outages. Pilots have a checklist for each take-off, even after twenty years. Here is one for changing a server: copy, change, compare, test, look, and if necessary, back.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+            location /cart { return 200 "Your cart\n"; }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Copy"
+    command: "cp /etc/nginx/conf.d/site.conf /tmp/site.conf.before"
+    match: 'cp\b.*site\.conf\s+\S+'
+    about: "Two seconds that you'll be thankful for one day."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Change"
+    command: "sudo sed -i 's#<h1>Shop</h1>#<h1>Spring sale!</h1>#; s#location /cart#location /basket#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The sale needs a new headline. The colleague's command does a little more than that..."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare"
+    command: "diff /tmp/site.conf.before /etc/nginx/conf.d/site.conf"
+    match: 'diff\b.*site\.conf'
+    expect: 'basket'
+    about: "Two lines have changed, and you wanted one! /cart has a new name. Imagine that you overlook it."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "The test says ok. It only checks the grammar, and not whether it makes sense."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Look, as a customer"
+    command: "curl http://web-01/ http://web-01/cart"
+    match: '^curl\b.*web-01.*/cart'
+    expect: 'Spring sale[\s\S]*Spring sale'
+    about: "The headline is right, but where's the cart? Always look at more than the thing you changed."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Back"
+    command: "sudo cp /tmp/site.conf.before /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: 'cp\b.*before.*site\.conf'
+    about: "No searching under pressure, and no repairing of the repair. Go back to what worked."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Look again"
+    command: "curl http://web-01/ http://web-01/cart"
+    match: '^curl\b.*web-01.*/cart'
+    expect: 'Shop[\s\S]*Your cart'
+    about: "Everything as before. Now you have all the time in the world to do it properly."
+  - from: web-01
+    to: web-01
+    after: 7
+    kind: command
+    label: "Change only what you wanted"
+    command: "sudo sed -i 's#<h1>Shop</h1>#<h1>Spring sale!</h1>#' /etc/nginx/conf.d/site.conf; diff /tmp/site.conf.before /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: 'site\.conf.*'
+    expect: 'Spring sale'
+    about: "One line in the comparison. That's it."

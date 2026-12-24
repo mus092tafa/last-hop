@@ -1,0 +1,79 @@
+id: 32-smtp-by-hand
+title: "Dear server"
+topic: SMTP commands, text protocols, forged senders
+skills: [packets, ports]
+proves: Speaks SMTP by hand and explains why sender addresses can be forged
+brief: >
+  Mail, web pages and many other things travel as plain lines of text. So you can play the mail program yourself: say hello, name a sender, write a letter, and see how much a mail server believes.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: smtpd, port: 25 }
+
+target_connections:
+  - from: laptop
+    to: mail-01
+    kind: command
+    label: "Let the server speak first"
+    command: "nc -w 2 mail-01 25"
+    match: '^nc\b.*25'
+    expect: '^220 mail-01'
+    about: "In HTTP you start. In SMTP the server greets you. `-w 2` hangs up after two silent seconds."
+  - from: laptop
+    to: mail-01
+    kind: command
+    label: "Say hello"
+    command: "printf 'HELO laptop\\r\\nQUIT\\r\\n' | nc mail-01 25"
+    match: 'HELO|EHLO'
+    expect: '^250 mail-01'
+    about: "`printf` writes the lines, and the pipe sends them. Every answer starts with a number: 2xx is good, like in HTTP."
+  - from: laptop
+    to: mail-01
+    kind: command
+    label: "Say something odd"
+    command: "printf 'GOOD MORNING\\r\\nQUIT\\r\\n' | nc mail-01 25"
+    match: 'nc\b.*25'
+    expect: '^502'
+    about: "The server only knows a few words. 5xx means: no, and don't try again."
+  - from: laptop
+    to: mail-01
+    kind: command
+    label: "Send a letter"
+    command: "printf 'HELO laptop\\r\\nMAIL FROM:<me@office.lab>\\r\\nRCPT TO:<kim@office.lab>\\r\\nDATA\\r\\nSubject: Lunch?\\r\\n\\r\\nAt twelve.\\r\\n.\\r\\nQUIT\\r\\n' | nc mail-01 25"
+    match: 'MAIL FROM.*RCPT TO.*DATA'
+    expect: 'queued'
+    about: "Sender, recipient, then `DATA` and the letter. A dot on its own line ends it."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Open the mailbox"
+    command: "cat /var/mail/inbox"
+    match: '/var/mail/'
+    expect: 'Subject: Lunch'
+    about: "On mail-01, your letter has arrived."
+  - from: laptop
+    to: mail-01
+    kind: command
+    label: "Pretend to be the boss"
+    command: "printf 'HELO laptop\\r\\nMAIL FROM:<boss@office.lab>\\r\\nRCPT TO:<kim@office.lab>\\r\\nDATA\\r\\nFrom: The Boss\\r\\nSubject: Day off\\r\\n\\r\\nEverybody go home.\\r\\n.\\r\\nQUIT\\r\\n' | nc mail-01 25"
+    match: 'MAIL FROM:<boss'
+    expect: 'queued'
+    about: "Nobody checks the sender. SMTP is from a time when everybody on the network knew each other. That's why SPF, DKIM and DMARC records in DNS were added later. Only try this on your own machines."
+  - from: mail-01
+    to: mail-01
+    after: 6
+    kind: command
+    label: "See how real it looks"
+    command: "grep -c Subject /var/mail/inbox"
+    match: '/var/mail/'
+    expect: '^2$'
+    about: "Two letters, and nothing in them shows which one was a lie."

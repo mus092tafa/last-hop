@@ -1,0 +1,69 @@
+id: 314-cancelled-before-ordered
+title: "Cancelled before it was ordered"
+topic: "messages out of order, sequence numbers"
+skills: [data, scaling]
+proves: "Handles messages that arrive in the wrong order"
+brief: >
+  The customer orders a cake, and cancels it a second later. The two messages take different ways, and the cancellation arrives *first*. "I don't know this order", says the bakery, and throws it away. Then the order arrives. The cake is baked.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "First comes number 2"
+    command: "redis-cli -h cache-01 set order:8:nr 2; redis-cli -h cache-01 set order:8 cancelled"
+    match: 'redis-cli\b.*set\s+order:8\s+cancelled'
+    expect: 'OK'
+    about: "Each message has a number from the sender. This is number 2: *cancelled*. We don't throw it away, we write it down, although we've never heard of the order."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Then comes number 1: “ordered”"
+    command: "redis-cli -h cache-01 get order:8:nr"
+    match: 'redis-cli\b.*get\s+order:8:nr'
+    expect: '2'
+    about: "Before you believe it, look: which number did we last see? 2."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Is it newer?"
+    command: "echo $((1 > 2)) means: throw it away"
+    match: 'echo\b.*1\s*>\s*2'
+    expect: '^0\b'
+    about: "The shell can compare as well: 1 is yes, and 0 is *no*. 1 isn't greater than 2, so the message is older than what we know, so it goes in the bin."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "What’s true now?"
+    command: "redis-cli -h cache-01 get order:8"
+    match: 'redis-cli\b.*get\s+order:8\s*$'
+    expect: 'cancelled'
+    about: "\"cancelled\". No cake, no trouble."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Why not use the time?"
+    command: "echo 'clock A 10:00:02, clock B 09:59:58' | tee /tmp/clocks.txt"
+    match: '(echo|printf|tee)\b.*clock'
+    expect: 'clock'
+    about: "Because every machine has its own clock, and none is quite right. A few seconds are enough for \"before\" and \"after\" to be swapped. Counting is safer than looking at the clock."

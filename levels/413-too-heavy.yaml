@@ -1,0 +1,93 @@
+id: 413-too-heavy
+title: "413: too heavy for the letterbox"
+topic: "upload limits in a chain of servers"
+skills: [troubleshooting, http]
+proves: "Finds which server in a chain rejects a large upload"
+brief: >
+  Level 413 is about 413: *too large*. **Ticket:** "Small pictures can be uploaded, large ones can't." There are two servers one behind the other, and each has a letterbox of its own. Which is the narrow one?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            client_max_body_size 1k;
+            location / { proxy_pass http://10.20.0.31; }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            client_max_body_size 1m;
+            location / { return 200 "Thank you for the picture\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "A small picture"
+    command: "curl -d small http://front-01/"
+    match: '^curl\b.*-d.*front-01'
+    expect: 'Thank you'
+    about: "Thank you."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Make a large one"
+    command: "printf '%02000d' 7 > /tmp/big.txt; wc -c /tmp/big.txt"
+    match: 'big\.txt'
+    expect: '^2000'
+    about: "2000 bytes: a tiny picture, but big enough for our letterbox."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "And send it"
+    command: "curl -i -d @/tmp/big.txt http://front-01/"
+    match: '^curl\b.*big\.txt.*front-01'
+    expect: '413'
+    about: "413."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Did the app ever see it?"
+    command: "grep client_max /etc/nginx/conf.d/site.conf"
+    match: 'client_max.*site\.conf|(cat|less)\b.*site\.conf'
+    expect: 'client_max_body_size 1k'
+    about: "1k, at the *reception*. The app would take up to 1m, but it never got asked."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Widen it, but not endlessly"
+    command: "sudo sed -i 's/client_max_body_size 1k/client_max_body_size 1m/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The same size as behind it. Without any limit, a single visitor could fill up your disk."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "curl -d @/tmp/big.txt http://front-01/"
+    match: '^curl\b.*big\.txt.*front-01'
+    expect: 'Thank you for the picture'
+    about: "Thank you for the picture. In a chain, the *narrowest* place always wins, whether it's size, time or speed."

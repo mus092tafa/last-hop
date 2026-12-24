@@ -1,0 +1,102 @@
+id: 81-copy-in-a-drawer
+title: "The copy in the drawer"
+topic: "database backups over the network, restoring"
+skills: [data, troubleshooting]
+proves: "Backs up a database over the network and proves that the backup can be restored"
+brief: >
+  A replica copies everything, also your mistakes, and within milliseconds. Against mistakes you need something slower: a backup. And a backup that nobody has ever restored is only a hope.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Make a table"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE customers (id int, name text)\""
+    match: '^psql\b.*create table customers'
+    expect: 'CREATE TABLE'
+    about: "A place for customers, with a number and a name."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Add three customers"
+    command: "psql -h db-01 -U app -c \"INSERT INTO customers VALUES (1, 'Alex'), (2, 'Kim'), (3, 'Sam')\""
+    match: '^psql\b.*insert into customers'
+    expect: 'INSERT 0 \d'
+    about: "`INSERT 0 3`: three rows are in."
+  - from: app-01
+    to: db-01
+    after: 2
+    kind: command
+    label: "Make a backup"
+    command: "pg_dump -h db-01 -U app --inserts app > /tmp/backup.sql"
+    match: '^pg_dump\b.*db-01.*>\s*/tmp/backup\.sql'
+    about: "The whole database travels over the network into a file on another machine. A backup on the same disk would die with it."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Look inside"
+    command: "grep INSERT /tmp/backup.sql"
+    match: '(grep|cat|less|head|tail)\b.*/tmp/backup\.sql'
+    expect: 'Alex'
+    about: "It's ordinary text: the commands that build the table again. Check this each time. Many people have found out too late that their backups were empty files."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Make the mistake of your life"
+    command: "psql -h db-01 -U app -c \"DROP TABLE customers\""
+    match: '^psql\b.*drop table customers'
+    expect: 'DROP TABLE'
+    about: "You thought this was the test system."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Look for the customers"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM customers\""
+    match: '^psql\b.*select.*customers'
+    expect: 'does not exist'
+    about: "The table does not exist. A replica would have dropped it too."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Bring them back"
+    command: "psql -h db-01 -U app -f /tmp/backup.sql"
+    match: '^psql\b.*-f\s*/tmp/backup\.sql'
+    expect: 'CREATE TABLE'
+    about: "`-f` runs all commands in the file."
+  - from: app-01
+    to: db-01
+    after: 7
+    kind: command
+    label: "Count them"
+    command: "psql -h db-01 -U app -c \"SELECT count(*) FROM customers\""
+    match: '^psql\b.*count'
+    expect: '\b3\b'
+    about: "Three. What came in after the backup is lost, so ask yourself how many hours of work you could lose. That's how often you need a backup."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Guard the copy"
+    command: "chmod 600 /tmp/backup.sql"
+    match: 'chmod\s+\S*00\s+/tmp/backup\.sql'
+    about: "The file holds every customer. Nobody else on this machine may read it. Stolen backups are as bad as stolen databases, and easier to steal."

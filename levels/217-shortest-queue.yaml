@@ -1,0 +1,86 @@
+id: 217-shortest-queue
+title: "The shortest queue"
+topic: "least connections, uneven work, head counts"
+skills: [scaling, logs]
+proves: "Chooses between round robin and least connections by looking at the work"
+brief: >
+  Three checkouts. A friendly employee sends customers to them in turn: one, two, three, one, two, three. Quite fair! But at checkout two, somebody is paying with a bag full of coins. Our load balancer is that employee.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/round.txt: |
+        web-1 busy=4
+        web-2 busy=61
+        web-3 busy=5
+      /srv/slow.log: |
+        web-2 /report 9000 ms
+        web-1 /cake 40 ms
+        web-2 /report 8800 ms
+        web-3 /cake 35 ms
+        web-2 /cake 7200 ms
+      /srv/least.txt: |
+        web-1 busy=23
+        web-2 busy=24
+        web-3 busy=23
+      /srv/lb.cfg: |
+        balance roundrobin
+
+target_connections:
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Look at the checkouts"
+    command: "cat /srv/round.txt"
+    match: '(cat|less|sort)\b.*round\.txt'
+    expect: 'web-2 busy=61'
+    about: "4, 61 and 5. Each got the *same number* of customers, and still web-2 is drowning."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Find the bag of coins"
+    command: "grep web-2 /srv/slow.log"
+    match: 'grep\b.*(web-2|report).*slow\.log'
+    expect: '/report 9000'
+    about: "Two reports of nine seconds. And the poor person who only wanted a cake waits for 7 seconds behind them."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Give the employee another rule"
+    command: "sudo sed -i 's/roundrobin/leastconn/' /srv/lb.cfg; cat /srv/lb.cfg"
+    match: '(sed|nano|vim?)\b.*lb\.cfg'
+    expect: 'leastconn'
+    about: "`leastconn`: \"Go where the *fewest* are standing.\" The employee needn't know who has coins. The queue shows it."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Look again"
+    command: "cat /srv/least.txt"
+    match: '(cat|less|sort)\b.*least\.txt'
+    expect: 'web-2 busy=24'
+    about: "23, 24, 23."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Careful: the broken checkout"
+    command: "echo $((5000 / 1)) errors per second"
+    match: 'echo\b.*5000\s*/\s*1\b'
+    expect: '^5000\b'
+    about: "A server that answers *every* request with an error, within 1 ms, always has the shortest queue! So it attracts all the customers. Never use this rule without a health check."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "And with many employees?"
+    command: "echo $((3 - 1)) random queues, take the shorter one"
+    match: 'echo\b.*3\s*-\s*1'
+    expect: '^2\b'
+    about: "If 20 load balancers all run to the same shortest queue, it's the longest a moment later. A well-known trick: look at just *two* random ones, and take the better. It's almost as good, and nobody has to know everything."

@@ -1,0 +1,97 @@
+id: 191-one-address-many-places
+title: "One address, many places"
+topic: "anycast, nearest route, moving traffic away"
+skills: [routing, scaling]
+proves: "Explains how the same address can live in many cities, and what happens when one fails"
+brief: >
+  The name server 1.1.1.1 answers in Berlin within 5 ms, and in Tokyo as well. Light isn't that fast! There isn't *one* computer with this address, but hundreds. In our lab there are two: both have 10.50.0.1, and the routers simply choose the nearest.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: berlin, name: berlin, subnet: 10.20.0.0/24 }
+  - { id: tokyo, name: tokyo, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.20, 10.30.0.0/24: 10.10.0.30, 10.50.0.1/32: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, berlin: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/map.txt: |
+        10.50.0.1 via berlin distance=1
+        10.50.0.1 via tokyo distance=9
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.30, tokyo: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: berlin-01
+    kind: server
+    user: dev
+    networks: { berlin: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+  - id: tokyo-01
+    kind: server
+    user: dev
+    networks: { tokyo: 10.30.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the map"
+    command: "cat /srv/map.txt"
+    match: '(cat|less|grep)\b.*map\.txt'
+    expect: 'tokyo distance=9'
+    about: "The same address twice. It isn't a mistake: each city *announces* it, and every router takes the shortest way."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which way do you take?"
+    command: "ip route get 10.50.0.1"
+    match: '^ip\s+r\w*\s+get\s+10\.50\.0\.1'
+    expect: 'via 10\.10\.0\.20'
+    about: "Via 10.10.0.20, so towards Berlin. A laptop in Tokyo would have another line here, for the same address."
+  - from: laptop
+    to: berlin-01
+    kind: command
+    label: "Visit the one in Berlin"
+    command: "curl -m 3 http://10.20.0.31/"
+    match: '^curl\b.*10\.20\.0\.31'
+    expect: 'berlin-01'
+    about: "Each machine also has an address of its own, for the people who look after it."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Berlin has a power cut"
+    command: "sudo sed -i '/berlin/d' /srv/map.txt; cat /srv/map.txt"
+    match: '(sed|nano|vim?)\b.*map\.txt'
+    expect: '^10\.50\.0\.1 via tokyo'
+    about: "Berlin no longer announces the address. Only one line is left."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Follow the new map"
+    command: "sudo ip route replace 10.50.0.1/32 via 10.10.0.30"
+    match: 'ip\s+r\w*\s+replace\s+10\.50\.0\.1\S*\s+via\s+10\.10\.0\.30'
+    about: "In real life, the routers do this among themselves (BGP), within seconds."
+  - from: laptop
+    to: laptop
+    after: 5
+    kind: command
+    label: "Which way now?"
+    command: "ip route get 10.50.0.1"
+    match: '^ip\s+r\w*\s+get\s+10\.50\.0\.1'
+    expect: 'via 10\.10\.0\.30'
+    about: "Towards Tokyo: slower, but it works. No name was changed, and no cache had to expire. This is how the root servers of the DNS work, too."

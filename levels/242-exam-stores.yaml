@@ -1,0 +1,96 @@
+id: 242-exam-stores
+title: "Exam: the stores"
+topic: "three data layer faults without hints"
+skills: [data, troubleshooting, ports]
+proves: "Finds and repairs database and cache faults without help"
+brief: >
+  **The complaint:** "The app can't save anything, and the cache is no use either." There's a database on db-01, and a cache on cache-01. At the end, an order has to be stored in both.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432, running: false }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+    firewall: { drop: [6379] }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "What does the database say?"
+    command: "nc -zv -w 3 db-01 5432"
+    match: '^(nc|psql)\b.*db-01'
+    fails: true
+    about: "Refused means something different from silence."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "And the cache?"
+    command: "nc -zv -w 3 cache-01 6379"
+    match: '^(nc|redis-cli|timeout)\b.*cache-01'
+    fails: true
+    about: "Compare the two."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Bring the database back"
+    command: "sudo systemctl start postgres"
+    match: 'systemctl\s+(re)?start\s+postgres\w*'
+    go: ["ssh app-01","ssh db-01"]
+    about: "\"Refused\": the machine is there, but the program isn't."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Open the cache for the app only"
+    command: "sudo iptables -I INPUT -p tcp --dport 6379 -s 10.20.0.20 -j ACCEPT"
+    match: 'iptables\b.*(-I|-D|-F|-R)'
+    go: ["ssh app-01","ssh cache-01"]
+    about: "\"Silence\": somebody is throwing the packets away."
+  - from: app-01
+    to: db-01
+    after: 3
+    kind: command
+    label: "Save an order"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE exam (cake text)\"; psql -h db-01 -U app -c \"INSERT INTO exam VALUES ('plum')\""
+    match: '^psql\b.*INSERT INTO'
+    expect: 'INSERT 0 1'
+    about: "There's no table yet, either."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "Put it into the cache, for an hour"
+    command: "redis-cli -h cache-01 set exam:cake plum ex 3600"
+    match: '^redis-cli\b.*set\s+\S+\s+\S+\s+ex\s+\d+'
+    expect: 'OK'
+    about: "With an end."
+  - from: app-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Show both"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM exam\"; redis-cli -h cache-01 get exam:cake"
+    match: 'psql\b.*SELECT.*'
+    expect: 'plum[\s\S]*plum'
+    about: "Twice plum. Passed!"

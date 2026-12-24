@@ -98,7 +98,7 @@ target_connections:
     kind: command
     label: "Remove the rule"
     command: sudo iptables -D INPUT -p tcp --dport 5432 -j DROP
-    match: 'iptables\s.*-[DF]'
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
     go: ["ssh lb-01", "ssh web-01", "ssh db-01"]
     about: "`-D` deletes the rule that matches exactly this description. On a real server, first ask why it was there."
   - from: web-01

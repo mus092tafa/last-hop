@@ -1,0 +1,109 @@
+id: 103-one-line-for-many
+title: "One line for many"
+topic: "summary routes, supernets"
+skills: [routing, addressing]
+proves: "Replaces many routes with one that covers them all"
+brief: >
+  The head office has three networks: 10.20.0, 10.20.1 and 10.20.2. All of them lie behind gw-01. You could teach your laptop three routes, and next year ten. Or you look closely at the numbers.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: hr, name: hr, subnet: 10.20.0.0/24 }
+  - { id: labs, name: labs, subnet: 10.20.1.0/24 }
+  - { id: store, name: store, subnet: 10.20.2.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, hr: 10.20.0.20, labs: 10.20.1.20, store: 10.20.2.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: hr-01
+    kind: server
+    user: dev
+    networks: { hr: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+  - id: labs-01
+    kind: server
+    user: dev
+    networks: { labs: 10.20.1.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.1.20 }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { store: 10.20.2.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.2.20 }
+
+target_connections:
+  - from: laptop
+    to: labs-01
+    kind: command
+    label: "Try to visit the labs"
+    command: "curl -m 3 http://10.20.1.30/"
+    match: '^curl\b.*10\.20\.1\.30'
+    fails: true
+    about: "Your laptop doesn't know the way."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Do it the long way"
+    command: "sudo ip route add 10.20.1.0/24 via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.1\.0/24\s+via\s+10\.10\.0\.20'
+    about: "One route for one network."
+  - from: laptop
+    to: labs-01
+    kind: command
+    label: "Visit the labs"
+    command: "curl -m 3 http://10.20.1.30/"
+    match: '^curl\b.*10\.20\.1\.30'
+    expect: 'Hello from labs-01'
+    about: "It works. Two more to go, and more each year."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look at a bigger piece"
+    command: "ipcalc 10.20.0.0/22"
+    match: '^ipcalc\b.*10\.20\.0\.0/22'
+    expect: 'HostMax:\s+10\.20\.3\.254'
+    about: "A /22 goes from 10.20.0.1 to 10.20.3.254. All three networks are inside, and even one that doesn't exist yet."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Remove the small route"
+    command: "sudo ip route del 10.20.1.0/24"
+    match: 'ip\s+r\w*\s+del\w*\s+10\.20\.1\.0/24'
+    about: "Tidy up first."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write one line for all"
+    command: "sudo ip route add 10.20.0.0/22 via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.0\.0/2[0-2]\s+via\s+10\.10\.0\.20'
+    about: "This is a *summary route*. Without summaries, the routers of the internet couldn't remember all networks of the world."
+  - from: laptop
+    to: hr-01
+    kind: command
+    label: "Visit the first"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from hr-01'
+    about: "One."
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "Visit the last"
+    command: "curl -m 3 http://10.20.2.30/"
+    match: '^curl\b.*10\.20\.2\.30'
+    expect: 'Hello from store-01'
+    about: "All. When you plan networks, keep neighbours together, so that one line can cover them."

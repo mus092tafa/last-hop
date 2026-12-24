@@ -1,0 +1,86 @@
+id: 155-http-by-hand
+title: "A browser of flesh and blood"
+topic: "HTTP requests by hand, the Host header"
+skills: [http, ports]
+proves: "Writes an HTTP request by hand and knows its parts"
+brief: >
+  What does a browser actually say to a server? Nothing mysterious. It's a few lines of text, ended by an empty one. Today *you* are the browser: `printf` writes the lines, and `nc` carries them to port 80.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80 default_server;
+            server_name web-01;
+            default_type text/plain;
+            location = / { return 200 "Hello, whoever you are\n"; }
+            location = /tea { return 200 "Tea: 4 euros\n"; }
+        }
+        
+        server {
+            listen 80;
+            server_name blog.lab;
+            default_type text/plain;
+            location / { return 200 "This is the blog\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Say hello"
+    command: "printf 'GET / HTTP/1.1\\r\\nHost: web-01\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
+    match: '^printf\b.*GET / HTTP.*web-01.*nc\b'
+    expect: '200 OK[\s\S]*Hello, whoever'
+    about: "First line: what you want (`GET`), where (`/`), and which language you speak. Then the headers. `\\r\\n` ends a line, and an empty line means: \"I've finished, your turn.\""
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for another page"
+    command: "printf 'GET /tea HTTP/1.1\\r\\nHost: web-01\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
+    match: '^printf\b.*GET /tea'
+    expect: 'Tea: 4 euros'
+    about: "Only the path in the first line has changed."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for something that isn’t there"
+    command: "printf 'GET /coffee HTTP/1.1\\r\\nHost: web-01\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
+    match: '^printf\b.*GET /\w+'
+    expect: '404 Not Found'
+    about: "The answer has the same form: a first line with the number, headers, an empty line, and the page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Same server, another name"
+    command: "printf 'GET / HTTP/1.1\\r\\nHost: blog.lab\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
+    match: '^printf\b.*Host: blog\.lab'
+    expect: 'This is the blog'
+    about: "The connection went to the same address and port. Only the `Host` line decides which website answers."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Forget the name"
+    command: "printf 'GET / HTTP/1.1\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
+    match: '^printf\b(?!.*Host).*nc\b'
+    expect: '400 Bad Request'
+    about: "`400 Bad Request`. In HTTP/1.1, Host is the only header that you *must* send. The first version of HTTP didn't have it, and each website needed a machine of its own."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Compare with a real tool"
+    command: "curl -v http://web-01/"
+    match: '^curl\b.*-\w*v.*web-01'
+    expect: '> GET / HTTP/1\.1'
+    about: "The lines with `>` are what curl sends. You could have written them yourself."

@@ -1,0 +1,65 @@
+id: 268-the-innocent-server
+title: "Ticket 9: nothing is broken"
+topic: "closing a ticket without a repair"
+skills: [troubleshooting, http]
+proves: "Proves that a system is healthy, and looks for the misunderstanding"
+brief: >
+  **Ticket:** "The api is broken, it always says *not found*! We're calling http://web-01/Cakes, as it says in the manual." You check the server from top to bottom. It's perfectly healthy. And now?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type application/json;
+            location = /cakes { return 200 "[\"plum\", \"cherry\"]\n"; }
+            location / { return 404 "{\"error\": \"not found\"}\n"; }
+        }
+      /srv/manual.txt: |
+        Our API
+        Cakes: GET http://web-01/cakes
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Do exactly what they do"
+    command: "curl http://web-01/Cakes"
+    match: '^curl\b.*web-01/Cakes'
+    expect: 'not found'
+    about: "\"not found\". Always copy the address *exactly* from the ticket. If you type it yourself, you'll correct the mistake without noticing."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What does the manual really say?"
+    command: "cat /srv/manual.txt"
+    match: '(cat|less|grep)\b.*manual\.txt'
+    expect: 'web-01/cakes'
+    about: "`/cakes`, with a small c."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try that"
+    command: "curl http://web-01/cakes"
+    match: '^curl\b.*web-01/cakes'
+    expect: 'plum'
+    about: "There they are. In a path, big and small letters are *different* letters. In a host name they aren't: `WEB-01` and `web-01` are the same machine. Hence the confusion."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write a kind answer"
+    command: "echo 'please use /cakes with a small c, we will make this clearer' | tee /tmp/ticket9.txt"
+    match: '(echo|printf|tee)\b.*(cakes|small)'
+    expect: 'cakes'
+    about: "Don't write \"user error\". If one person stumbles there, ten others already have, and just didn't write. Change the manual, or let /Cakes lead to /cakes."

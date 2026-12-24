@@ -1,0 +1,62 @@
+id: 354-door-opened-itself
+title: "The door that opened itself"
+topic: "UPnP, devices that open ports on the router"
+skills: [firewalls, routing]
+proves: "Finds and closes port forwarding that nobody set up"
+brief: >
+  "We haven't opened anything on the router!" And yet the camera from the office can be seen from the whole world. It's true, *nobody* did it. The camera asked the router itself, politely, and the router said yes. It's called UPnP.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    nat: [{ port: 8080, to: camera-01, to_port: 80 }]
+  - id: camera-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: camera-01
+    kind: command
+    label: "Knock from outside"
+    command: "curl -m 3 http://10.10.0.20:8080/"
+    match: '^curl\b.*10\.10\.0\.20:8080'
+    expect: 'Hello from camera-01'
+    about: "Hello, camera. Without any password."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Which doors are forwarded?"
+    command: "sudo iptables -t nat -S PREROUTING"
+    match: 'iptables\b.*-t\s+nat.*-\w*[SL]'
+    expect: '10\.20\.0\.60'
+    about: "8080 goes to 10.20.0.60. Practical for game consoles, and terrible for cameras."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Take it out"
+    command: "sudo iptables -t nat -D PREROUTING 1"
+    match: 'iptables\b.*-t\s+nat.*(-D|-F)\s+PREROUTING'
+    about: "And switch off UPnP in the router, or else the camera will ask again in an hour."
+  - from: laptop
+    to: gw-01
+    after: 3
+    kind: command
+    label: "Knock again"
+    command: "curl -m 3 http://10.10.0.20:8080/"
+    match: '^curl\b.*10\.10\.0\.20:8080'
+    fails: true
+    about: "Closed. If you want to see the camera when you're out, use a VPN or an SSH tunnel: a door to which only *you* have the key."

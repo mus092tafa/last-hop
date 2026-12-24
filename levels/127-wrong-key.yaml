@@ -1,0 +1,117 @@
+id: 127-wrong-key
+title: "The wrong key"
+topic: "certificate and key must match"
+skills: [tls, troubleshooting]
+proves: "Diagnoses a certificate that does not belong to its private key"
+brief: >
+  A new certificate for shop.lab, one line changed, one reload. It's a five-minute job, and it goes wrong in thousands of companies each day. Do it wrong first, on purpose, and see what saves you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 443 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 443 ssl;
+            server_name shop.lab;
+            ssl_certificate /etc/nginx/tls/site.crt;
+            ssl_certificate_key /etc/netgame/shop.key;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make a new certificate"
+    command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=shop.lab -addext subjectAltName=DNS:shop.lab -keyout /etc/nginx/tls/new.key -out /etc/nginx/tls/new.crt"
+    match: 'openssl\s+req\b.*new\.crt'
+    about: "Two files are born together: new.crt and new.key."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Forget the key"
+    command: "sudo sed -i 's#tls/site.crt#tls/new.crt#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Only the certificate. The next line still names the old key. It's so easy to overlook."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Test it"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'key values mismatch'
+    fails: true
+    about: "`key values mismatch`: this certificate belongs to another key."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Is the shop down?"
+    command: "curl -k https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'Shop'
+    about: "No! nginx goes on with what it read earlier. If you had *restarted* without testing, the shop would be closed now."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare certificate and old key"
+    command: "openssl x509 -noout -pubkey -in /etc/nginx/tls/new.crt | sha256sum; sudo openssl pkey -pubout -in /etc/netgame/shop.key | sha256sum"
+    match: 'openssl\b.*new\.crt.*shop\.key'
+    expect: '([0-9a-f]{64})\s+-\s+(?!\1)[0-9a-f]{64}'
+    about: "Each private key has a public half, and the certificate contains it. Two different sums: they don't belong together."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare it with the new key"
+    command: "openssl x509 -noout -pubkey -in /etc/nginx/tls/new.crt | sha256sum; sudo openssl pkey -pubout -in /etc/nginx/tls/new.key | sha256sum"
+    match: 'openssl\b.*new\.crt.*new\.key'
+    expect: '([0-9a-f]{64})\s+-\s+\1'
+    about: "The same sum twice: a pair. This trick helps when a folder is full of files called `final2.key`."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Name the right key"
+    command: "sudo sed -i 's#/etc/netgame/shop.key#/etc/nginx/tls/new.key#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Certificate and key always move together."
+  - from: web-01
+    to: web-01
+    after: 7
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "The test is happy, so the reload may happen."
+  - from: laptop
+    to: web-01
+    after: 8
+    kind: command
+    label: "See the new certificate at work"
+    command: "openssl s_client -connect shop.lab:443 </dev/null | openssl x509 -noout -issuer"
+    match: 'openssl\s+s_client.*x509'
+    expect: 'CN ?= ?shop\.lab'
+    about: "Issued by shop.lab itself: the new one. Always look from the outside, and not only at the file on the disk."

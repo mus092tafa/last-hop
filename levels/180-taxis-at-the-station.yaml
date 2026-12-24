@@ -1,0 +1,84 @@
+id: 180-taxis-at-the-station
+title: "Taxis at the station"
+topic: "database connections, connection pools"
+skills: [data, scaling, troubleshooting]
+proves: "Sizes connection pools so that the database is not overrun"
+brief: >
+  More visitors, so you add a fourth app server. A minute later, nothing works at all: "too many clients already". You wanted to help, and broke the database. Each program keeps a few lines to it open, like taxis waiting at a station. There's only room for so many.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/pools.txt: |
+        app-01 30
+        app-02 30
+        app-03 30
+        app-04 30
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "How many places are there?"
+    command: "psql -h db-01 -U app -c \"SHOW max_connections\""
+    match: '^psql\b.*max_connections'
+    expect: '\b100\b'
+    about: "100. Every open line costs the database memory, even a silent one, so there's a limit."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "How many taxis are waiting?"
+    command: "cat /srv/pools.txt"
+    match: '(cat|less|grep)\b.*pools\.txt'
+    expect: 'app-04 30'
+    about: "Each app server keeps 30 lines ready (a *connection pool*), because opening a new one for every visitor would take too long."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Add them up"
+    command: "awk '{s += $2} END {print s}' /srv/pools.txt"
+    match: 'awk\b.*pools\.txt'
+    expect: '^120\s*$'
+    about: "120 taxis, and 100 places. With three servers it was 90, and everything went well. That's why nobody saw it coming."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "How many does each one need?"
+    command: "echo $((400 * 10 / 1000)) lines busy at once"
+    match: 'echo\b.*400\s*\*\s*10\s*/\s*1000'
+    expect: '^4\b'
+    about: "400 queries per second, 10 ms each: 4 lines are busy. The other 26 only stand around."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Send most of them home"
+    command: "sudo sed -i 's/ 30$/ 10/' /srv/pools.txt; awk '{s += $2} END {print s}' /srv/pools.txt"
+    match: '(sed|nano|vim?)\b.*pools\.txt'
+    expect: '^40\s*$'
+    about: "10 for each: 40 altogether. Room for new servers, for the backup, and for you, when you have to log in during an outage."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Check that you still get in"
+    command: "psql -h db-01 -U app -c \"SELECT 1\""
+    match: '^psql\b.*SELECT 1'
+    expect: '1 row'
+    about: "More servers in front only help if the thing *behind* them can cope. And smaller pools are often even faster: the database juggles less."

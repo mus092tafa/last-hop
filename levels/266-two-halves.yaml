@@ -1,0 +1,86 @@
+id: 266-two-halves
+title: "Ticket 7: repaired, and still broken"
+topic: "one symptom, two causes in a row"
+skills: [troubleshooting, ports, firewalls]
+proves: "Keeps going when the first repair changes nothing"
+brief: >
+  **Ticket:** "I've found the fault with the api on app-01, port 3000, and repaired it. It's still broken. So that wasn't it, and I've put everything back." Hmm. What if it *was* it?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000, bind: 127.0.0.1 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 127.0.0.1:3000;
+            default_type application/json;
+            location / { return 200 "{\"ok\": true}\n"; }
+        }
+    firewall: { rules: ["-A INPUT -s 10.10.0.0/24 -p tcp --dport 3000 -j DROP"] }
+
+target_connections:
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "See it"
+    command: "curl -m 3 http://10.10.0.30:3000/"
+    match: '^(curl|nc)\b.*(10\.10\.0\.30|app-01).*3000'
+    fails: true
+    about: "Silence."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Does it work inside?"
+    command: "curl http://127.0.0.1:3000/"
+    match: 'curl\b.*(127\.0\.0\.1|localhost):3000'
+    expect: '"ok": true'
+    about: "The program is well."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Silence: ask the firewall"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    about: "There was a DROP for 3000. Your colleague did exactly this."
+  - from: laptop
+    to: app-01
+    after: 3
+    kind: command
+    label: "Try again, and look closely"
+    command: "curl -m 3 http://10.10.0.30:3000/"
+    match: '^(curl|nc)\b.*(10\.10\.0\.30|app-01).*3000'
+    fails: true
+    about: "Still broken. But *differently*! Before: silence. Now: **refused**, at once. Your colleague only saw \"broken\", and undid a correct repair. A new error message is progress."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Refused: who’s listening?"
+    command: "ss -tln"
+    match: '\bss\b.*-\w*l'
+    expect: '127\.0\.0\.1:3000'
+    about: "127.0.0.1:3000: it only listens to itself. Second cause, right behind the first."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Let it listen to all"
+    command: "sudo sed -i 's/listen 127.0.0.1:3000/listen 3000/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Repair number two."
+  - from: laptop
+    to: app-01
+    after: 6
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://10.10.0.30:3000/"
+    match: '^curl\b.*(10\.10\.0\.30|app-01).*3000'
+    expect: '"ok": true'
+    about: "After every step, ask: \"Is it the *same* fault as before?\""

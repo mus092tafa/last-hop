@@ -1,0 +1,101 @@
+id: 257-open-drawer
+title: "The open drawer"
+topic: "directory listings, autoindex"
+skills: [http]
+proves: "Finds and closes open directory listings"
+brief: >
+  You ask for a folder and not for a file. What should a web server answer? It could say "no". Or it could kindly show you everything that's inside. Ours is very kind.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+            autoindex on;
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/pictures/tea.txt: |
+        a picture of tea
+      /var/www/shop/pictures/salaries-2026.txt: |
+        alex 3900
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at a picture"
+    command: "curl http://web-01/pictures/tea.txt"
+    match: '^curl\b.*tea\.txt'
+    expect: 'picture of tea'
+    about: "All normal."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Leave out the name"
+    command: "curl http://web-01/pictures/"
+    match: '^curl\b.*pictures/(\s|$)'
+    expect: 'Index of[\s\S]*salaries'
+    about: "`Index of /pictures/`: a list of everything. And what's that second file doing there?"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Open it"
+    command: "curl http://web-01/pictures/salaries-2026.txt"
+    match: '^curl\b.*salaries'
+    expect: '3900'
+    about: "Somebody \"just quickly\" put it there to send a colleague the link. \"Nobody knows the address!\" Except everybody who reads the list, and the search engines do."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close the drawer"
+    command: "sudo sed -i 's/autoindex on;/autoindex off;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "It's off by default. Somebody once switched it on for a test."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Look at the folder again"
+    command: "curl http://web-01/pictures/"
+    match: '^curl\b.*pictures/(\s|$)'
+    expect: '403'
+    about: "403."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Is the salary list safe now?"
+    command: "curl http://web-01/pictures/salaries-2026.txt"
+    match: '^curl\b.*salaries'
+    expect: '3900'
+    about: "No! The list is gone, but the *file* is still there for all who know the name. You've only switched off the light."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take it out"
+    command: "sudo rm /var/www/shop/pictures/salaries-2026.txt"
+    match: '(rm|mv)\b.*salaries'
+    about: "What isn't for everybody doesn't belong in a web folder."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Check"
+    command: "curl http://web-01/pictures/salaries-2026.txt"
+    match: '^curl\b.*salaries'
+    expect: '404'
+    about: "404. Now it's safe. And tell Alex."

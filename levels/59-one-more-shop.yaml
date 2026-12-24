@@ -1,0 +1,104 @@
+id: 59-one-more-shop
+title: "Room for one more"
+topic: "virtual hosts, adding a second website"
+skills: [http, dns]
+proves: "Hosts a second website on the same server and address"
+brief: >
+  The tea shop has a sister: a cake shop. There is no money for a second server. No problem: one web server can host hundreds of sites on one address, if it knows which one the visitor means.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name tea.lab;
+            default_type text/html;
+            location / { return 200 "<h1>Tea shop</h1>\n"; }
+        }
+
+dns_records:
+  tea.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the tea shop"
+    command: "curl http://tea.lab/"
+    match: '^curl\b.*tea\.lab'
+    expect: 'Tea shop'
+    about: "One name, one address, one site."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Give the new shop a name"
+    command: "echo \"host-record=cake.lab,10.10.0.20\" | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "On the DNS machine. The same address as the tea shop: that's allowed."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit it too early"
+    command: "curl http://cake.lab/"
+    match: '^curl\b.*cake\.lab'
+    expect: 'Tea shop'
+    about: "You get tea! The server doesn't know cake.lab, so it shows the first site it has."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See how it can tell"
+    command: "curl -v http://cake.lab/"
+    match: '^curl\b.*-v.*cake\.lab|^curl\b.*cake\.lab.*-v'
+    expect: '> Host: cake\.lab'
+    about: "Look for `> Host: cake.lab`. DNS turned the name into an address, but the name also travels *inside* the request."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Copy the settings"
+    command: "sed 's/tea.lab/cake.lab/; s/Tea/Cake/' /etc/nginx/conf.d/site.conf | sudo tee -a /etc/nginx/conf.d/site.conf"
+    match: 'cake.*site\.conf|(nano|vim?)\b.*site\.conf'
+    about: "Print the settings with other names, and add them at the end of the same file. Now there are two `server` parts."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "If this complains, read the line number."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the cake shop"
+    command: "curl http://cake.lab/"
+    match: '^curl\b.*cake\.lab'
+    expect: 'Cake shop'
+    about: "One machine, one address, one port, two shops."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Check the sister"
+    command: "curl http://tea.lab/"
+    match: '^curl\b.*tea\.lab'
+    expect: 'Tea shop'
+    about: "Still there. For HTTPS, the name travels at the start of the connection (SNI), so this works there as well."

@@ -1,0 +1,86 @@
+id: 119-two-faces
+title: "Two faces"
+topic: "ARP spoofing, the man in the middle"
+skills: [addressing, firewalls, troubleshooting]
+proves: "Recognises ARP spoofing in a neighbour table and knows what protects against it"
+brief: >
+  In a local network, a computer calls out: "Who has 10.10.0.1?", and believes *any* answer. Usually that's fine. Today, someone in the office answers for the router. gw-01 kept the neighbour tables of yesterday and today in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/yesterday.txt: |
+        10.10.0.1 dev eth0 lladdr 02:42:0a:00:00:01 REACHABLE
+        10.10.0.31 dev eth0 lladdr 3c:22:fb:00:00:31 REACHABLE
+        10.10.0.42 dev eth0 lladdr 3c:22:fb:00:00:42 REACHABLE
+        10.10.0.66 dev eth0 lladdr a4:83:e7:00:00:66 REACHABLE
+      /srv/today.txt: |
+        10.10.0.1 dev eth0 lladdr a4:83:e7:00:00:66 REACHABLE
+        10.10.0.31 dev eth0 lladdr 3c:22:fb:00:00:31 REACHABLE
+        10.10.0.42 dev eth0 lladdr 3c:22:fb:00:00:42 REACHABLE
+        10.10.0.66 dev eth0 lladdr a4:83:e7:00:00:66 REACHABLE
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 443 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See your own neighbours"
+    command: "ping -c 1 10.10.0.30; ip neigh"
+    match: 'ip\s+n'
+    expect: '10\.10\.0\.30'
+    about: "First you talk to web-01, then its MAC address is in your table. Nobody checked whether it was the truth."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Compare the two days"
+    command: "diff /srv/yesterday.txt /srv/today.txt"
+    match: 'diff\b.*(today|yesterday)\.txt'
+    expect: '10\.10\.0\.1 dev'
+    about: "The router, 10.10.0.1, has a new MAC address. Did somebody buy a new router overnight?"
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look for faces that appear twice"
+    command: "awk '{print $5}' /srv/today.txt | sort | uniq -c"
+    match: 'today\.txt.*uniq'
+    expect: '2 a4:83:e7:00:00:66'
+    about: "One MAC address appears twice. Two addresses, one network card."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Give it a name"
+    command: "grep a4:83:e7:00:00:66 /srv/today.txt"
+    match: 'grep\b.*00:66.*today\.txt'
+    expect: '10\.10\.0\.1 [\s\S]*10\.10\.0\.66 '
+    about: "10.10.0.66 also plays the router. Everything the office sends to the internet passes through it. It reads along and passes it on, so nobody notices: the *man in the middle*."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "What could it read?"
+    command: "curl -kv https://10.10.0.30/"
+    match: '^curl\b.*https://10\.10\.0\.30'
+    expect: 'TLS'
+    about: "See the lines about TLS and the certificate: this visit is encrypted, and the certificate would expose a stranger. With plain http, the man in the middle reads it all. It's the best reason never to click away a certificate warning."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Cut it off"
+    command: "sudo iptables -A INPUT -s 10.10.0.66 -j DROP; sudo iptables -A FORWARD -s 10.10.0.66 -j DROP"
+    match: 'iptables\b.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "This helps gw-01 only. The real answer sits in the switch: it can compare each ARP answer with the list of addresses that DHCP gave out, and drop the lies."

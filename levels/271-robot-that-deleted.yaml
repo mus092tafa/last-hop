@@ -1,0 +1,79 @@
+id: 271-robot-that-deleted
+title: "The robot that deleted everything"
+topic: "safe methods, GET and POST, 405"
+skills: [http, logs]
+proves: "Explains why GET must never change anything, and enforces it"
+brief: >
+  Monday morning, and all the cakes are gone from the shop. Nobody was logged in. The log shows a visitor who was very polite, and just followed every link: a search engine. One of the links was called "Delete".
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /delete/ {
+                return 200 "deleted $uri\n";
+            }
+            location / { return 200 "Cakes\n"; }
+        }
+      /srv/night.log: |
+        03:12 GET / SearchBot
+        03:12 GET /cakes SearchBot
+        03:13 GET /delete/1 SearchBot
+        03:13 GET /delete/2 SearchBot
+        03:13 GET /delete/3 SearchBot
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the night"
+    command: "grep delete /srv/night.log"
+    match: 'night\.log'
+    expect: 'GET /delete/3 SearchBot'
+    about: "It meant no harm. Robots fetch every address they find, and `GET` means \"I only want to *look*\"."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Do it yourself, by only looking"
+    command: "curl http://web-01/delete/4"
+    match: '^curl\b.*web-01/delete/4'
+    expect: 'deleted /delete/4'
+    about: "Gone. Browsers even load links *in advance* to be faster. Just hovering over it might be enough."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Only on a real order"
+    command: "sudo sed -i 's#location /delete/ {#& if ($request_method != POST) { return 405 \"looking does not delete\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`GET` looks, and `POST` changes something. The whole web relies on that agreement: browsers, caches, robots."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Look again"
+    command: "curl -i http://web-01/delete/5"
+    match: '^curl\b(?!.*POST).*web-01/delete/5'
+    expect: '405'
+    about: "405, *Method Not Allowed*. Nothing was deleted."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "And on purpose"
+    command: "curl -X POST http://web-01/delete/5"
+    match: '^curl\b.*POST.*web-01/delete/5'
+    expect: 'deleted /delete/5'
+    about: "Works. A browser even asks before it sends a POST twice: \"Do you want to send the form again?\" Now you know why it asks that."

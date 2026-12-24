@@ -1,0 +1,70 @@
+id: 388-two-letters-in-one
+title: "Two letters in one envelope"
+topic: "HTTP request smuggling, Content-Length against chunked"
+skills: [http, packets]
+proves: "Explains how two servers can disagree about where a request ends"
+brief: >
+  Reception and app share *one* cable, and all the visitors' requests go down it, one after the other. So both must agree where each one ends. There are two ways of saying it: a length, or "until 0". And if somebody sends both?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/request.txt: |
+        POST / HTTP/1.1
+        Content-Length: 6
+        Transfer-Encoding: chunked
+        
+        0
+        
+        GET /admin HTTP/1.1
+
+target_connections:
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Look at the request"
+    command: "cat /srv/request.txt"
+    match: '^(cat|less)\b.*request\.txt'
+    expect: 'Content-Length[\s\S]*chunked'
+    about: "`Content-Length` *and* `Transfer-Encoding`: two statements about the end. That's not allowed, but it does arrive."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "One reads \"until 0\""
+    command: "head -n 5 /srv/request.txt"
+    match: '(sed\s+-n|head)\b.*request\.txt'
+    expect: '^POST[\s\S]*\n0\s*$'
+    about: "For this one, the letter ends after the 0. So the rest is the *beginning of the next one*."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "And what’s left over?"
+    command: "tail -n 1 /srv/request.txt"
+    match: 'tail\b.*request\.txt'
+    expect: 'GET /admin'
+    about: "`GET /admin`. The reception never saw it, so it never checked it. And it gets stuck in front of the *next visitor's* request."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Count the statements"
+    command: "grep -c -E \"Content-Length|Transfer-Encoding\" /srv/request.txt"
+    match: 'grep\b.*request\.txt'
+    expect: '^2\s*$'
+    about: "2. A strict reception says: more than one? Then 400, and hang up."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The rule"
+    command: "echo 'unclear requests: reject, never guess' | tee /tmp/rule.txt"
+    match: '(echo|printf|tee)\b.*(reject|unclear)'
+    expect: 'reject'
+    about: "Being kind to sloppy senders used to be a virtue on the internet. But if two kind programs guess *differently*, there's a gap between them, and somebody lives in it."

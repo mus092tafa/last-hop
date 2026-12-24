@@ -1,0 +1,63 @@
+id: 329-exam-ssh
+title: "Exam: the long arm"
+topic: "SSH through a gate, another port, fetching a file"
+skills: [ssh, ports]
+proves: "Reaches a machine through a gate on an unusual port, without help"
+brief: >
+  On vault-01 (10.20.0.40) lies /srv/letter.txt. You need it on your laptop. The only way there is through gate-01 (10.10.0.20), and vault-01 isn't listening on the usual SSH port. You know the rest.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gate-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: vault-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 2222 }
+    files:
+      /srv/letter.txt: |
+        You found me. Well done!
+
+target_connections:
+  - from: gate-01
+    to: vault-01
+    kind: command
+    label: "Which door is it?"
+    command: "nmap -p 22,2022,2222 10.20.0.40"
+    match: '^(nmap|nc)\b.*10\.20\.0\.40|^(nmap|nc)\b.*vault-01'
+    expect: '2222'
+    about: "2222."
+  - from: laptop
+    to: vault-01
+    kind: command
+    label: "Call through the gate"
+    command: "ssh -J gate-01 -p 2222 10.20.0.40 hostname"
+    match: '^ssh\b.*(-J|ProxyJump).*(10\.20\.0\.40|vault-01)'
+    expect: 'vault-01'
+    about: "`-J` for the gate, and `-p` for the port at the *goal*."
+  - from: laptop
+    to: vault-01
+    kind: command
+    label: "Read the letter"
+    command: "ssh -J gate-01 -p 2222 10.20.0.40 cat /srv/letter.txt"
+    match: '^ssh\b.*letter\.txt'
+    expect: 'Well done'
+    about: "It's there."
+  - from: laptop
+    to: vault-01
+    kind: command
+    label: "Bring it home"
+    command: "ssh -J gate-01 -p 2222 10.20.0.40 cat /srv/letter.txt > /tmp/letter.txt; cat /tmp/letter.txt"
+    match: '^(ssh|scp)\b.*letter\.txt.*/tmp'
+    expect: 'Well done'
+    about: "The `>` works on *your* side. (With `scp` it would be a capital `-P`. Yes, really.) Passed!"

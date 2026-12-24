@@ -1,0 +1,120 @@
+id: 80-understudy
+title: "The understudy"
+topic: "replication, failover, promoting a replica"
+skills: [data, scaling]
+proves: "Sets up a replica, and promotes it when the main server fails"
+brief: >
+  In a theatre, the understudy learns the main role and hopes for a call. cache-01 is the star of our shop, and it has no understudy. There's an empty machine next to it: cache-02.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-02
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Fill a shopping basket"
+    command: "redis-cli -h cache-01 set basket:7 cake"
+    match: '^redis-cli\b.*cache-01.*set\s+basket'
+    expect: 'OK'
+    about: "Customer 7 wants cake."
+  - from: app-01
+    to: cache-02
+    kind: command
+    label: "Hire the understudy"
+    command: "redis-cli -h cache-02 replicaof 10.20.0.41 6379"
+    match: '^redis-cli\b.*cache-02.*replicaof\s+(10\.20\.0\.41|cache-01)\s+6379'
+    expect: 'OK'
+    about: "cache-02 copies everything from cache-01, and then follows every change."
+  - from: app-01
+    to: cache-02
+    kind: command
+    label: "Test the memory"
+    command: "redis-cli -h cache-02 get basket:7"
+    match: '^redis-cli\b.*cache-02.*get\s+basket'
+    expect: 'cake'
+    about: "It knows the cake, although you never told it."
+  - from: app-01
+    to: cache-02
+    kind: command
+    label: "Try to change the copy"
+    command: "redis-cli -h cache-02 set basket:7 tea"
+    match: '^redis-cli\b.*cache-02.*set'
+    expect: 'READONLY'
+    about: "Refused. Only the main server may write. If both could, they would soon disagree, and who would be right?"
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "The star falls ill"
+    command: "sudo systemctl stop redis"
+    match: 'systemctl\s+stop\s+redis'
+    go: ["ssh app-01","ssh cache-01"]
+    about: "It's 20:00, and the theatre is full."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Look for the basket"
+    command: "redis-cli -h cache-01 get basket:7"
+    match: '^redis-cli\b.*cache-01.*get\s+basket'
+    expect: 'refused'
+    about: "Refused. For the shop, all baskets are gone."
+  - from: app-01
+    to: cache-02
+    after: 5
+    kind: command
+    label: "Call the understudy"
+    command: "redis-cli -h cache-02 replicaof no one"
+    match: '^redis-cli\b.*cache-02.*replicaof\s+no\s+one'
+    expect: 'OK'
+    about: "cache-02 stops following and becomes the main server. This is a *failover*."
+  - from: app-01
+    to: cache-02
+    after: 7
+    kind: command
+    label: "Write to it"
+    command: "redis-cli -h cache-02 set basket:7 cake-and-tea"
+    match: '^redis-cli\b.*cache-02.*set\s+basket'
+    expect: 'OK'
+    about: "Now it accepts changes. Tell app-01 to use cache-02, and the show goes on."
+  - from: cache-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "The star comes back"
+    command: "sudo systemctl start redis; redis-cli -h 10.20.0.41 replicaof 10.20.0.42 6379"
+    match: 'redis-cli\b.*replicaof\s+(10\.20\.0\.42|cache-02)'
+    expect: 'OK'
+    go: ["ssh app-01","ssh cache-01"]
+    about: "Careful: cache-01 is empty and out of date. It must come back as the understudy. If it returned as the star, there would be two, and that's called *split brain*."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Check what it learned"
+    command: "redis-cli -h cache-01 get basket:7"
+    match: '^redis-cli\b.*cache-01.*get\s+basket'
+    expect: 'cake-and-tea'
+    about: "It has the newest basket."

@@ -1,0 +1,87 @@
+id: 87-after-the-restart
+title: "After the restart"
+topic: "saving firewall rules, restoring them"
+skills: [firewalls, ports]
+proves: "Saves firewall rules so that they survive a restart, and tests that"
+brief: >
+  On Monday you closed the cache to strangers. On Tuesday the machine restarted. On Wednesday the cache was open again, and nobody noticed until Friday. Rules live in memory only.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: cache-01
+    kind: command
+    label: "See that it is open"
+    command: "nc -zv -w 3 cache-01 6379"
+    match: '^nc\b.*cache-01.*6379'
+    expect: 'succeeded'
+    about: "Everybody can come in."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Close it"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
+    match: 'iptables\b.*INPUT.*6379.*(DROP|REJECT)'
+    about: "As on Monday."
+  - from: cache-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Write the rules down"
+    command: "sudo iptables-save -t filter > /home/dev/rules.v4"
+    match: 'iptables-save\b.*>\s*\S*rules'
+    about: "The file has all rules in a form that can be loaded again."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Read the file"
+    command: "cat /home/dev/rules.v4"
+    match: '(cat|less|head)\b.*rules'
+    expect: '-A INPUT.*6379'
+    about: "Lines with `:` are the policies, lines with `-A` the rules, as you typed them."
+  - from: cache-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Play restart"
+    command: "sudo iptables -F INPUT"
+    match: 'iptables\s+-F'
+    about: "After a restart the list is empty. `-F` has the same effect."
+  - from: laptop
+    to: cache-01
+    after: 5
+    kind: command
+    label: "Be the stranger"
+    command: "nc -zv -w 3 cache-01 6379"
+    match: '^nc\b.*cache-01.*6379'
+    expect: 'succeeded'
+    about: "Open. It's Wednesday."
+  - from: cache-01
+    to: cache-01
+    after: 5
+    kind: command
+    label: "Load the rules"
+    command: "sudo iptables-restore /home/dev/rules.v4"
+    match: 'iptables-restore\b.*rules'
+    about: "On Debian, the package iptables-persistent does this at each start, with the file /etc/iptables/rules.v4."
+  - from: laptop
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Be the stranger again"
+    command: "nc -zv -w 3 cache-01 6379"
+    match: '^nc\b.*cache-01.*6379'
+    fails: true
+    about: "Closed. The same question fits everything you change by hand: routes, addresses, services. What will be left after a restart? Try it before the power cut does."

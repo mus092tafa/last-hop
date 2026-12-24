@@ -1,7 +1,7 @@
 // The running game: which level is being played, its machines, its terminals, and switching between levels.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { goalsIn } from '../../shared/goals.ts';
+import { goalsIn, unlocked } from '../../shared/goals.ts';
 import type { Roadmap, ServerMsg } from '../../shared/protocol.ts';
 import { startLevel } from './compose.ts';
 import { Engine } from './engine.ts';
@@ -55,7 +55,8 @@ export class Game {
     const send = (m: ServerMsg) => {
       if (this.engine !== undefined && this.engine !== engine) return;
       this.broadcast(m);
-      const done = goalsIn(level.target_connections ?? [], m);
+      const targets = level.target_connections ?? [];
+      const done = unlocked(targets, goalsIn(targets, m), this.progress.level(level.id).done);
       if (done.length) this.progress.done(level.id, done);
     };
     const source = this.mode === 'docker' ? new DockerSource(level) : new SimSource(level);

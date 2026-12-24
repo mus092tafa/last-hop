@@ -1,0 +1,63 @@
+id: 290-when-silence-is-alarm
+title: "When silence is the alarm"
+topic: "heartbeats, dead man’s switches for jobs"
+skills: [data, scaling]
+proves: "Notices jobs that silently stop running"
+brief: >
+  "If the backup fails, I get a mail." No mail since March, so everything's fine! In April, somebody switched off the machine that makes the backup. A dead machine doesn't write mails.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: watch-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "Turn it round"
+    command: "redis-cli set alive:backup yes ex 6"
+    match: 'redis-cli\b.*set\s+alive:backup\s+\S+\s+ex\s+\d+'
+    expect: 'OK'
+    about: "Not \"tell me if it fails\", but \"tell me *each time* that it worked\". The note only lasts for a while (here 6 seconds, really 25 hours)."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "Look: is it alive?"
+    command: "redis-cli get alive:backup"
+    match: 'redis-cli\b.*get\s+alive:backup'
+    expect: 'yes'
+    about: "\"yes\". The backup ran within the time."
+  - from: watch-01
+    to: watch-01
+    after: 2
+    kind: command
+    label: "Now it doesn’t come any more"
+    command: "sleep 7; redis-cli get alive:backup"
+    match: 'redis-cli\b.*get\s+alive:backup'
+    expect: '^\s*(\(nil\))?\s*$'
+    about: "`(nil)`. Nobody reported an error. It was the *silence* that gave it away."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "Ring the bell"
+    command: "redis-cli rpush alarms backup-is-silent"
+    match: 'redis-cli\b.*[rl]push\s+alarms'
+    expect: '1'
+    about: "Machine off, disk full, job deleted, network gone: this alarm finds *all* of them, even causes nobody thought of."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "Report only real success"
+    command: "echo 'test -s backup.sql && report alive' | tee /tmp/job.txt"
+    match: '(echo|printf|tee)\b.*alive'
+    expect: 'alive'
+    about: "Report at the *end*, and only if the file is there and isn't empty. Otherwise you celebrate a daily backup of nothing. Train drivers have a pedal just like this: whoever stops pressing it stops the train."

@@ -1,0 +1,100 @@
+id: 298-orders-vanish
+title: "Ticket 17: my order has vanished"
+topic: "two machines writing to different places"
+skills: [troubleshooting, data, dns]
+proves: "Discovers that two servers use different databases"
+brief: >
+  **Ticket:** "I've ordered a cake. Sometimes I see the order, sometimes I don't!" There are two app servers, and one database, db-01. That's what the plan says. You press reload: there. Reload: gone. Like a coin.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21, backend: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22, backend: 10.20.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    hosts: { store.lab: 10.20.0.49 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-old
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.49 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "app-01: where’s the store?"
+    command: "echo '10.20.0.40 store.lab' | sudo tee -a /etc/hosts"
+    match: '(tee|sed|nano|vim?|echo)\b.*/etc/hosts'
+    about: "On app-01, the entry for the new store was still missing, so add it first."
+  - from: app-01
+    to: cache-01
+    after: 1
+    kind: command
+    label: "Order through app-01"
+    command: "redis-cli -h store.lab set order:7 plum"
+    match: '^redis-cli\b.*store\.lab\s+set\s+order:7'
+    expect: 'OK'
+    about: "OK."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "See it through app-01"
+    command: "redis-cli -h store.lab get order:7"
+    match: '^redis-cli\b.*store\.lab\s+get\s+order:7'
+    expect: 'plum'
+    about: "There."
+  - from: app-02
+    to: cache-old
+    kind: command
+    label: "See it through app-02"
+    command: "redis-cli -h store.lab get order:7"
+    match: '^redis-cli\b.*store\.lab\s+get\s+order:7'
+    expect: '^\s*(\(nil\))?\s*$'
+    about: "Gone! Same command, same name, different answer."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "Whom does app-02 mean?"
+    command: "getent hosts store.lab"
+    match: 'getent\b.*store\.lab|/etc/hosts'
+    expect: '10\.20\.0\.49'
+    about: "10.20.0.**49**: the *old* store, which was never switched off. app-02 has been writing its orders there since the move."
+  - from: app-02
+    to: app-02
+    after: 5
+    kind: command
+    label: "Correct the entry"
+    command: "sed '/store.lab/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts; echo '10.20.0.40 store.lab' | sudo tee -a /etc/hosts"
+    match: '/etc/hosts'
+    about: "One name, one goal, on all machines."
+  - from: app-02
+    to: cache-01
+    after: 6
+    kind: command
+    label: "Close the ticket"
+    command: "redis-cli -h store.lab get order:7"
+    match: '^redis-cli\b.*store\.lab\s+get\s+order:7'
+    expect: 'plum'
+    about: "Both see the same. Don't forget: real orders are still lying in the old store. Collect them, and *then* switch it off, so that nobody can take it by mistake again."

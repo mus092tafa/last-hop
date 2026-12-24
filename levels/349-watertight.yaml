@@ -1,0 +1,74 @@
+id: 349-watertight
+title: "Watertight compartments"
+topic: "bulkheads: separating resources so one fault stays small"
+skills: [scaling]
+proves: "Limits a fault to one part of a system by separating resources"
+brief: >
+  A ship has walls inside. If there's a hole in the front, only the front fills up. Our shop has no walls: 100 waiters serve *everything*, shop, search and reports. Today, the reports got stuck.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/waiters.txt: |
+        1 reports
+        2 reports
+        3 reports
+        4 reports
+        5 reports
+        6 reports
+        7 reports
+        8 search
+        9 reports
+        10 reports
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What is everybody doing?"
+    command: "awk '{print $2}' /srv/waiters.txt | sort | uniq -c | sort -rn"
+    match: 'waiters\.txt.*uniq'
+    expect: '9 reports'
+    about: "9 of 10 are waiting for a report. Nobody's left for the shop. Not because the shop is broken, but because it has no waiters."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Build walls"
+    command: "printf 'shop max=60\\nsearch max=30\\nreports max=10\\n' | tee /tmp/walls.txt"
+    match: '(printf|echo|tee)\b.*walls'
+    expect: 'reports max=10'
+    about: "Each part gets waiters of *its own*. Reports may never have more than 10."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The reports get stuck again"
+    command: "echo $((100 - 10)) waiters go on working"
+    match: 'echo\b.*100\s*-\s*10'
+    expect: '^90'
+    about: "90. The reports are full, the reports say \"please try later\", and the shop doesn't notice a thing."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What does that cost?"
+    command: "echo $((60 + 30 + 10)) in total, but not shared any more"
+    match: 'echo\b.*60\s*\+\s*30\s*\+\s*10'
+    expect: '^100'
+    about: "If the search has nothing to do, its 30 waiters can't help out in the shop. Walls cost space. Ships have them all the same."
+  - from: app-01
+    to: app-01
+    after: 2
+    kind: command
+    label: "Who gets the most?"
+    command: "cut -d = -f 2 /tmp/walls.txt | sort -rn | head -n 1"
+    match: 'walls\.txt'
+    expect: '^60\s*$'
+    about: "60, for the shop: the part that earns the money. Ask before the storm: \"What must *never* go under?\""

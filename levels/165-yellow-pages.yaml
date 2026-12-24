@@ -1,0 +1,90 @@
+id: 165-yellow-pages
+title: "The yellow pages"
+topic: "SRV records, finding services by name"
+skills: [dns, ports]
+proves: "Publishes and reads SRV records that name a host and a port for a service"
+brief: >
+  A name leads to an address. But which *port*? For websites, everybody knows it: 80 or 443. The chat of our company runs on 5222 today, and maybe on another machine tomorrow. DNS can answer that question, too, if you ask correctly.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: chat-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 5222 }
+  - id: chat-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 5223 }
+
+dns_records:
+  chat-01.lab: 10.10.0.20
+  chat-02.lab: 10.10.0.30
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look into the yellow pages"
+    command: "dig +short SRV _chat._tcp.lab"
+    match: '^dig\b.*_chat\._tcp\.lab'
+    expect: '^\s*$'
+    about: "Empty. The question has a special form: `_service._protocol.domain`."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Add an entry"
+    command: "echo 'srv-host=_chat._tcp.lab,chat-01.lab,5222,10' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "\"Chat, over TCP: at chat-01.lab, port 5222, priority 10.\""
+  - from: laptop
+    to: dns
+    after: 2
+    kind: command
+    label: "Look again"
+    command: "dig +short SRV _chat._tcp.lab"
+    match: '^dig\b.*SRV.*_chat\._tcp\.lab'
+    expect: '10 0 5222 chat-01\.lab'
+    about: "Priority, weight, port, name. A chat program asks this by itself, and its users never type a port."
+  - from: laptop
+    to: chat-01
+    kind: command
+    label: "Go where it says"
+    command: "nc -zv chat-01 5222"
+    match: '^nc\b.*chat-01\S*\s+5222'
+    expect: 'succeeded|open'
+    about: "Somebody is there."
+  - from: dns
+    to: dns
+    after: 3
+    kind: command
+    label: "Add a spare"
+    command: "echo 'srv-host=_chat._tcp.lab,chat-02.lab,5223,20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "Another machine, another port, priority 20. As with mail: the lower number comes first."
+  - from: laptop
+    to: dns
+    after: 5
+    kind: command
+    label: "Read both"
+    command: "dig +short SRV _chat._tcp.lab"
+    match: '^dig\b.*SRV.*_chat\._tcp\.lab'
+    expect: '(?=[\s\S]*10 0 5222 chat-01)[\s\S]*20 0 5223 chat-02'
+    about: "If chat-01 is down, the program takes chat-02. Phones on the internet, game servers and Kubernetes find each other in this way. Browsers don't use it, sadly."

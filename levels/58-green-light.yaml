@@ -1,0 +1,122 @@
+id: 58-green-light
+title: "The light is green"
+topic: "health checks: alive or ready"
+skills: [scaling, http, troubleshooting]
+proves: "Tells \"alive\" from \"ready\" and builds health checks that notice real trouble"
+brief: >
+  The shop is down and the monitoring light is green. How? The monitoring asks a page that always says OK. Teach it a better question.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+        
+            location = /health { return 200 "OK\n"; }
+        
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.31:3000;
+            }
+        }
+  - id: stock-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 3000;
+            default_type text/plain;
+            location = /ready { return 200 "stock ready, 120 items\n"; }
+            location / { return 200 "Welcome! 120 items in stock.\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Ask like the monitoring"
+    command: "curl http://shop-01/health"
+    match: '^curl\b.*shop-01/health'
+    expect: '^OK'
+    about: "OK! Green light."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Ask like a customer"
+    command: "curl -i http://shop-01/"
+    match: '^curl\b.*shop-01/(\s|$)'
+    expect: '\b502\b'
+    about: "502. The web server is alive but can't sell anything, because stock-01 doesn't answer."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "See why the light is green"
+    command: "grep health /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf'
+    expect: 'return 200'
+    about: "The answer is written right there. It can never be anything else. This check only proves that nginx runs."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Ask a better question"
+    command: "sudo sed -i 's#location = /health .*#& location = /ready { proxy_connect_timeout 2s; proxy_pass http://10.20.0.31:3000; }#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "Add a second page, `/ready`, that asks stock-01 as well. *Alive* means: don't restart me. *Ready* means: send me customers. Keep both."
+  - from: shop-01
+    to: shop-01
+    after: 4
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Look at the honest light"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://shop-01/ready"
+    match: '^curl\b.*shop-01/ready'
+    expect: '502'
+    about: "502: red. *This* is the page to watch."
+  - from: stock-01
+    to: stock-01
+    kind: command
+    label: "Repair the stock service"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh shop-01","ssh stock-01"]
+    about: "stock-01 can be reached from shop-01."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "See it turn green"
+    command: "curl http://shop-01/ready"
+    match: '^curl\b.*shop-01/ready'
+    expect: 'stock ready'
+    about: "Green, and this time it means something."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Shop"
+    command: "curl http://shop-01/"
+    match: '^curl\b.*shop-01/(\s|$)'
+    expect: '120 items'
+    about: "Load balancers and Kubernetes ask the same two questions, every few seconds."

@@ -1,0 +1,106 @@
+id: 76-guessing-game
+title: "The guessing game"
+topic: "rate limits you write yourself, brute force"
+skills: [http, firewalls]
+proves: "Slows down password guessing with a rate limit, and answers 429"
+brief: >
+  A login page answers in a few milliseconds. That's nice for customers, and nicer for a program that tries a million passwords. A colleague started to write a limit, then went on holiday.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: visitor-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        limit_req_zone $binary_remote_addr zone=login:1m rate=6r/m;
+        
+        server {
+            listen 80;
+            root /var/www/shop;
+            location /login {
+                index index.html;
+            }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/login.html: |
+        <h1>Wrong password</h1>
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Guess five times"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' 'http://web-01/login.html?password=[1-5]'"
+    match: '^curl\b.*login\.html.*\[1-\d+\]'
+    expect: '200\s+200\s+200'
+    about: "curl makes five requests, one for each number. Five times `200`: nobody stops you."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read what your colleague wrote"
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '(cat|less|grep|head)\b.*site\.conf'
+    expect: 'limit_req_zone'
+    about: "The first line makes a list of visitors, called `login`, and allows 6 requests per minute: one every 10 seconds. But nothing uses it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Use it"
+    command: "sudo sed -i 's/index index.html;/limit_req zone=login; limit_req_status 429;/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Only for the login, not for the whole shop. Without the second part nginx would say 503, which sounds as if the shop were broken. `429` means: too many requests."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Guess five times again"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' 'http://web-01/login.html?password=[1-5]'"
+    match: '^curl\b.*login\.html.*\[1-\d+\]'
+    expect: '429\s+429\s+429'
+    about: "One gets through, the rest get `429`. A million passwords would now take four months. A short password list is still tried in an hour, so good passwords matter as well."
+  - from: visitor-01
+    to: web-01
+    kind: command
+    label: "Be somebody else"
+    command: "curl http://web-01/login.html"
+    match: '^curl\b.*login\.html'
+    expect: 'Wrong password'
+    about: "Another visitor isn't disturbed. The list counts each address separately."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Go shopping"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Shop'
+    about: "The rest of the shop has no limit."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at it from the inside"
+    command: "grep -c ' 429 ' /var/log/nginx/access.log"
+    match: 'grep\b.*429.*access\.log'
+    expect: '^[1-9]'
+    about: "Many 429 from one address mean that somebody is guessing right now. Tell a monitor to watch this number."

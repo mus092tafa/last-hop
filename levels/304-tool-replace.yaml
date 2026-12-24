@@ -1,0 +1,78 @@
+id: 304-tool-replace
+title: "Toolbox: search and replace"
+topic: "sed: changing files without an editor"
+skills: [troubleshooting]
+proves: "Changes settings files safely with sed"
+brief: >
+  On a server there's no mouse and no "Search and replace" window. There's `sed`. In this game you've seen it many times. Now you'll learn to read it, instead of copying it. The settings are in /srv/oven.conf on bakery-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bakery-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/oven.conf: |
+        # old oven
+        heat=180
+        light=on
+        door=closed
+        heat_max=250
+
+target_connections:
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Try it without changing anything"
+    command: "sed 's/180/200/' /srv/oven.conf"
+    match: '^sed\s+(?!.*-i).*180/200.*oven\.conf'
+    expect: 'heat=200'
+    about: "**s**/old/new/: *substitute*. It only *shows* the result, and the file remains as it is. So you can always test first."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Check: really unchanged?"
+    command: "cat /srv/oven.conf"
+    match: '^(cat|grep|less)\b.*oven\.conf'
+    expect: 'heat=180'
+    about: "Still 180."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Now for real"
+    command: "sudo sed -i 's/180/200/' /srv/oven.conf; cat /srv/oven.conf"
+    match: 'sed\s+.*-i.*180/200'
+    expect: 'heat=200'
+    about: "`-i` means *in place*: right into the file. No question, no undo."
+  - from: bakery-01
+    to: bakery-01
+    after: 2
+    kind: command
+    label: "Delete a line"
+    command: "sudo sed -i '/old oven/d' /srv/oven.conf; cat /srv/oven.conf"
+    match: 'sed\s+.*-i.*/d'
+    expect: '^heat=200'
+    about: "/which line/**d**: *delete*."
+  - from: bakery-01
+    to: bakery-01
+    after: 4
+    kind: command
+    label: "Not too much!"
+    command: "sed 's/^heat=.*/heat=220/' /srv/oven.conf"
+    match: '^sed\b.*\^heat=.*oven\.conf'
+    expect: 'heat=220[\s\S]*heat_max=250'
+    about: "`^heat=` is only the line that *begins* like this, and `.*` is \"whatever comes next\". If you only wrote `heat`, you'd also hit `heat_max`. Be exact in what you're looking for."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "When there are slashes in it"
+    command: "echo 'http://old.lab/tea' | sed 's#old.lab/tea#new.lab/tea#'"
+    match: 'sed\b.*s#'
+    expect: '^http://new\.lab/tea'
+    about: "In addresses there are many `/`. Then simply take another separator, such as `#`. That's why you see `s#...#...#` so often in this game."

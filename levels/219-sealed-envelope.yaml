@@ -1,0 +1,82 @@
+id: 219-sealed-envelope
+title: "What the sealed envelope tells"
+topic: "metadata, SNI, what HTTPS does not hide"
+skills: [tls, packets]
+proves: "Knows what an observer still learns from encrypted traffic"
+brief: >
+  "It's HTTPS, so nobody can see anything." Nobody can read the *letter*. But the envelope has an address, a weight, and a postmark. Be the curious neighbour in the café, and see how far you get with that. The capture is on listener-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: listener-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/cafe.txt: |
+        09:00:01 10.10.0.31 dns question clinic.lab
+        09:00:02 10.10.0.31 > 10.90.0.8:443 tls hello name=clinic.lab
+        09:00:02 10.10.0.31 > 10.90.0.8:443 encrypted 420 bytes
+        09:00:03 10.90.0.8:443 > 10.10.0.31 encrypted 18211 bytes
+        09:00:40 10.10.0.31 > 10.90.0.8:443 encrypted 610 bytes
+        09:00:41 10.90.0.8:443 > 10.10.0.31 encrypted 91740 bytes
+      /srv/sizes.txt: |
+        clinic.lab/ 18211
+        clinic.lab/opening-hours 9120
+        clinic.lab/pregnancy 91740
+        clinic.lab/flu 40233
+
+target_connections:
+  - from: listener-01
+    to: listener-01
+    kind: command
+    label: "Try to read the letter"
+    command: "grep encrypted /srv/cafe.txt"
+    match: 'grep\b.*encrypted.*cafe\.txt'
+    expect: 'encrypted 420'
+    about: "Only noise. That part works. No password, no text."
+  - from: listener-01
+    to: listener-01
+    kind: command
+    label: "Look at the address"
+    command: "grep dns /srv/cafe.txt"
+    match: 'grep\b.*dns.*cafe\.txt'
+    expect: 'question clinic\.lab'
+    about: "The question to the DNS was in plain text: clinic.lab. (Some browsers encrypt this now: *DNS over HTTPS*.)"
+  - from: listener-01
+    to: listener-01
+    kind: command
+    label: "And in the greeting?"
+    command: "grep hello /srv/cafe.txt"
+    match: 'grep\b.*hello.*cafe\.txt'
+    expect: 'name=clinic\.lab'
+    about: "There again. Before anything can be encrypted, the browser says which website it wants, because the server has to pick the right certificate (*SNI*)."
+  - from: listener-01
+    to: listener-01
+    kind: command
+    label: "Weigh the envelopes"
+    command: "grep '> 10.10.0.31' /srv/cafe.txt"
+    match: 'grep\b.*10\.10\.0\.31.*cafe\.txt'
+    expect: '91740'
+    about: "18211 and 91740 bytes. Just numbers?"
+  - from: listener-01
+    to: listener-01
+    kind: command
+    label: "Compare with the public pages"
+    command: "grep 91740 /srv/sizes.txt"
+    match: 'grep\b.*91740.*sizes\.txt'
+    expect: 'pregnancy'
+    about: "The neighbour visits all the pages of the clinic, and notes their sizes. Now they know which one you read, without having opened a single letter."
+  - from: listener-01
+    to: listener-01
+    kind: command
+    label: "And with a VPN?"
+    command: "echo '10.10.0.31 > vpn.lab encrypted' | tee /tmp/vpn.txt"
+    match: '(echo|printf|tee)\b.*vpn'
+    expect: 'vpn\.lab'
+    about: "The neighbour in the café only sees *one* target. But now the VPN company sees all of what the neighbour saw before. You don't get rid of the observer. You choose another."

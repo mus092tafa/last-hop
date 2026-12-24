@@ -1,0 +1,82 @@
+id: 181-who-may-sign
+title: "Who may sign for you?"
+topic: "CAA records, choosing certificate authorities"
+skills: [dns, tls]
+proves: "Limits which authorities may issue certificates for a domain"
+brief: >
+  More than a hundred companies in the world can make a certificate for shop.lab that every browser believes. You do business with *one* of them. If any of the others is careless, a stranger gets a real certificate in your name. A line in the DNS forbids it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Is there a rule yet?"
+    command: "dig +short CAA shop.lab"
+    match: '^dig\b.*CAA.*shop\.lab|^dig\b.*shop\.lab.*CAA'
+    expect: '^\s*$'
+    about: "Empty. That means that everyone may."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Name your authority"
+    command: "echo 'caa-record=shop.lab,0,issue,good-ca.lab' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "CAA: *Certification Authority Authorization*. From now on, only good-ca.lab may."
+  - from: laptop
+    to: dns
+    after: 2
+    kind: command
+    label: "Be another authority, and look"
+    command: "dig +short CAA shop.lab"
+    match: '^dig\b.*CAA'
+    expect: 'issue "good-ca\.lab"'
+    about: "Before they sign, all authorities *must* look here. If their name isn't on the list, they have to refuse."
+  - from: dns
+    to: dns
+    after: 3
+    kind: command
+    label: "Leave a phone number"
+    command: "echo 'caa-record=shop.lab,0,iodef,mailto:security@shop.lab' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "`iodef`: \"If somebody tries anyway, please write to us.\""
+  - from: laptop
+    to: dns
+    after: 4
+    kind: command
+    label: "Read both"
+    command: "dig +short CAA shop.lab"
+    match: '^dig\b.*CAA'
+    expect: '(?=[\s\S]*issue "good-ca)[\s\S]*iodef "mailto:security@shop\.lab"'
+    about: "Two lines, two minutes of work."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Does it disturb visitors?"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'Hello from web-01'
+    about: "Not at all. Browsers never look at CAA. It counts only at the moment of signing. And if you change your authority one day, remember this line first!"

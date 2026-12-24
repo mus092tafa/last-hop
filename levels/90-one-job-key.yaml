@@ -1,0 +1,87 @@
+id: 90-one-job-key
+title: "A key for one job"
+topic: "restricted SSH keys, authorized_keys options"
+skills: [ssh]
+proves: "Gives a program an SSH key that can do exactly one thing"
+brief: >
+  Every night, a robot on backup-01 fetches one file from web-01. For that it has a key to the whole machine. If somebody steals the robot's key, they own the shop. Give it a key that opens a single drawer.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: backup-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/orders.txt: |
+        order 1: tea
+        order 2: cake
+
+target_connections:
+  - from: backup-01
+    to: backup-01
+    kind: command
+    label: "Make a key for the robot"
+    command: "ssh-keygen -q -t ed25519 -N '' -C robot -f ~/.ssh/robot"
+    match: 'ssh-keygen\b.*-f\s*\S*robot'
+    about: "A key of its own, with a name. It has no password, because nobody is awake at night to type one."
+  - from: backup-01
+    to: web-01
+    kind: command
+    label: "Hand it in"
+    command: "cat ~/.ssh/robot.pub | ssh web-01 'cat >> ~/.ssh/authorized_keys'"
+    match: 'robot\.pub.*ssh\s.*authorized_keys'
+    about: "The public half goes to web-01."
+  - from: backup-01
+    to: web-01
+    kind: command
+    label: "See what it can do"
+    command: "ssh -i ~/.ssh/robot web-01 ls /"
+    match: '^ssh\b.*-i\s*\S*robot\s+web-01\s+\S'
+    expect: 'etc'
+    about: "Everything. That's far too much for a robot."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Tie it to one job"
+    command: "sed -i '/robot/s#^#restrict,command=\"cat /srv/orders.txt\" #' ~/.ssh/authorized_keys"
+    match: '(sed|nano|vim?)\b.*authorized_keys'
+    about: "Put this in front of the robot's line, and only there. `command=` runs always, whatever the visitor asks for. `restrict` takes away the rest, such as tunnels."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the line"
+    command: "grep robot ~/.ssh/authorized_keys"
+    match: '(grep|cat)\b.*authorized_keys'
+    expect: 'command="cat /srv/orders\.txt" ssh-ed25519'
+    about: "First what the key may do, then the key, then its name."
+  - from: backup-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Do the job"
+    command: "ssh -i ~/.ssh/robot web-01"
+    match: '^ssh\b.*-i\s*\S*robot\s+web-01'
+    expect: 'order 2: cake'
+    about: "You get the orders, and then you're out again."
+  - from: backup-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Try to do more"
+    command: "ssh -i ~/.ssh/robot web-01 ls /"
+    match: '^ssh\b.*-i\s*\S*robot\s+web-01\s+ls'
+    expect: 'order 2: cake'
+    about: "You asked for the folders and got the orders. A thief gets the same."

@@ -1,0 +1,82 @@
+id: 163-please-wait
+title: "Please wait, my hands are full"
+topic: "TCP window, flow control, slow receivers"
+skills: [packets, troubleshooting]
+proves: "Reads the TCP window in a capture and tells a slow receiver from a slow network"
+brief: >
+  Copying a file to backup-01 starts quickly, and then it only drips. "The network is slow!" Is it? In every answer, a TCP receiver says how much room it still has. Somebody caught the packets: /srv/copy.txt on web-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/copy.txt: |
+        10:00:01.000 web-01 > backup-01 data 65000
+        10:00:01.001 backup-01 > web-01 ack win 65535
+        10:00:01.002 web-01 > backup-01 data 65000
+        10:00:01.003 backup-01 > web-01 ack win 20000
+        10:00:01.004 web-01 > backup-01 data 20000
+        10:00:01.005 backup-01 > web-01 ack win 0
+        10:00:01.905 backup-01 > web-01 ack win 30000
+        10:00:01.906 web-01 > backup-01 data 30000
+        10:00:01.907 backup-01 > web-01 ack win 0
+        10:00:02.850 backup-01 > web-01 ack win 30000
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the start"
+    command: "head -n 4 /srv/copy.txt"
+    match: '(head|cat|less)\b.*copy\.txt'
+    expect: 'win 65535'
+    about: "Data goes out, and a millisecond later comes the answer (`ack`). `win 65535` means: \"I still have room for 65,535 bytes.\""
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Watch only the room"
+    command: "grep ack /srv/copy.txt"
+    match: 'grep\b.*(ack|win).*copy\.txt'
+    expect: 'win 20000[\s\S]*win 0'
+    about: "65535, 20000, 0. Its hands are full."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the full moments"
+    command: "grep -c 'win 0' /srv/copy.txt"
+    match: 'grep\b.*win 0.*copy\.txt'
+    expect: '^2\s*$|win 0'
+    about: "Twice in two seconds. `win 0` means: \"Stop! Not one byte more.\""
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See how long we wait"
+    command: "grep 'ack win' /srv/copy.txt | tail -n 4"
+    match: 'copy\.txt.*tail|tail\b.*copy\.txt'
+    expect: '01\.905'
+    about: "From 01.005 to 01.905 nothing happens: almost a whole second. The sender is ready, and the line is empty."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Test the line itself"
+    command: "ping -c 2 10.10.0.20"
+    match: '^ping\b'
+    expect: '0% packet loss'
+    about: "How to judge: if packets got *lost*, the network would be to blame. Here, each packet is answered within a millisecond."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write the verdict"
+    command: "echo 'The network is fine. The disk of backup-01 is too slow.' | tee /tmp/verdict.txt"
+    match: '(echo|tee|nano|vim?|printf)\b.*verdict'
+    expect: 'backup-01'
+    about: "A new cable wouldn't have changed anything. `win 0` always points at the receiver: a slow disk, or a program that doesn't pick up its data."

@@ -1,0 +1,88 @@
+id: 289-followed-around
+title: "Followed from shop to shop"
+topic: "third-party cookies, profiles"
+skills: [http, logs]
+proves: "Explains how third-party cookies follow people across sites"
+brief: >
+  You look at shoes in one shop, and an hour later there are shoes in the newspaper. Did the shoe shop phone the newspaper? No. Both have the same guest in their house: an advertising company. And the guest recognises you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: ads-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /ad.js {
+                if ($http_cookie = "") { add_header Set-Cookie "id=u77; Max-Age=31536000"; return 200 "hello stranger\n"; }
+                return 200 "hello again $http_cookie\n";
+            }
+        }
+      /srv/seen.txt: |
+        09:10 id=u77 from=shoes.lab
+        09:52 id=u77 from=doctor.lab
+        10:15 id=u77 from=news.lab
+        10:20 id=u12 from=news.lab
+
+dns_records:
+  ads.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: ads-01
+    kind: command
+    label: "The shoe shop loads an advert"
+    command: "curl -i -H 'Referer: http://shoes.lab/' http://ads.lab/ad.js"
+    match: '^curl\b.*ads\.lab/ad\.js'
+    expect: 'Set-Cookie: id=u77'
+    about: "You only visited shoes.lab. But the page fetches something from ads.lab, and *that* gives you a cookie: id=u77."
+  - from: laptop
+    to: ads-01
+    kind: command
+    label: "The newspaper loads one, too"
+    command: "curl -b id=u77 -H 'Referer: http://news.lab/' http://ads.lab/ad.js"
+    match: '^curl\b.*(-b|[Cc]ookie).*ads\.lab'
+    expect: 'hello again id=u77'
+    about: "Your browser gives the cookie back to ads.lab, no matter on *whose* page you are. \"hello again\"."
+  - from: ads-01
+    to: ads-01
+    kind: command
+    label: "What’s known about u77?"
+    command: "grep u77 /srv/seen.txt"
+    match: 'seen\.txt'
+    expect: 'shoes\.lab[\s\S]*doctor\.lab[\s\S]*news\.lab'
+    about: "Shoes, a doctor, news. None of the three sites knows it all, but the guest who's everywhere does."
+  - from: ads-01
+    to: ads-01
+    kind: command
+    label: "Only send it at home"
+    command: "sudo sed -i 's/Max-Age=31536000/& ; SameSite=Lax/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`SameSite=Lax`: \"Only send this cookie when somebody is really *on* my site.\" Many browsers now treat all cookies like this, and some block foreign ones completely."
+  - from: laptop
+    to: ads-01
+    after: 4
+    kind: command
+    label: "What does the browser do then?"
+    command: "curl -H 'Referer: http://news.lab/' http://ads.lab/ad.js"
+    match: '^curl\b(?!.*(-b|[Cc]ookie)).*ads\.lab/ad\.js'
+    expect: 'hello stranger'
+    about: "It keeps the cookie to itself: \"hello stranger\". The chain is broken. The advertisers are now looking for other ways. It remains a race."

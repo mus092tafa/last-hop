@@ -1,0 +1,78 @@
+id: 341-tool-redis
+title: "Toolbox: the quick notebook"
+topic: "redis-cli: set, get, ex, ttl, incr, lists"
+skills: [data]
+proves: "Uses the basic commands of Redis"
+brief: >
+  A database is like a filing cabinet: safe and thorough. Redis is the notebook on the counter: a name, a value, done. It answers in under a millisecond. It's on cache-01, and you're on app-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Are you there?"
+    command: "redis-cli -h cache-01 ping"
+    match: '^redis-cli\b.*ping'
+    expect: 'PONG'
+    about: "PONG. The friendliest answer in computing."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Write and read"
+    command: "redis-cli -h cache-01 set cake plum; redis-cli -h cache-01 get cake"
+    match: 'redis-cli\b.*set\s+cake\s+plum'
+    expect: 'plum'
+    about: "Name, value. The `:` in names such as `user:7:name` is only a habit, to keep things tidy."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "A note that disappears"
+    command: "redis-cli -h cache-01 set offer today ex 60; redis-cli -h cache-01 ttl offer"
+    match: 'redis-cli\b.*ex\s+60'
+    expect: '(60|59|58)'
+    about: "`ex 60`: gone after 60 seconds. `ttl` says how long it has left. (-1 would mean *for ever*.)"
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Count"
+    command: "redis-cli -h cache-01 incr visits; redis-cli -h cache-01 incr visits"
+    match: 'redis-cli\b.*incr\s+visits'
+    expect: '2'
+    about: "1, 2. Even if a thousand servers count at the same moment, none gets lost."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "A queue"
+    command: "redis-cli -h cache-01 rpush line anna ben; redis-cli -h cache-01 llen line"
+    match: 'redis-cli\b.*rpush\s+line'
+    expect: '2'
+    about: "`rpush` puts them at the end, and `llen` counts them."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Tidy up"
+    command: "redis-cli -h cache-01 del cake; redis-cli -h cache-01 get cake"
+    match: 'redis-cli\b.*del\s+cake'
+    expect: 'nil|^\S*\s*1\s*$'
+    about: "`(nil)`: nothing there. Remember: a notebook on the counter can be lost. Never write anything there that exists *only* there."

@@ -1,0 +1,79 @@
+id: 436-fridge-phones-home
+title: "The fridge phones home"
+topic: "traffic of smart devices, allowing only what is needed"
+skills: [firewalls, logs]
+proves: "Judges and limits what smart devices send"
+brief: >
+  The new fridge has wifi. It can order milk. At night, when nobody's in the kitchen, it talks more than all the people in the house. What about?
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+  - { id: things, name: things, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.30.0.0/24: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, things: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/night.log: |
+        fridge milk.lab 12
+        lamp time.lab 1
+        fridge spy.lab 4800
+        fridge time.lab 1
+  - id: fridge
+    kind: server
+    user: dev
+    networks: { things: 10.30.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.30.0.20 }
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Who said how much last night?"
+    command: "sort -k 3 -rn /srv/night.log | head -n 1"
+    match: 'night\.log'
+    expect: '^fridge spy\.lab 4800\s*$'
+    about: "The fridge: 4800 kilobytes to spy.lab. Ordering milk takes 12."
+  - from: fridge
+    to: laptop
+    kind: command
+    label: "What else could it do?"
+    command: "ping -c 1 -W 2 10.10.0.10"
+    match: '^ping\b.*10\.10\.0\.10'
+    expect: '1 received'
+    go: ["ssh 10.10.0.20","ssh fridge"]
+    about: "It can reach your laptop! It doesn't need that to cool anything."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "A room of its own, with a door in one direction"
+    command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; sudo iptables -A FORWARD -s 10.30.0.0/24 -d 10.10.0.0/24 -j DROP"
+    match: 'iptables\b.*FORWARD.*10\.30\.0\.0/24.*(DROP|REJECT)'
+    about: "You may go to the fridge. The fridge may not come to you, only answer."
+  - from: fridge
+    to: laptop
+    after: 3
+    kind: command
+    label: "The fridge tries again"
+    command: "ping -c 1 -W 2 10.10.0.10"
+    match: '^ping\b.*10\.10\.0\.10'
+    fails: true
+    go: ["ssh 10.10.0.20","ssh fridge"]
+    about: "Silence."
+  - from: laptop
+    to: fridge
+    after: 3
+    kind: command
+    label: "And you?"
+    command: "curl -m 3 http://10.30.0.60/"
+    match: '^curl\b.*10\.30\.0\.60'
+    expect: 'Hello from fridge'
+    about: "You can still look at how cold it is. Before you buy one: ask what still works *without* the internet. A fridge should be able to cool on its own."

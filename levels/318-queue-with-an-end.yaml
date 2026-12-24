@@ -1,0 +1,70 @@
+id: 318-queue-with-an-end
+title: "A queue needs an end"
+topic: "backpressure, bounded queues"
+skills: [data, scaling]
+proves: "Limits a queue and explains why an endless one is worse"
+brief: >
+  "We never refuse a customer!" says the boss proudly. The queue goes round the block. Those at the back wait four hours, and give up after one. The baker keeps baking for people who left long ago.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "How long is the wait?"
+    command: "echo $((2400 / 10)) minutes"
+    match: 'echo\b.*2400\s*/\s*10'
+    expect: '^240'
+    about: "2400 orders are waiting, and the baker manages 10 a minute: 240 minutes."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Who’s still waiting then?"
+    command: "echo 'customers wait 5 minutes, so only' $((10 * 5)) 'orders make sense'"
+    match: 'echo\b.*10\s*\*\s*5'
+    expect: '50'
+    about: "Whatever lies behind place 50 is baked for *nobody*. The baker works flat out, and not one customer gets a cake in time."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Three orders come in"
+    command: "redis-cli -h cache-01 rpush line a b c"
+    match: 'redis-cli\b.*[rl]push\s+line'
+    expect: '3'
+    about: "The answer is the *new length*: 3."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Our end (for the test): 3"
+    command: "echo $((3 < 3)) means: sorry, full, please try again in a minute"
+    match: 'echo\b.*3\s*<\s*3'
+    expect: '^0\b'
+    about: "Is 3 less than 3? 0: no. Full, so an honest \"no\", *at once*. (In HTTP: 503 with `Retry-After`.) The customer can go elsewhere, or come back later."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "The baker finishes one"
+    command: "redis-cli -h cache-01 rpop line"
+    match: 'redis-cli\b.*[rl]pop\s+line'
+    expect: '[abc]'
+    about: "There's room again. This pressure, passed on from the back to the front, is called **backpressure**. It keeps a system healthy: a little \"no\" at the door instead of a big collapse in the kitchen."

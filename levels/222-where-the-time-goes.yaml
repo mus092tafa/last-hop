@@ -1,0 +1,100 @@
+id: 222-where-the-time-goes
+title: "Where does the time go?"
+topic: "timing a request step by step"
+skills: [http, troubleshooting, scaling]
+proves: "Splits a slow request into name lookup, connection and server time"
+brief: >
+  "The page takes three seconds." The network people say it's the server. The server people say it's the network. curl has a stopwatch with several hands, and ends such arguments within a minute.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream shop {
+            server 10.20.0.31 max_fails=0;
+            server 10.20.0.32 backup;
+        }
+        
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 3s;
+                proxy_pass http://shop;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { drop: [80] }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Look at the page"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'app-02'
+    about: "It comes, without any error. Just late. Such faults live longest."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Use the stopwatch"
+    command: "curl -s -o /dev/null -w 'name %{time_namelookup} connect %{time_connect} answer %{time_starttransfer} total %{time_total}\\n' http://front-01/"
+    match: '^curl\b.*time_connect.*time_starttransfer.*front-01'
+    expect: 'connect 0\.0\d+ answer 3\.'
+    about: "Name found: a few milliseconds. Connected: a few milliseconds. And then **three seconds** until the first byte. So the road is innocent. Somebody behind the door is slow."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Go one step further"
+    command: "curl -s -m 1 -o /dev/null -w 'app-01 %{http_code}\\n' http://10.20.0.31/; curl -s -m 1 -o /dev/null -w 'app-02 %{http_code}\\n' http://10.20.0.32/"
+    match: 'curl\b.*10\.20\.0\.3[12]'
+    expect: 'app-02 200'
+    about: "`000`: app-01 doesn't answer at all. app-02 is well. So front-01 waits 3 seconds for app-01, every single time, before it asks the other."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Take the silent one out"
+    command: "sudo sed -i 's/server 10.20.0.31 max_fails=0;/server 10.20.0.31 down;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`down`: don't even ask."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Use the stopwatch again"
+    command: "curl -s -o /dev/null -w 'name %{time_namelookup} connect %{time_connect} answer %{time_starttransfer} total %{time_total}\\n' http://front-01/"
+    match: '^curl\b.*time_connect.*time_starttransfer.*front-01'
+    expect: 'answer 0\.0'
+    about: "Everything within a few milliseconds."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Learn to read the hands"
+    command: "printf 'late name = dns\\nlate connect = network or full server\\nlate answer = program or database\\nlate total = big file or thin line\\n' | tee /tmp/hands.txt"
+    match: '(printf|echo|tee)\b.*hands'
+    expect: 'late answer'
+    about: "Four hands, four suspects. Always measure first, and argue afterwards."

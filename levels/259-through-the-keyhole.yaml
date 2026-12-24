@@ -1,0 +1,102 @@
+id: 259-through-the-keyhole
+title: "Through the keyhole"
+topic: "pipes over SSH, moving data without temporary files"
+skills: [ssh, data]
+proves: "Combines commands on several machines with pipes over SSH"
+brief: >
+  You want 40 gigabytes of logs from web-01, but your laptop only has 5 free. And you only need three lines of it. Don't carry the haystack home. Send the magnet there.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/app.log: |
+        09:00 ok request 0
+        09:01 ok request 1
+        09:02 ok request 2
+        09:03 ok request 3
+        09:04 ok request 4
+        09:05 ok request 5
+        09:06 ok request 6
+        09:07 ok request 7
+        09:08 ok request 8
+        09:09 ok request 9
+        09:10 ok request 10
+        09:11 ok request 11
+        09:12 ok request 12
+        09:13 ok request 13
+        09:14 ok request 14
+        09:15 ok request 15
+        09:16 ok request 16
+        09:17 ok request 17
+        09:18 ok request 18
+        09:19 ok request 19
+        09:20 ok request 20
+        09:21 ok request 21
+        09:22 ok request 22
+        09:23 ok request 23
+        09:24 ok request 24
+        09:25 ok request 25
+        09:26 ok request 26
+        09:27 ok request 27
+        09:28 ok request 28
+        09:29 ok request 29
+        09:30 error disk full
+        09:31 error disk full
+        09:32 error cannot write order
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Search over there"
+    command: "ssh web-01 \"grep error /srv/app.log\""
+    match: '^ssh\b.*web-01.*grep\b.*error'
+    expect: 'cannot write order'
+    about: "The command in quotes runs on *web-01*. Only the hits travel over the line."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Count here"
+    command: "ssh web-01 \"grep error /srv/app.log\" | wc -l"
+    match: '^ssh\b.*web-01.*\|\s*wc'
+    expect: '^\s*3\s*$'
+    about: "What's inside the quotes happens there, and what's outside happens here. The `|` goes right through the wall."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Keep only what you need"
+    command: "ssh web-01 \"grep error /srv/app.log\" > /tmp/errors.txt; wc -l /tmp/errors.txt"
+    match: 'ssh\b.*web-01.*>\s*/tmp/'
+    expect: '^3\b'
+    about: "Three lines on your laptop, and not 40 gigabytes."
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "The other way round"
+    command: "cat /tmp/errors.txt | ssh store-01 \"cat > /tmp/errors.txt\""
+    match: '\|\s*ssh\b.*store-01.*cat\s*>'
+    about: "Pushed through the keyhole. No `scp` needed: whatever comes in here falls out over there."
+  - from: laptop
+    to: store-01
+    after: 4
+    kind: command
+    label: "Is it the same?"
+    command: "sha256sum /tmp/errors.txt; ssh store-01 \"sha256sum /tmp/errors.txt\""
+    match: 'sha256sum.*ssh\b.*sha256sum|ssh\b.*sha256sum'
+    expect: '([0-9a-f]{64})\s+\S+\s+\1'
+    about: "Two equal fingerprints. In this way people copy whole databases from one house to another: read there, write here, with nothing in between."

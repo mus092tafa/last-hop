@@ -1,0 +1,55 @@
+id: 334-useless-rule
+title: "Ticket 22: “But the rule is there!”"
+topic: "rules that never get their turn"
+skills: [troubleshooting, firewalls]
+proves: "Finds a rule that is never reached"
+brief: >
+  **Ticket:** "I've allowed port 80 on web-01. Look, there it is in the list! It still doesn't work. The firewall is broken." It isn't. It's reading from top to bottom, as always.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -p tcp --dport 22 -j ACCEPT', '-A INPUT -s 10.10.0.10 -p tcp -j DROP', '-A INPUT -p tcp --dport 80 -j ACCEPT'] }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Confirm it"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    fails: true
+    about: "Silence."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the counters"
+    command: "sudo iptables -L INPUT -v -n --line-numbers"
+    match: 'iptables\b.*-\w*v'
+    expect: 'dpt:80'
+    about: "The numbers on the left count hits. Rule 2 has some, and rule 3, the one that was meant to help, has **0**. Nobody ever gets that far."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Move it up"
+    command: "sudo iptables -D INPUT 3; sudo iptables -I INPUT 1 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\b.*-I\s+INPUT.*80.*ACCEPT'
+    about: "`-A` appends at the bottom, and `-I` inserts at the top. The *same* rule in a different place."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    expect: 'Hello from web-01'
+    about: "\"It's in the list\" is not the same as \"it's being used\"."

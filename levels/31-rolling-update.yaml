@@ -1,0 +1,120 @@
+id: 31-rolling-update
+title: "Change the wheel while driving"
+topic: draining servers, haproxy settings, rolling updates
+skills: [scaling]
+proves: Updates servers behind a load balancer one at a time without an outage
+brief: >
+  web-01 needs a new version. If you just restart it, some visitors get an error. With two servers behind lb-01, nobody has to notice: take one out, update it, and put it back.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+    backends: [web-01, web-02]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "See both servers at work"
+    command: "curl http://lb-01/ http://lb-01/"
+    match: '^curl\b.*lb-01.*lb-01'
+    expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
+    about: "Two requests in one command. The load balancer gives them to different servers."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Read the settings"
+    command: "cat /etc/haproxy/haproxy.cfg"
+    match: 'haproxy\.cfg'
+    expect: 'server web-01'
+    about: "On lb-01, the `backend` part lists the servers. `check` means: test every two seconds whether it's alive."
+  - from: lb-01
+    to: lb-01
+    after: 2
+    kind: command
+    label: "Take web-01 out"
+    command: "sudo sed -i 's/server web-01.*/& disabled/' /etc/haproxy/haproxy.cfg"
+    match: 'haproxy\.cfg'
+    about: "Add the word `disabled` to its line. In `sed`, `&` stands for the text that was found. You can also use `nano` for this."
+  - from: lb-01
+    to: lb-01
+    after: 3
+    kind: command
+    label: "Use the new settings"
+    command: "sudo systemctl restart haproxy"
+    match: 'systemctl\s+re(start|load)\s+haproxy'
+    about: "Like most programs, haproxy reads its file when it starts."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Check that it gets no visitors"
+    command: "curl http://lb-01/ http://lb-01/"
+    match: '^curl\b.*lb-01.*lb-01'
+    expect: 'web-02[\s\S]*web-02'
+    about: "Both answers come from web-02. web-01 still runs, but nobody is sent there any more. This is called draining."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Do the update"
+    command: "sudo systemctl restart nginx"
+    match: 'systemctl\s+restart\s+nginx'
+    go: ["ssh lb-01","ssh web-01"]
+    about: "Now you can take your time. Imagine the new version being installed here."
+  - from: lb-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Test it before anyone sees it"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "From lb-01, ask web-01 directly. If the update broke something, only you know."
+  - from: lb-01
+    to: lb-01
+    after: 7
+    kind: command
+    label: "Put it back"
+    command: "sudo sed -i 's/ disabled//' /etc/haproxy/haproxy.cfg"
+    match: 'haproxy\.cfg'
+    about: "Remove the word again."
+  - from: lb-01
+    to: lb-01
+    after: 8
+    kind: command
+    label: "Use the settings again"
+    command: "sudo systemctl restart haproxy"
+    match: 'systemctl\s+re(start|load)\s+haproxy'
+    about: "And web-01 is back in the team."
+  - from: laptop
+    to: lb-01
+    after: 9
+    kind: command
+    label: "See both servers again"
+    command: "curl http://lb-01/ http://lb-01/"
+    match: '^curl\b.*lb-01.*lb-01'
+    expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
+    about: "Repeat with web-02, and the whole site is new without one failed request. Systems like Kubernetes do these same steps for you."

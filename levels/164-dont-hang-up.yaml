@@ -1,0 +1,78 @@
+id: 164-dont-hang-up
+title: "Don't hang up"
+topic: "keep-alive, reusing connections"
+skills: [http, packets]
+proves: "Shows whether connections are reused, and turns keep-alive on"
+brief: >
+  "Hello?" "Hello!" "Do you have tea?" "Yes." *Click.* "Hello?" "Hello!" "And cake?" "Yes." *Click.* Nobody makes phone calls like this. Our web server does.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            keepalive_timeout 0;
+            default_type text/plain;
+            location / { return 200 "yes\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for two things"
+    command: "curl -v http://web-01/tea http://web-01/cake"
+    match: '^curl\b.*-\w*v.*web-01\S*\s+http'
+    expect: 'Closing connection'
+    about: "Look at the lines with `*`: `Closing connection` after each answer, and then a new one."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "What does it cost?"
+    command: "echo $((80 * 50)) ms"
+    match: 'echo\b.*80\s*\*\s*50'
+    expect: '^4000\b'
+    about: "A normal page has 80 parts: pictures, fonts, programs. With 50 ms for each new \"Hello? Hello!\", that's four seconds of saying hello. With HTTPS, even more."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the reason"
+    command: "grep keepalive /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: 'keepalive_timeout 0'
+    about: "`0`: hang up at once. Somebody wanted to save memory, ten years ago."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Stay on the phone"
+    command: "sudo sed -i 's/keepalive_timeout 0/keepalive_timeout 30/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Wait 30 seconds for the next question before you hang up."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Ask again"
+    command: "curl -v http://web-01/tea http://web-01/cake"
+    match: '^curl\b.*-\w*v.*web-01\S*\s+http'
+    expect: 'Re-using existing connection'
+    about: "`Re-using existing connection`: one call, two questions."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Calculate again"
+    command: "echo $((1 * 50)) ms"
+    match: 'echo\b.*1\s*\*\s*50'
+    expect: '^50\b'
+    about: "Why not 30 minutes, then? Every open line takes a place on the server, even if nobody speaks. HTTP/2 goes further, and asks many questions at once over one line."

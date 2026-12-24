@@ -1,0 +1,62 @@
+id: 416-page-900-of-300
+title: "416: page 900 of 300"
+topic: "range requests beyond the end, resuming downloads"
+skills: [http]
+proves: "Reads range answers and resumes downloads safely"
+brief: >
+  "Please give me the book from page 900 onwards." "It only has 300." That's 416. It turns up when somebody wants to continue a download, and the file has changed in the meantime.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            root /var/www/book;
+        }
+      /var/www/book/book.txt: once upon a time there was a cake
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "How long is the book?"
+    command: "curl -I http://web-01/book.txt"
+    match: '^curl\b.*-\w*I.*book\.txt'
+    expect: 'Content-Length: \d+'
+    about: "`Content-Length`, and `Accept-Ranges: bytes`: you may ask for pieces."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Only the beginning"
+    command: "curl -r 0-3 http://web-01/book.txt"
+    match: '^curl\b.*-r\s*0-3.*book\.txt'
+    expect: '^once'
+    about: "\"once\". Four letters, from 0 to 3."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "From page 900"
+    command: "curl -i -r 900- http://web-01/book.txt"
+    match: '^curl\b.*-r\s*9\d+-.*book\.txt'
+    expect: '416'
+    about: "416: there's nothing there. In `Content-Range: bytes */..` the server says how long it really is."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "What does your download program make of it?"
+    command: "printf 'have 900, server has 33: my old piece is worthless\\nstart again from 0\\n' | tee /tmp/plan.txt"
+    match: '(printf|echo|tee)\b.*(start|again)'
+    expect: 'start again'
+    about: "The file's a different one from yesterday's. If you glued the pieces together, you'd have half of the old and half of the new. That's why you compare the `ETag` first."

@@ -1,0 +1,123 @@
+id: 95-guests-welcome
+title: "Guests welcome"
+topic: "guest networks, isolation, FORWARD rules"
+skills: [firewalls, routing]
+proves: "Gives guests internet access without letting them into the office"
+brief: >
+  The café around the corner has free wifi, and now your office has it, too. Guests should reach the internet and nothing else. At the moment, a guest with a cup of coffee can open the staff's computers.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: guests, name: guests, subnet: 10.20.0.0/24 }
+  - { id: internet, name: internet, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, guests: 10.20.0.20, internet: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.10.0.20 }
+  - id: guest-01
+    kind: server
+    user: dev
+    networks: { guests: 10.20.0.50 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { default: 10.20.0.20 }
+  - id: news-01
+    kind: server
+    user: dev
+    networks: { internet: 10.30.0.80 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+
+target_connections:
+  - from: guest-01
+    to: news-01
+    kind: command
+    label: "Be a guest"
+    command: "curl -m 3 http://10.30.0.80/"
+    match: '^curl\b.*10\.30\.0\.80'
+    expect: 'Hello from news-01'
+    go: ["ssh gw-01","ssh guest-01"]
+    about: "The internet works. Good."
+  - from: guest-01
+    to: files-01
+    kind: command
+    label: "Be a curious guest"
+    command: "curl -m 3 http://10.10.0.30/"
+    match: '^curl\b.*10\.10\.0\.30'
+    expect: 'Hello from files-01'
+    go: ["ssh gw-01","ssh guest-01"]
+    about: "The office's files. Not good."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Let answers through"
+    command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+    match: 'iptables\b.*FORWARD.*ESTABLISHED.*ACCEPT'
+    about: "First rule, as always on a router: whatever belongs to an allowed conversation may pass."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Keep guests out of the office"
+    command: "sudo iptables -A FORWARD -s 10.20.0.0/24 -d 10.10.0.0/24 -j DROP"
+    match: 'iptables\b.*FORWARD.*10\.20\.0\.0/24.*10\.10\.0\.0/24.*(DROP|REJECT)'
+    about: "From the guests to the office: nothing. The other direction stays open, and the first rule lets the answers back."
+  - from: guest-01
+    to: files-01
+    after: 4
+    kind: command
+    label: "Be curious again"
+    command: "curl -m 3 http://10.10.0.30/"
+    match: '^curl\b.*10\.10\.0\.30'
+    fails: true
+    go: ["ssh gw-01","ssh guest-01"]
+    about: "Silence."
+  - from: guest-01
+    to: news-01
+    after: 4
+    kind: command
+    label: "Read the news"
+    command: "curl -m 3 http://10.30.0.80/"
+    match: '^curl\b.*10\.30\.0\.80'
+    expect: 'Hello from news-01'
+    go: ["ssh gw-01","ssh guest-01"]
+    about: "The internet still works."
+  - from: guest-01
+    to: gw-01
+    kind: command
+    label: "Try the router itself"
+    command: "nc -zv -w 3 10.20.0.20 22"
+    match: '^nc\b.*10\.20\.0\.20\s+22'
+    expect: 'succeeded'
+    go: ["ssh gw-01","ssh guest-01"]
+    about: "Open! Your rules are in `FORWARD`, for packets that pass *through*. Packets *to* the router go to `INPUT`. This is the hole that most people forget."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Close the router for guests"
+    command: "sudo iptables -A INPUT -s 10.20.0.0/24 -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP"
+    match: 'iptables\b.*INPUT.*10\.20\.0\.0/24.*(DROP|REJECT)'
+    about: "Only new connections, so that a session you have open right now survives."
+  - from: laptop
+    to: guest-01
+    after: 4
+    kind: command
+    label: "Try it from the office"
+    command: "nc -zv -w 3 10.20.0.50 22"
+    match: '^nc\b.*10\.20\.0\.50'
+    expect: 'succeeded'
+    about: "Staff can still reach the guests' side, for example to repair a printer there."

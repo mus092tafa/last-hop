@@ -1,0 +1,68 @@
+id: 357-how-much-may-be-lost
+title: "How much may be lost?"
+topic: "RPO and RTO: planning for disaster"
+skills: [data, scaling]
+proves: "Derives a backup plan from what a loss would cost"
+brief: >
+  "We make backups every night." Good! Is that enough? Nobody can answer that before two other questions have been answered: how much *work* may be lost, and how *long* may it take until everything's running again?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: plan-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/facts.txt: |
+        orders_per_hour=120
+        euro_per_order=25
+        backup_every_hours=24
+        backup_size_gb=720
+        restore_gb_per_hour=60
+
+target_connections:
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "Look at the facts"
+    command: "cat /srv/facts.txt"
+    match: 'facts\.txt'
+    expect: 'backup_every_hours=24'
+    about: "A backup every 24 hours. In the worst case, the disaster comes just *before* the next one."
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "What’s lost in the worst case?"
+    command: "echo $((120 * 24)) orders, $((120 * 24 * 25)) euros"
+    match: 'echo\b.*120\s*\*\s*24'
+    expect: '^2880 orders, 72000'
+    about: "72,000 euros. (The question \"how much time may be lost?\" is called **RPO**.)"
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "And with a copy every hour?"
+    command: "echo $((120 * 1 * 25)) euros"
+    match: 'echo\b.*120\s*\*\s*1\b'
+    expect: '^3000'
+    about: "3000. Perhaps the boss can live with that. It's *their* decision, not the computer people's."
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "How long does restoring take?"
+    command: "echo $((720 / 60)) hours closed"
+    match: 'echo\b.*720\s*/\s*60'
+    expect: '^12'
+    about: "12 hours! Nobody has ever worked that out. (\"How long may it take?\" is called **RTO**.)"
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "Write down the plan"
+    command: "printf 'lose at most 1 hour\\nbe back within 2 hours\\npractise it twice a year\\n' | tee /tmp/plan.txt"
+    match: '(printf|echo|tee)\b.*hour'
+    expect: 'practise'
+    about: "First the wish, then the technology. For 2 hours, you need a copy that's already *running*, and not just a file in a cupboard."

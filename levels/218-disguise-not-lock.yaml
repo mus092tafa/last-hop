@@ -1,0 +1,75 @@
+id: 218-disguise-not-lock
+title: "A disguise is not a lock"
+topic: "encoding, hashing and encrypting"
+skills: [tls, http]
+proves: "Tells encoding, hashing and encryption apart, and picks the right one"
+brief: >
+  "The password is stored encrypted", says the colleague, and shows you `Ymx1ZS10ZWEtcG90`. It looks impressive. There are three things that people keep mixing up. One is a disguise, one is a fingerprint, and one is a lock.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/config.txt: |
+        db_user=app
+        db_password=Ymx1ZS10ZWEtcG90
+      /srv/note.txt: |
+        the tea is in the blue pot
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take off the disguise"
+    command: "printf Ymx1ZS10ZWEtcG90 | base64 -d"
+    match: 'Ymx1ZS10ZWEtcG90.*base64\s+(-d|--decode)'
+    expect: 'blue-tea-pot'
+    about: "`blue-tea-pot`. No key, no effort. Base64 is only another way of *writing* things, so that they survive e-mails and web addresses."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take a fingerprint"
+    command: "printf blue-tea-pot | sha256sum"
+    match: 'blue-tea-pot.*sha256sum'
+    expect: '^a3918f6c7d738038116951a03a41b5509d666e7af503855b5fff360d926df8e1'
+    about: "There's no way back from here, for nobody. Good for *comparing* (is it the same file? the same password?), and useless if you need the original again."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Lock it"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -k long-key -in /srv/note.txt -out /tmp/note.enc"
+    match: 'openssl\s+enc\b(?!.*\s-d\b).*note'
+    about: "Back again, but only with the key. This is *encryption*."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Unlock it"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -k long-key -in /tmp/note.enc"
+    match: 'openssl\s+enc\b.*-d\b.*note'
+    expect: 'blue pot'
+    about: "There it is again. So: disguise for transport, fingerprint for comparing, lock for keeping secret."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which one does the shop need for its database password?"
+    command: "grep password /srv/config.txt"
+    match: 'grep\b.*password.*config\.txt'
+    expect: 'db_password'
+    about: "It has to *use* the password, so a fingerprint won't do. Encrypt it? Then the key lies right beside it. The honest answer: put it in a file that only the program may read, not in the code."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Do it"
+    command: "sudo chmod 600 /srv/config.txt; ls -l /srv/config.txt"
+    match: 'chmod\s+(0?[46]00|go-\S+)\s.*config\.txt'
+    expect: '-r[w-]-------'
+    about: "`-rw-------`: only the owner. If somebody shows you a long string and says \"encrypted\", try `base64 -d` first. You'll be surprised how often it works."

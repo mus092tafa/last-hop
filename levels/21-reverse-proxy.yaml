@@ -1,0 +1,120 @@
+id: 21-reverse-proxy
+title: "Bad gateway"
+topic: reverse proxy, 502 and 504, error logs
+skills: [http, logs, scaling]
+proves: Tells 502 from 504 and finds the broken server behind a reverse proxy
+brief: >
+  One web server, many programs: front-01 answers all visitors and quietly asks other machines for parts of the site. Two of those parts are broken, in two different ways.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    proxy:
+      - { path: /api/, to: api-01, port: 3000 }
+      - { path: /images/, to: img-01, port: 3000 }
+  - id: api-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000, running: false }
+  - id: img-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000 }
+    firewall: { drop: [3000] }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Open the front page"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: 'Hello from front-01'
+    about: "The front page works: front-01 makes it itself."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Ask for the API"
+    command: "curl -i http://front-01/api/"
+    match: '^curl\b.*front-01/api'
+    expect: '\b502\b'
+    about: "Everything under `/api/` comes from another machine. You get `502 Bad Gateway`: \"I asked somebody else, and that went wrong at once.\""
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Read the error log"
+    command: "tail -n 3 /var/log/nginx/error.log"
+    match: 'error\.log'
+    expect: 'refused.*upstream'
+    about: "The visitor only sees a number. The server's error log has the reason, and the address of the machine it asked (`upstream`)."
+  - from: front-01
+    to: api-01
+    port: 3000
+    kind: refused
+    label: "Test it from here"
+    command: "nc -zv api-01 3000"
+    about: "Go where the proxy goes: from front-01 to api-01, port 3000. You know what refused means."
+  - from: api-01
+    to: api-01
+    port: 3000
+    kind: service
+    label: "Start the API"
+    command: "sudo systemctl start nginx"
+    go: ["ssh front-01","ssh api-01"]
+    about: "api-01 can only be reached through front-01."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Ask again"
+    command: "curl http://front-01/api/"
+    match: '^curl\b.*front-01/api'
+    expect: 'Hello from api-01'
+    about: "The answer comes from api-01, but you only ever talked to front-01."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Now the images"
+    command: "curl -i http://front-01/images/"
+    match: '^curl\b.*front-01/images'
+    expect: '\b504\b'
+    about: "This takes longer, and the code is `504 Gateway Time-out`: \"I asked somebody else and never heard back.\""
+  - from: img-01
+    to: img-01
+    kind: command
+    label: "Remove the silence"
+    command: "sudo iptables -D INPUT -p tcp --dport 3000 -j DROP"
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
+    go: ["ssh front-01","ssh img-01"]
+    about: "Refused gives 502, silence gives 504. And silence usually means a firewall. Look on img-01."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Load the images"
+    command: "curl http://front-01/images/"
+    match: '^curl\b.*front-01/images'
+    expect: 'Hello from img-01'
+    about: "Both parts work again."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Sum up the incident"
+    command: "awk '{print $9}' /var/log/nginx/access.log | sort | uniq -c"
+    match: 'uniq\s+-c'
+    expect: '\d+ 50[24]'
+    about: "The ninth column of the access log is the status code. Counting codes is how monitoring notices a problem before the phone rings."

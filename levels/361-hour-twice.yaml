@@ -1,0 +1,72 @@
+id: 361-hour-twice
+title: "The hour that happens twice"
+topic: "time zones, daylight saving, storing time in UTC"
+skills: [logs, data]
+proves: "Avoids daylight saving traps by storing times in UTC"
+brief: >
+  On the last Sunday in October, the clock is turned back from 3 to 2. So 02:30 happens *twice* that night. The billing job runs at 02:30. On the last Sunday in March, 02:30 doesn't exist at all. Guess what happens.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bill-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/october.log: |
+        01:30 job water
+        02:30 job billing
+        02:30 job billing
+        03:30 job backup
+      /srv/utc.log: |
+        23:30Z job water
+        00:30Z job billing
+        01:30Z job billing
+        02:30Z job backup
+
+target_connections:
+  - from: bill-01
+    to: bill-01
+    kind: command
+    label: "How often did the bill go out?"
+    command: "grep -c billing /srv/october.log"
+    match: 'october\.log'
+    expect: '^2\s*$'
+    about: "Twice. All customers paid double."
+  - from: bill-01
+    to: bill-01
+    kind: command
+    label: "Which one was the second?"
+    command: "grep billing /srv/october.log"
+    match: 'grep\s+billing\b.*october\.log'
+    expect: '02:30 job billing\s+02:30 job billing'
+    about: "02:30 and 02:30. You can't tell them apart, *nor* say in which order they came."
+  - from: bill-01
+    to: bill-01
+    kind: command
+    label: "The same night in world time"
+    command: "grep billing /srv/utc.log"
+    match: 'utc\.log'
+    expect: '00:30Z[\s\S]*01:30Z'
+    about: "00:30**Z** and 01:30**Z**. `Z` is UTC: no summer time, no jumps, and the same all over the world."
+  - from: bill-01
+    to: bill-01
+    kind: command
+    label: "Now you can calculate, too"
+    command: "echo $((1 * 60 + 30 - 30)) minutes apart"
+    match: 'echo\b.*60\s*\+\s*30\s*-\s*30'
+    expect: '^60'
+    about: "60. With the local times it would have been 0."
+  - from: bill-01
+    to: bill-01
+    kind: command
+    label: "The rule"
+    command: "printf 'store in utc\\nshow in local time\\nno jobs between 2 and 3\\n' | tee /tmp/time.txt"
+    match: '(printf|echo|tee)\b.*utc'
+    expect: 'utc'
+    about: "Computers calculate in UTC, and people read in their own time. You only translate at the very last moment, when showing it."

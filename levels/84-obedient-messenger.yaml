@@ -1,0 +1,123 @@
+id: 84-obedient-messenger
+title: "The obedient messenger"
+topic: "server-side request forgery, allow lists"
+skills: [http, firewalls]
+proves: "Explains server-side request forgery (SSRF) and stops it with an allow list"
+brief: >
+  web-01 has a nice feature: give it the address of a news site, and it fetches a preview for you. It fetches anything, for anybody. And it stands in a place where you can't.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location /preview {
+                proxy_connect_timeout 2s;
+                proxy_pass http://$arg_site;
+            }
+        }
+  - id: news-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "News: tea is healthy\n"; }
+        }
+  - id: admin-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Admin: master key 4711\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Get a preview"
+    command: "curl \"http://web-01/preview?site=10.10.0.30\""
+    match: '^curl\b.*preview\?site=10\.10\.0\.30'
+    expect: 'tea is healthy'
+    about: "web-01 asks news-01 and passes the answer on to you."
+  - from: laptop
+    to: admin-01
+    kind: command
+    label: "Try the admin page"
+    command: "curl -m 3 http://10.20.0.40/"
+    match: '^curl\b.*//10\.20\.0\.40'
+    fails: true
+    about: "No way there. It lives in the backend network, so nobody gave it a password."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send the messenger"
+    command: "curl \"http://web-01/preview?site=10.20.0.40\""
+    match: '^curl\b.*preview\?site=10\.20\.0\.40'
+    expect: 'master key'
+    about: "The master key! For admin-01, the request comes from web-01, a trusted colleague. This is *server-side request forgery*, SSRF. In 2019 it cost a big bank the data of 100 million customers."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Give the messenger a list"
+    command: "sudo sed -i 's#location /preview {#& if ($arg_site != 10.10.0.30) { return 403; }#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "List what is allowed. A list of what's forbidden always misses something, for example that 127.0.0.1 is also web-01 itself."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send it again"
+    command: "curl \"http://web-01/preview?site=10.20.0.40\""
+    match: '^curl\b.*preview\?site=10\.20\.0\.40'
+    expect: '403'
+    about: "`403`: the messenger refuses."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Read the news"
+    command: "curl \"http://web-01/preview?site=10.10.0.30\""
+    match: '^curl\b.*preview\?site=10\.10\.0\.30'
+    expect: 'tea is healthy'
+    about: "The feature still works."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add a second lock"
+    command: "sudo iptables -A OUTPUT -p tcp -d 10.20.0.40 --dport 80 -j REJECT"
+    match: 'iptables\b.*OUTPUT.*10\.20\.0\.40.*(REJECT|DROP)'
+    about: "web-01 has no business with admin-01, so its firewall may say so. If somebody breaks the list next year, this lock still holds."

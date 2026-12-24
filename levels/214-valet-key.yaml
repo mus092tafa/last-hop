@@ -1,0 +1,93 @@
+id: 214-valet-key
+title: "The valet key"
+topic: "OAuth, scopes, authorization codes"
+skills: [http]
+proves: "Walks through an OAuth login step by step and explains why no password changes hands"
+brief: >
+  A photo service would like to read your calendar. Do you give it your password? Then it could do *everything*, for ever. For expensive cars there's a second key: it starts the car, but doesn't open the boot. The web has one, too: "Log in with..."
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: login-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type application/json;
+            location = /allow { return 302 "http://photos-01/back?code=once-77"; }
+            location = /token {
+                if ($arg_code != once-77) { return 400 "{\"error\": \"bad code\"}\n"; }
+                return 200 "{\"token\": \"valet-5521\", \"scope\": \"calendar:read\"}\n";
+            }
+            location = /calendar {
+                if ($http_authorization != "Bearer valet-5521") { return 401 "{\"error\": \"who are you?\"}\n"; }
+                if ($request_method = DELETE) { return 403 "{\"error\": \"this key may only read\"}\n"; }
+                return 200 "{\"monday\": \"dentist\"}\n";
+            }
+        }
+  - id: photos-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: login-01
+    kind: command
+    label: "Say yes"
+    command: "curl -i \"http://login-01/allow?app=photos&scope=calendar:read\""
+    match: '^curl\b.*login-01/allow'
+    expect: '302[\s\S]*code=once-77'
+    about: "The photo service sends you *here*, and you log in with the one who already knows you. You see what's wanted: only read the calendar. The answer sends you back, with a `code`."
+  - from: photos-01
+    to: login-01
+    kind: command
+    label: "Swap the code for a key"
+    command: "curl \"http://login-01/token?code=once-77\""
+    match: '^curl\b.*login-01/token\?code=once-77'
+    expect: 'valet-5521'
+    about: "This part happens between the two servers. The code went through your browser, where others might see it, so it's only good for *one* swap. The real key never passes there."
+  - from: photos-01
+    to: login-01
+    kind: command
+    label: "Read the calendar"
+    command: "curl -H \"Authorization: Bearer valet-5521\" http://login-01/calendar"
+    match: '^curl\b.*valet-5521.*calendar'
+    expect: 'dentist'
+    about: "It works, and the photo service has never seen your password."
+  - from: photos-01
+    to: login-01
+    kind: command
+    label: "Try to open the boot"
+    command: "curl -X DELETE -H \"Authorization: Bearer valet-5521\" http://login-01/calendar"
+    match: '^curl\b.*DELETE.*calendar'
+    expect: 'may only read'
+    about: "\"this key may only read\". What a key is allowed to do is called its *scope*."
+  - from: login-01
+    to: login-01
+    kind: command
+    label: "Take the key away"
+    command: "sudo sed -i 's/Bearer valet-5521/Bearer nobody/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "You don't like the photo service any more? One click in your account settings. You don't have to change your password."
+  - from: photos-01
+    to: login-01
+    after: 5
+    kind: command
+    label: "Try it once more"
+    command: "curl -H \"Authorization: Bearer valet-5521\" http://login-01/calendar"
+    match: '^curl\b.*valet-5521.*calendar'
+    expect: 'who are you'
+    about: "\"who are you?\" Have a look at your own accounts sometime, under \"connected apps\". Most people find keys there that they handed out years ago."

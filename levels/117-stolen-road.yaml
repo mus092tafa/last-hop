@@ -1,0 +1,91 @@
+id: 117-stolen-road
+title: "The stolen road"
+topic: "BGP, route hijacking, who may announce what"
+skills: [routing, addressing, logs]
+proves: "Explains how networks find each other on the internet, and recognises a hijacked route"
+brief: >
+  Our shop lives in 10.90.0.0/22. At noon, all customers land on a strange page, yet nothing changed at our place. The big networks of the internet tell each other: "This way to 10.90!", and they mostly believe each other. gw-01 has written down what it was told, in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/morning.txt: |
+        10.80.0.0/16 65010,65030
+        10.90.0.0/22 65010,65020
+        10.120.0.0/16 65010,65040
+      /srv/noon.txt: |
+        10.80.0.0/16 65010,65030
+        10.90.0.0/22 65010,65020
+        10.120.0.0/16 65010,65040
+        10.90.1.0/24 65010,65066
+      /srv/owners.txt: |
+        10.80.0.0/16 65030 up-to-/16
+        10.90.0.0/22 65020 up-to-/22
+        10.120.0.0/16 65040 up-to-/16
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the morning map"
+    command: "cat /srv/morning.txt"
+    match: '(cat|less|head|grep)\b.*morning\.txt'
+    expect: '10\.90\.0\.0/22 65010,65020'
+    about: "Each line is a network, followed by the way there. The numbers are big networks (*autonomous systems*). The last number says who claims to own the addresses. Ours is 65020. The language they speak is called BGP."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "What changed at noon?"
+    command: "diff /srv/morning.txt /srv/noon.txt"
+    match: 'diff\b.*noon\.txt|diff\b.*morning\.txt'
+    expect: '10\.90\.1\.0/24 65010,65066'
+    about: "One new line. Somebody called 65066 says: \"10.90.1.0/24 is mine.\""
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Is that a part of ours?"
+    command: "ipcalc 10.90.0.0/22"
+    match: '^ipcalc\b.*10\.90\.0\.0/22'
+    expect: 'HostMax:\s+10\.90\.3\.254'
+    about: "Our network goes from 10.90.0.1 to 10.90.3.254. So 10.90.1 lies right in the middle."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Why does the thief win?"
+    command: "ipcalc 10.90.1.0/24"
+    match: '^ipcalc\b.*10\.90\.1\.0/24'
+    expect: 'Hosts/Net:\s+254'
+    about: "24 is longer than 22, and routers always take the most exact route. Our own line is still there, and nobody uses it for these 256 addresses."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Ask who really owns it"
+    command: "grep 10.90 /srv/owners.txt"
+    match: 'grep\b.*10\.90.*owners\.txt'
+    expect: '65020 up-to-/22'
+    about: "Owners can sign a public statement: only 65020 may announce this network, and in no smaller piece than /22. The real list is called RPKI."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look for the thief there"
+    command: "grep 65066 /srv/owners.txt || echo not an owner"
+    match: 'grep\b.*65066.*owners\.txt'
+    expect: 'not an owner|^\s*$'
+    about: "Not on the list. A router that checks the list would have thrown the noon line away at once."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Throw the line away"
+    command: "sudo sed -i '/65066/d' /srv/noon.txt; diff /srv/morning.txt /srv/noon.txt && echo clean"
+    match: '(sed|nano|vim?)\b.*noon\.txt'
+    expect: 'clean'
+    about: "Here we do by hand what good providers do automatically. It has often been no crime at all, but a typing mistake: in 2008, one of these took YouTube off the air for two hours."

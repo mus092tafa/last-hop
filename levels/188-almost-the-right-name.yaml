@@ -1,0 +1,87 @@
+id: 188-almost-the-right-name
+title: "Almost the right name"
+topic: "software supply chain, typosquatting, pinned checksums"
+skills: [logs, http, troubleshooting]
+proves: "Finds a counterfeit package by name and checksum"
+brief: >
+  Our shop program is only 4,000 lines long. It uses 300 packages by strangers, with a million lines. Yesterday somebody added one, in a hurry. Since then the server has been phoning somewhere every night.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: build-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/packages.txt: |
+        requests-kit 2.1
+        tea-parser 1.4
+        date-tools 3.0
+        colour-print 1.1
+        reqeusts-kit 2.2
+        image-small 0.9
+      /srv/changes.txt: |
+        Mon alex adds image-small
+        Tue sam adds reqeusts-kit "quick fix"
+      /srv/traffic.log: |
+        02:00 requests-kit -> api.pay.lab
+        02:00 reqeusts-kit -> 10.99.0.13
+        02:01 date-tools -> none
+      /srv/tea-parser.txt: |
+        version 1.4
+        parses tea
+      /srv/checksums.txt: |
+        172e4c948948ee906d5aefcfc6f54293db41e3226e3302e24a7476922d0cf16c  /srv/tea-parser.txt
+
+target_connections:
+  - from: build-01
+    to: build-01
+    kind: command
+    label: "Who phones at night?"
+    command: "cat /srv/traffic.log"
+    match: '(cat|less|grep)\b.*traffic\.log'
+    expect: '10\.99\.0\.13'
+    about: "One address isn't ours: 10.99.0.13."
+  - from: build-01
+    to: build-01
+    kind: command
+    label: "Look very closely"
+    command: "grep kit /srv/packages.txt"
+    match: 'grep\b.*packages\.txt'
+    expect: 'requests-kit[\s\S]*reqeusts-kit'
+    about: "req**ue**sts and req**eu**sts. Your brain corrects it all by itself. People invent such names and wait until somebody mistypes. It's called *typosquatting*."
+  - from: build-01
+    to: build-01
+    kind: command
+    label: "How did it get in?"
+    command: "grep reqeusts /srv/changes.txt"
+    match: 'grep\b.*changes\.txt'
+    expect: 'sam adds'
+    about: "\"Quick fix\". A second person who looks at each change would have had a chance to notice."
+  - from: build-01
+    to: build-01
+    kind: command
+    label: "Throw it out"
+    command: "sudo sed -i '/reqeusts-kit/d' /srv/packages.txt"
+    match: '(sed|nano|vim?)\b.*packages\.txt'
+    about: "And afterwards: change all the passwords that this server knew. The package could read them."
+  - from: build-01
+    to: build-01
+    kind: command
+    label: "Don’t let it phone"
+    command: "sudo iptables -A OUTPUT -d 10.99.0.13 -j DROP"
+    match: 'iptables\b.*OUTPUT.*10\.99\.0\.13.*(DROP|REJECT)'
+    about: "Better still: a build server may only talk to the few addresses it needs."
+  - from: build-01
+    to: build-01
+    kind: command
+    label: "Trust the fingerprint, not the name"
+    command: "cat /srv/checksums.txt; sha256sum /srv/tea-parser.txt"
+    match: 'sha256sum\b.*tea-parser'
+    expect: '([0-9a-f]{64})\s+/srv/tea-parser\.txt\s+\1'
+    about: "The real one has this fingerprint. If somebody swaps the package while its name and version stay the same, the number changes. That's what a *lock file* is for: keep it, and let the build stop if it doesn't match."

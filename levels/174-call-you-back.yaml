@@ -1,0 +1,74 @@
+id: 174-call-you-back
+title: "We'll call you back"
+topic: "202 Accepted, long jobs, asking for the status"
+skills: [http, scaling]
+proves: "Designs an API for jobs that take longer than a request may last"
+brief: >
+  The yearly report takes ten minutes. No browser waits that long, and the load balancer hangs up after one. At the garage, you don't stand beside your car either. You get a slip with a number, and come back later.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type application/json;
+            location = /reports {
+                if ($request_method = POST) { return 202 "{\"job\": 42, \"look\": \"/jobs/42\"}\n"; }
+                return 405 "{\"error\": \"use POST\"}\n";
+            }
+            location = /jobs/42 { add_header Retry-After 5; return 200 "{\"state\": \"working\", \"percent\": 40}\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Order the report"
+    command: "curl -i -X POST http://web-01/reports"
+    match: '^curl\b.*POST.*web-01/reports'
+    expect: '202[\s\S]*/jobs/42'
+    about: "`202 Accepted`: \"I've got your order.\" It doesn't mean that it's *finished*. The answer came at once, with a slip: job 42."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask how it’s going"
+    command: "curl -i http://web-01/jobs/42"
+    match: '^curl\b.*jobs/42'
+    expect: '"percent": 40'
+    about: "40 percent. `Retry-After: 5` politely says: don't ask again for five seconds."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Be the worker, and finish"
+    command: "sudo sed -i 's#return 200 .*#return 303 http://web-01/files/report.csv; }\\n    location = /files/report.csv { return 200 \"month,cakes\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The slip now leads to the finished report. `303 See Other`: \"What you want is over there.\""
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Ask again"
+    command: "curl -i http://web-01/jobs/42"
+    match: '^curl\b.*jobs/42'
+    expect: '303[\s\S]*Location: http://web-01/files/report\.csv'
+    about: "303, with a `Location`."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Pick it up"
+    command: "curl -L http://web-01/jobs/42"
+    match: '^curl\b.*-\w*L.*jobs/42'
+    expect: 'month,cakes'
+    about: "`-L` follows by itself. The laptop could have been switched off in the meantime: the slip stays valid."

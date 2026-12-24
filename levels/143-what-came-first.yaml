@@ -1,0 +1,101 @@
+id: 143-what-came-first
+title: "What came first?"
+topic: "timelines, cause and effect, post-mortems"
+skills: [logs, troubleshooting]
+proves: "Builds one timeline from several logs, and separates cause from effect"
+brief: >
+  For ten minutes, nobody could pay. Now everybody writes a report. The web team: "The app was slow." The app team: "The database refused us." The database team: "Too many connections!" They're all right, and nobody explains it. Lay the three logs on top of each other.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/front.log: |
+        11:58:20 front-01 200 GET /
+        12:00:41 front-01 504 GET /pay
+        12:01:10 front-01 504 GET /pay
+        12:09:30 front-01 200 GET /pay
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/app.log: |
+        11:59:50 app-01 deploy version 42 finished
+        12:00:36 app-01 waiting for a database connection
+        12:07:02 app-01 deploy version 41 finished
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/db.log: |
+        11:59:58 db-01 connections 95 of 100
+        12:00:31 db-01 connections 100 of 100, refusing new ones
+        12:08:15 db-01 connections 12 of 100
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Fetch the first log"
+    command: "scp front-01:/srv/front.log /tmp/"
+    match: '^scp\b.*front\.log'
+    about: "On your own laptop you can compare in peace."
+  - from: laptop
+    to: app-01
+    kind: command
+    label: "Fetch the second"
+    command: "scp app-01:/srv/app.log /tmp/"
+    match: '^scp\b.*app\.log'
+    about: "Two of three."
+  - from: laptop
+    to: db-01
+    kind: command
+    label: "Fetch the third"
+    command: "scp db-01:/srv/db.log /tmp/"
+    match: '^scp\b.*db\.log'
+    about: "All three."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Lay them on top of each other"
+    command: "cat /tmp/front.log /tmp/app.log /tmp/db.log | sort"
+    match: '(sort|cat)\b.*(front|app|db)\.log.*'
+    expect: '11:59:50 app-01 deploy version 42[\s\S]*11:59:58 db-01[\s\S]*12:00:41 front-01 504'
+    about: "The time stands first in every line, so `sort` makes *one* story of three. (Are the clocks the same? Always check that first.)"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read the minute before the fire"
+    command: "cat /tmp/front.log /tmp/app.log /tmp/db.log | sort | grep '^11:59'"
+    match: 'sort.*grep.*11:59'
+    expect: '^11:59:50 app-01 deploy version 42 finished\s+11:59:58 db-01'
+    about: "Version 42 went live at 11:59:50. Eight seconds later, the connections stood at 95. Everything else is a result of it: refused, waiting, 504."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check it against the end"
+    command: "cat /tmp/front.log /tmp/app.log /tmp/db.log | sort | tail -n 3"
+    match: 'sort.*tail'
+    expect: 'version 41[\s\S]*12 of 100[\s\S]*200 GET /pay'
+    about: "Version 41 comes back, the connections drop, paying works. If the cause goes and the trouble goes, too, your story is right."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write it down"
+    command: "echo 'Version 42 opened a new connection for each visitor. Next time: test with many visitors, and alarm at 80 connections.' > /tmp/report.txt"
+    match: '(echo|nano|vim?|tee|printf)\b.*report'
+    about: "A good report blames no person. It says what happened, and what will be different next time. That's a *post-mortem*."

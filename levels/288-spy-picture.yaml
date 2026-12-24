@@ -1,0 +1,72 @@
+id: 288-spy-picture
+title: "The spy in the picture"
+topic: "tracking pixels in mails and pages"
+skills: [http, logs]
+proves: "Explains what loading a remote picture reveals"
+brief: >
+  The newsletter knows that you opened it at 23:14, on your phone, in bed. You didn't click on anything. You only looked at it. There's a picture in it that's one dot small, and white on white.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: news-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type image/gif;
+            location = /dot.gif { return 200 "."; }
+        }
+      /srv/mail.html: |
+        <p>Our new cakes!</p>
+        <img src="http://news-01/dot.gif?reader=alex&mail=may" width="1" height="1">
+
+target_connections:
+  - from: news-01
+    to: news-01
+    kind: command
+    label: "Look inside the mail"
+    command: "cat /srv/mail.html"
+    match: '(cat|grep|less)\b.*mail\.html'
+    expect: 'reader=alex'
+    about: "A picture of 1 × 1, and its address has a **name** in it. Everybody gets their own."
+  - from: laptop
+    to: news-01
+    kind: command
+    label: "Open the mail"
+    command: "curl -A 'Phone Mail 9' 'http://news-01/dot.gif?reader=alex&mail=may'"
+    match: '^curl\b.*reader=alex'
+    about: "Your mail program does just this when it shows the mail. You see nothing."
+  - from: news-01
+    to: news-01
+    after: 2
+    kind: command
+    label: "What does the sender see?"
+    command: "tail -n 1 /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: 'reader=alex'
+    about: "Address, time, the page with the name `alex`, and the device. From one white dot."
+  - from: news-01
+    to: news-01
+    kind: command
+    label: "Who hasn’t opened it?"
+    command: "grep -c 'reader=kim' /var/log/nginx/access.log"
+    match: 'grep\b.*kim.*access\.log'
+    expect: '^0\s*$'
+    about: "0: that's known, too. Spammers use it to find out which addresses are *alive*."
+  - from: news-01
+    to: news-01
+    kind: command
+    label: "Make the mail harmless"
+    command: "sed 's#http://news-01/#blocked:#' /srv/mail.html"
+    match: '(sed|grep)\b.*mail\.html'
+    expect: 'blocked:dot\.gif'
+    about: "\"Don't load remote pictures\": good mail programs offer this setting. Without the request, there's no line in the log. Whoever is asked for something always learns something as well."

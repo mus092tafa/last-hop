@@ -1,0 +1,182 @@
+id: 100-last-customer
+title: "The last customer"
+topic: "everything you have learned, on one map"
+skills: [troubleshooting, dns, routing, firewalls, http]
+proves: "Repairs a three-network site from the name down to the last server, without help"
+brief: >
+  Your last customer has a real network: an office, a yard for the web server, and an inside for the program behind it. Nothing works. There are five faults between you and the shop, and each hides the next. You need no hints any more. Here are only a few.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: yard, name: yard, subnet: 10.20.0.0/24 }
+  - { id: inside, name: inside, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, yard: 10.20.0.20, inside: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall: { policy: { FORWARD: DROP }, rules: ['-A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT', '-A FORWARD -s 10.10.0.0/24 -j ACCEPT'] }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { yard: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name shop.lab;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.30.0.40:3001;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { inside: 10.30.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000, bind: 127.0.0.1 }
+    routes: { default: 10.30.0.20 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 127.0.0.1:3000;
+            default_type text/html;
+            location / { return 200 "<h1>The last shop</h1>\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.20.0.39
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock"
+    command: "curl -m 3 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    fails: true
+    about: "Nothing. Start at the top: is the name right?"
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for the address"
+    command: "dig +short shop.lab"
+    match: '^(dig|host|nslookup)\b.*shop\.lab'
+    expect: '10\.20\.0\.39'
+    about: "10.20.0.39. The map says that web-01 is 10.20.0.30."
+  - from: dns
+    to: dns
+    kind: command
+    label: "First fault: the name"
+    command: "sudo sed -i 's/10.20.0.39/10.20.0.30/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "A single digit."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock again"
+    command: "curl -m 5 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: '\b504\b'
+    about: "A `504`! That's good news: web-01 answers now. It waited for somebody behind it, in vain."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read its diary"
+    command: "tail -n 1 /var/log/nginx/error.log"
+    match: '(tail|cat|less|grep)\b.*error\.log'
+    expect: 'timed out'
+    go: ["ssh gw-01","ssh web-01"]
+    about: "It asks 10.30.0.40 on port 3001 and hears nothing. Silence means a firewall. Which one is on the way?"
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Second fault: the firewall"
+    command: "sudo iptables -A FORWARD -s 10.20.0.30 -d 10.30.0.40 -p tcp --dport 3000 -j ACCEPT"
+    match: 'iptables\b.*FORWARD.*10\.30\.0\.40.*3000.*ACCEPT|iptables\b.*FORWARD.*3000.*10\.30\.0\.40.*ACCEPT'
+    about: "Only web-01, only to app-01, only one port. Did you notice? The program's port is 3000, not 3001."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Third fault: the port"
+    command: "sudo sed -i 's/:3001/:3000/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    go: ["ssh gw-01","ssh web-01"]
+    about: "Now both sides mean the same port."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Knock once more"
+    command: "curl -m 5 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: '\b502\b'
+    about: "`502`: this time somebody refused, at once. The way is open, but nobody is at the door."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Look who listens"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '127\.0\.0\.1:3000'
+    go: ["ssh gw-01","ssh app-01"]
+    about: "127.0.0.1:3000. The program talks only to itself. Fourth fault."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Open its ears"
+    command: "sudo sed -i 's/127.0.0.1:3000/3000/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx'
+    go: ["ssh gw-01","ssh app-01"]
+    about: "Now it hears the network, too."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Enter the shop"
+    command: "curl -m 5 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'last shop'
+    about: "The shop is open."
+  - from: laptop
+    to: app-01
+    after: 10
+    kind: command
+    label: "Find the fifth fault yourself"
+    command: "nc -zv -w 3 10.30.0.40 3000"
+    match: '^nc\b.*10\.30\.0\.40\s+3000'
+    expect: 'succeeded'
+    about: "The whole office can go around the web server, straight to the program. Nothing is broken, and still it's a fault: the second rule on gw-01 allows the office everything."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Close the shortcut"
+    command: "sudo iptables -I FORWARD 2 -s 10.10.0.0/24 -d 10.30.0.0/24 -p tcp --dport 3000 -j DROP"
+    match: 'iptables\b.*FORWARD.*10\.10\.0\.0/24.*(DROP|REJECT)'
+    about: "Before the rule that allows everything: the first match wins."
+  - from: laptop
+    to: web-01
+    after: 13
+    kind: command
+    label: "Take a last look"
+    command: "curl -m 5 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'last shop'
+    about: "One name, four machines, three networks, two firewalls and one satisfied customer. You can do this now."

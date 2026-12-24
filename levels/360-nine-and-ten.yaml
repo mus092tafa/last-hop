@@ -1,0 +1,68 @@
+id: 360-nine-and-ten
+title: "1.9 is older than 1.10"
+topic: "version numbers, semantic versioning"
+skills: [troubleshooting]
+proves: "Reads version numbers and knows which updates are risky"
+brief: >
+  The update program says: "You have 1.9, the newest is 1.10. You're up to date, since 1.9 is greater than 1.10." For a calculator that's true. Version numbers aren't numbers, though. They're three numbers with dots in between.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/versions.txt: |
+        1.9.0
+        1.10.0
+        1.2.5
+        2.0.0
+        1.10.1
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Sorted like words"
+    command: "sort /srv/versions.txt"
+    match: '^sort\s+/srv/versions\.txt'
+    expect: '^1\.10\.0\s+1\.10\.1\s+1\.2\.5'
+    about: "1.10 comes *before* 1.2: letter by letter, 1 is smaller than 2."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Sorted like versions"
+    command: "sort -V /srv/versions.txt"
+    match: '^sort\s+-V\s+/srv/versions\.txt'
+    expect: '^1\.2\.5\s+1\.9\.0\s+1\.10\.0'
+    about: "`-V` compares each part as a number: 2, 9, 10."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Which is the newest 1.x?"
+    command: "grep '^1' /srv/versions.txt | sort -V | tail -n 1"
+    match: 'versions\.txt.*sort\s+-V.*tail'
+    expect: '^1\.10\.1\s*$'
+    about: "1.10.1."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What do the three numbers promise?"
+    command: "printf 'last: repaired something\\nmiddle: something new, old things still work\\nfirst: careful, old things may break\\n' | tee /tmp/promise.txt"
+    match: '(printf|echo|tee)\b.*break'
+    expect: 'careful'
+    about: "So from 1.9.0 to 1.10.1 should be harmless. From 1 to 2: first read what's changed. It's a *promise*, not a law of nature."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And the pessimist?"
+    command: "echo 'cake-lib = 1.10.1 (exactly)' | tee /tmp/lock.txt"
+    match: '(echo|printf|tee)\b.*1\.10\.1'
+    expect: '1\.10\.1'
+    about: "Write down the *exact* version you've tested. Then every computer gets the same one, and updates happen when you want them to, and not on Friday night."

@@ -1,0 +1,97 @@
+id: 270-exam-six
+title: "Exam: the bigger internet"
+topic: "three IPv6 faults without hints"
+skills: [troubleshooting, dns, firewalls]
+proves: "Finds and repairs IPv6 faults without help"
+brief: >
+  **The complaint:** "With my phone, shop.lab doesn't open. On the office computer it does." The phone has only IPv6. The server's address there should be fd00:10::20. No more hints.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    networks6: { office: "fd00:10::20" }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "The shop\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+dns_extra:
+  - { name: shop.lab, type: AAAA, value: "fd00:10::200" }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be the phone"
+    command: "curl -6 -m 4 http://shop.lab/"
+    match: '^curl\b.*-6.*shop\.lab'
+    fails: true
+    about: "Without `-6`, you'd never see it."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What does the phone hear?"
+    command: "dig +short AAAA shop.lab"
+    match: '^dig\b.*AAAA'
+    expect: 'fd00:10::200'
+    about: "Compare it with the brief, character by character."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Repair the record"
+    command: "sudo sed -i 's/fd00:10::200/fd00:10::20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "One zero too many."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which doors are open on this side?"
+    command: "ss -tln"
+    match: '\bss\b.*-\w*l'
+    expect: '0\.0\.0\.0:80'
+    about: "0.0.0.0:80 is there. And `[::]:80`?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open the other door"
+    command: "sudo sed -i 's/listen 80;/listen 80; listen [::]:80;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Two families, two `listen` lines."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Be the phone again"
+    command: "curl -6 -m 4 http://shop.lab/"
+    match: '^curl\b.*-6.*shop\.lab'
+    expect: 'The shop'
+    about: "It opens. Almost passed!"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Don’t leave a hole behind"
+    command: "sudo ip6tables -A INPUT -p tcp --dport 22 ! -s fd00:10::10 -j DROP"
+    match: 'ip6tables\b.*INPUT.*(DROP|REJECT)'
+    about: "You've just made this server interesting for the whole IPv6 world, and `iptables` doesn't count there. SSH only from your computer. **Passed!**"

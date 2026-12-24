@@ -1,0 +1,69 @@
+id: 379-exam-sql
+title: "Exam: the database"
+topic: "five questions to a database without hints"
+skills: [data]
+proves: "Answers questions with SQL without help"
+brief: >
+  The boss is standing next to you and wants answers. db-01 is running, and you're on app-01. First create the table with the sales, and then answer four questions, each with *one* sentence.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Create \"sales\", with cake (text) and pieces (int): plum 12, cherry 30, apple 7"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE sales (cake text, pieces int)\"; psql -h db-01 -U app -c \"INSERT INTO sales VALUES ('plum', 12), ('cherry', 30), ('apple', 7)\""
+    match: '^psql\b.*INSERT INTO sales'
+    expect: 'INSERT 0 3'
+    about: "Three lines."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Which cakes sold more than ten?"
+    command: "psql -h db-01 -U app -c \"SELECT cake FROM sales WHERE pieces > 10\""
+    match: '^psql\b.*WHERE pieces\s*>'
+    expect: '2 rows'
+    about: "Two of them."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "All of them, the best first"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM sales ORDER BY pieces DESC\""
+    match: '^psql\b.*ORDER BY pieces DESC'
+    expect: 'cherry[\s\S]*plum[\s\S]*apple'
+    about: "Cherry, plum, apple."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "One more apple cake was sold. Correct it"
+    command: "psql -h db-01 -U app -c \"UPDATE sales SET pieces = 8 WHERE cake = 'apple'\""
+    match: '^psql\b.*UPDATE sales.*WHERE'
+    expect: 'UPDATE 1'
+    about: "`UPDATE 1`, and not 3."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "How many kinds are there?"
+    command: "psql -h db-01 -U app -c \"SELECT count(*) FROM sales\""
+    match: '^psql\b.*count\(\*\)\s+FROM sales'
+    expect: '\b3\b'
+    about: "3. The boss nods. Passed!"

@@ -1,0 +1,109 @@
+id: 40-canary
+title: "The canary"
+topic: "weighted load balancing, canary releases"
+skills: [scaling, logs]
+proves: "Releases a new version to a small share of visitors with weighted load balancing"
+brief: >
+  web-02 runs the new version of the site. It passed all tests, but tests don't know everything. Let one visitor in ten try it first. Miners once took a canary along for the same reason.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+    backends: [web-01, web-02]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Count the shares"
+    command: "curl -s http://lb-01/[1-10] | sort | uniq -c"
+    match: 'curl\b.*lb-01.*uniq\s+-c'
+    expect: '^\s*5 .*web-01'
+    about: "Ten requests, equal pages counted. The load balancer splits them evenly: 5 and 5. That's too many for an experiment."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Give the old version more weight"
+    command: "sudo sed -i 's/server web-01.*/& weight 9/' /etc/haproxy/haproxy.cfg"
+    match: 'haproxy\.cfg'
+    about: "Every server has a weight, normally 1. `&` stands for the text that sed found, so this adds words at the end of that line."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Check before you restart"
+    command: "sudo haproxy -c -f /etc/haproxy/haproxy.cfg"
+    match: '^(sudo\s+)?haproxy\s.*-c'
+    about: "A typo in this file would take the whole site down. `-c` only checks. Nearly every server program has such an option: nginx has `nginx -t`."
+  - from: lb-01
+    to: lb-01
+    after: 2
+    kind: command
+    label: "Use it"
+    command: "sudo systemctl restart haproxy"
+    match: 'systemctl\s+re(start|load)\s+haproxy'
+    about: "The file is fine, so go."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Count again"
+    command: "curl -s http://lb-01/[1-10] | sort | uniq -c"
+    match: 'curl\b.*lb-01.*uniq\s+-c'
+    expect: '^\s*9 .*web-01'
+    about: "9 to 1. If web-02 makes trouble now, one visitor in ten notices, not all of them."
+  - from: web-02
+    to: web-02
+    kind: command
+    label: "Watch the canary"
+    command: "grep -c ' 200 ' /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: '^[1-9]\d*$'
+    go: ["ssh lb-01","ssh web-02"]
+    about: "On web-02, look at the log of the new version. Only good answers so far? Then it's healthy."
+  - from: lb-01
+    to: lb-01
+    after: 5
+    kind: command
+    label: "Turn it around"
+    command: "sudo sed -i -e 's/ weight 9//' -e 's/server web-01.*/& disabled/' /etc/haproxy/haproxy.cfg"
+    match: 'haproxy\.cfg'
+    about: "Everyone gets the new version now. The old one stays ready: to go back, you only have to change this file again."
+  - from: lb-01
+    to: lb-01
+    after: 7
+    kind: command
+    label: "Release it"
+    command: "sudo systemctl restart haproxy"
+    match: 'systemctl\s+re(start|load)\s+haproxy'
+    about: "And the new version is live."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Count a last time"
+    command: "curl -s http://lb-01/[1-10] | sort | uniq -c"
+    match: 'curl\b.*lb-01.*uniq\s+-c'
+    expect: '^\s*10 .*web-02'
+    about: "All ten from web-02."

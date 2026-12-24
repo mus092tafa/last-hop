@@ -1,0 +1,100 @@
+id: 29-expired-certificate
+title: "Best before"
+topic: certificate dates, openssl, reload
+skills: [tls]
+proves: Diagnoses and replaces an expired TLS certificate
+brief: >
+  This morning, every visitor of shop.lab sees a security warning. Nobody changed anything, and that's exactly the problem: certificates run out. A new one is already on the server, but nobody put it to use.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    tls: expired
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See the warning"
+    command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'certificate has expired'
+    fails: true
+    about: "You trust the right authority, and the name matches. Read which check fails."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the dates from outside"
+    command: "echo | openssl s_client -connect shop.lab:443 | openssl x509 -noout -dates"
+    match: 's_client.*shop\.lab.*x509'
+    expect: 'notAfter=.*2025'
+    about: "`openssl s_client` connects and gets the certificate, `openssl x509` reads it. `notAfter` is the last day. This works for every HTTPS site in the world."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the file on the server"
+    command: "openssl x509 -noout -enddate -in /etc/nginx/tls/site.crt"
+    match: 'openssl\s+x509.*site\.crt'
+    expect: 'notAfter=.*2025'
+    about: "On web-01, nginx reads its certificate from this file. Same date, so this is the one."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check the new one"
+    command: "openssl x509 -noout -dates -in /etc/netgame/shop.crt"
+    match: 'openssl\s+x509.*shop\.crt'
+    expect: 'notAfter=.*203\d'
+    about: "The new certificate waits in `/etc/netgame`. Look at its dates *before* you use it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put it in place"
+    command: "sudo cp /etc/netgame/shop.crt /etc/nginx/tls/site.crt"
+    match: 'cp\s.*shop\.crt.*site\.crt'
+    about: "Replace the old file. The secret key stays the same here, so only the certificate changes."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Be disappointed"
+    command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'certificate has expired'
+    fails: true
+    about: "Still expired! nginx read the file when it started and doesn't look again. This surprises everybody once."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Tell nginx to read it again"
+    command: "sudo systemctl reload nginx"
+    match: '(systemctl\s+(reload|restart)\s+nginx|nginx\s+-s\s+reload)'
+    about: "`reload` reads the settings and certificates again without dropping a single visitor. `restart` would work too, with a short break."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Shop safely again"
+    command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'Hello from web-01'
+    about: "Fixed. The better repair is a program that renews certificates by itself and reloads the server. Let's Encrypt made that normal."

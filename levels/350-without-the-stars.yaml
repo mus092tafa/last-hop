@@ -1,0 +1,86 @@
+id: 350-without-the-stars
+title: "Better without stars than without a shop"
+topic: "graceful degradation, optional parts"
+skills: [http, scaling]
+proves: "Keeps a page working when an optional part fails"
+brief: >
+  Each cake has stars from customers under it. They come from a small server of their own, stars-01. Tonight it's down, and because of that, the *whole* page shows an error. Because of the stars!
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /stars { proxy_connect_timeout 1s; proxy_pass http://10.20.0.31; }
+            location / { return 200 "Plum cake, 5\n"; }
+        }
+  - id: stars-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "4.8 stars\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Ask for the stars"
+    command: "curl -i http://front-01/stars"
+    match: '^curl\b.*front-01/stars'
+    expect: '502'
+    about: "502. The app got scared by that and showed nothing at all."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "What if they’re missing?"
+    command: "sudo sed -i 's#location /stars {#location = /no-stars { return 200 \"(no stars at the moment)\\\\n\"; }\\n    & error_page 502 504 =200 /no-stars;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "A spare answer. `=200`: for the page, this is no longer a fault, but just \"none today\"."
+  - from: laptop
+    to: front-01
+    after: 2
+    kind: command
+    label: "Ask again"
+    command: "curl -i http://front-01/stars"
+    match: '^curl\b.*front-01/stars'
+    expect: '200[\s\S]*no stars'
+    about: "A customer can buy a cake without stars. But not without a page."
+  - from: stars-01
+    to: stars-01
+    kind: command
+    label: "Repair the stars in peace"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh front-01","ssh stars-01"]
+    about: "Nobody's breathing down your neck."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "They come back by themselves"
+    command: "curl http://front-01/stars"
+    match: '^curl\b.*front-01/stars'
+    expect: '4\.8 stars'
+    about: "4.8. For every part, ask: \"Can we do without it, if we have to?\" For the till: no. For stars, weather and adverts: yes. (And ring a bell, or you'll be without stars for a year.)"

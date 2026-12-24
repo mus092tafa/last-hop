@@ -1,0 +1,120 @@
+id: 44-night-visitor
+title: "The night visitor"
+topic: "SSH logs, password guessing, restricting access"
+skills: [logs, ssh, firewalls]
+proves: "Finds a password-guessing attack in the SSH log and limits who may connect"
+brief: >
+  Every server with SSH on the internet gets thousands of password guesses a day. Most of them fail. Read last night's log of web-01 and make sure that *all* of them failed.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /var/log/auth.log: |
+        Mar 12 03:01:10 web-01 sshd[300]: Accepted publickey for dev from 10.10.0.10 port 50112 ssh2
+        Mar 12 03:14:02 web-01 sshd[301]: Failed password for root from 10.10.0.66 port 41000 ssh2
+        Mar 12 03:14:11 web-01 sshd[302]: Failed password for admin from 10.10.0.66 port 41007 ssh2
+        Mar 12 03:14:20 web-01 sshd[303]: Failed password for root from 10.10.0.66 port 41014 ssh2
+        Mar 12 03:14:29 web-01 sshd[304]: Failed password for oracle from 10.10.0.66 port 41021 ssh2
+        Mar 12 03:14:38 web-01 sshd[305]: Failed password for root from 10.10.0.66 port 41028 ssh2
+        Mar 12 03:14:47 web-01 sshd[306]: Failed password for backup from 10.10.0.66 port 41035 ssh2
+        Mar 12 03:15:02 web-01 sshd[307]: Failed password for admin from 10.10.0.66 port 41042 ssh2
+        Mar 12 03:15:11 web-01 sshd[308]: Failed password for root from 10.10.0.66 port 41049 ssh2
+        Mar 12 03:15:20 web-01 sshd[319]: Failed password for dev from 10.10.0.10 port 50140 ssh2
+        Mar 12 03:15:20 web-01 sshd[309]: Failed password for backup from 10.10.0.66 port 41056 ssh2
+        Mar 12 03:15:29 web-01 sshd[310]: Failed password for root from 10.10.0.66 port 41063 ssh2
+        Mar 12 03:15:38 web-01 sshd[311]: Failed password for test from 10.10.0.66 port 41070 ssh2
+        Mar 12 03:15:47 web-01 sshd[312]: Failed password for root from 10.10.0.66 port 41077 ssh2
+        Mar 12 03:16:02 web-01 sshd[313]: Failed password for backup from 10.10.0.66 port 41084 ssh2
+        Mar 12 03:16:11 web-01 sshd[314]: Failed password for admin from 10.10.0.66 port 41091 ssh2
+        Mar 12 03:16:20 web-01 sshd[315]: Failed password for root from 10.10.0.66 port 41098 ssh2
+        Mar 12 03:16:29 web-01 sshd[316]: Failed password for backup from 10.10.0.66 port 41105 ssh2
+        Mar 12 03:16:38 web-01 sshd[317]: Failed password for root from 10.10.0.66 port 41112 ssh2
+        Mar 12 03:16:47 web-01 sshd[318]: Failed password for admin from 10.10.0.66 port 41119 ssh2
+        Mar 12 03:17:01 web-01 sshd[320]: Accepted password for backup from 10.10.0.66 port 41993 ssh2
+        Mar 12 03:40:01 web-01 sshd[321]: Accepted publickey for dev from 10.10.0.10 port 50188 ssh2
+  - id: stranger
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open the log"
+    command: "tail -n 5 /var/log/auth.log"
+    match: 'auth\.log'
+    expect: 'sshd\['
+    about: "`auth.log` records every login on many Linux systems. Each line says who, from where, and whether it worked."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the failures"
+    command: "grep -c 'Failed password' /var/log/auth.log"
+    match: '^grep\b.*auth\.log'
+    expect: '^19$'
+    about: "Nineteen in a few minutes, at three in the morning."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out where from"
+    command: "grep 'Failed password' /var/log/auth.log | awk '{print $11}' | sort | uniq -c"
+    match: 'uniq\s+-c'
+    expect: '18 10\.10\.0\.66'
+    about: "Column 11 is the address. One failure is a person with a typo. Eighteen are a program."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See which names it tried"
+    command: "grep 'Failed password' /var/log/auth.log | awk '{print $9}' | sort | uniq -c"
+    match: 'print \$9.*uniq\s+-c'
+    expect: 'root'
+    about: "Column 9. Always the same names: root, admin, test. So never use simple passwords for those."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Ask the important question"
+    command: "grep Accepted /var/log/auth.log"
+    match: '^grep\b.*accepted.*auth\.log'
+    expect: 'Accepted password for backup from 10\.10\.0\.66'
+    about: "Which logins *worked*? Compare the addresses. The user `backup` came from 10.10.0.66 at 03:17: the guessing succeeded."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Allow your own laptop"
+    command: "sudo iptables -A INPUT -p tcp --dport 22 -s 10.10.0.10 -j ACCEPT"
+    match: 'iptables\s.*INPUT.*22.*10\.10\.0\.10\b.*ACCEPT|iptables\s.*INPUT.*10\.10\.0\.10\b.*22.*ACCEPT'
+    about: "Limit who may knock at all. Your own address goes first, or you lock yourself out."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close SSH for all others"
+    command: "sudo iptables -A INPUT -p tcp --dport 22 -j DROP"
+    match: 'iptables\s.*INPUT.*22.*(DROP|REJECT)'
+    about: "In that order: first the exception, then the rule."
+  - from: stranger
+    to: web-01
+    port: 22
+    kind: timeout
+    label: "Knock as the stranger"
+    command: "nc -zv -w 3 web-01 22"
+    about: "From the other machine there's no answer any more."
+  - from: laptop
+    to: web-01
+    after: 7
+    port: 22
+    label: "Knock as yourself"
+    command: "ssh web-01"
+    about: "You still get in. For a real break-in, that's not enough: change the passwords, use keys only, and set the server up again."

@@ -96,6 +96,8 @@ export interface TargetConnection {
   expect?: string;
   /** kind 'command': the command must fail (non-zero exit code). */
   fails?: boolean;
+  /** Only counts once this task (1 = the first) is done: for checking the same thing again after a repair. */
+  after?: number;
   /** How to get from the terminal's machine to `from`, when a plain `ssh <from>` isn't enough. */
   go?: string[];
   label: string;

@@ -1,0 +1,88 @@
+id: 79-best-before
+title: "Fresh until noon"
+topic: "caches with an expiry time, stale data"
+skills: [data]
+proves: "Uses expiry times so that a cache stays fast without lying for long"
+brief: >
+  The price of tea comes from a slow database, so app-01 keeps a copy in Redis. Yesterday the price changed, and the shop showed the old one until midnight. A copy needs a best-before date.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Store the price"
+    command: "redis-cli -h cache-01 set price:tea 4"
+    match: '^redis-cli\b.*set\s+price:tea'
+    expect: 'OK'
+    about: "The shop now asks the cache instead of the slow database."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Ask how long it will stay"
+    command: "redis-cli -h cache-01 ttl price:tea"
+    match: '^redis-cli\b.*ttl\s+price:tea'
+    expect: '-1'
+    about: "`-1` means forever. That was the fault: the database changed, but the copy didn't know."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Store it with a date"
+    command: "redis-cli -h cache-01 set price:tea 4 ex 60"
+    match: '^redis-cli\b.*set\s+price:tea.*ex\s+\d+'
+    expect: 'OK'
+    about: "`ex 60`: throw it away after 60 seconds. Now a wrong price can live for one minute at most."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Watch the clock"
+    command: "redis-cli -h cache-01 ttl price:tea"
+    match: '^redis-cli\b.*ttl\s+price:tea'
+    expect: '(^|\s)[1-9]\d*\s*$'
+    about: "*TTL* means time to live. DNS answers have one as well, for the same reason."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Let it run out"
+    command: "redis-cli -h cache-01 expire price:tea 3; sleep 4; redis-cli -h cache-01 get price:tea"
+    match: 'get\s+price:tea'
+    expect: 'nil'
+    about: "Give it 3 seconds and wait 4. `(nil)`: nothing there. The shop now asks the database, gets the new price, and stores it again."
+  - from: app-01
+    to: cache-01
+    after: 5
+    kind: command
+    label: "Store the new price"
+    command: "redis-cli -h cache-01 set price:tea 5 ex 60"
+    match: '^redis-cli\b.*set\s+price:tea.*ex\s+\d+'
+    expect: 'OK'
+    about: "How long is right? Ask: how long may this be wrong? A price: a minute. A logo: a day. A bank balance: don't cache it."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Or throw it away yourself"
+    command: "redis-cli -h cache-01 del price:tea"
+    match: '^redis-cli\b.*del\s+price:tea'
+    expect: '1'
+    about: "If you know the moment when something changes, delete the copy right then. Good shops do both, because sooner or later somebody forgets to delete."

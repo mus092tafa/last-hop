@@ -1,0 +1,116 @@
+id: 146-somebody-elses-page
+title: "Somebody else's page"
+topic: "private pages in a shared cache"
+skills: [http, scaling]
+proves: "Keeps personal pages out of a shared cache"
+brief: >
+  The cache made our shop wonderfully fast. Then Kim calls: "I'm logged in, and the page says: Hello Alex. I can even see the address." No hacker was needed. The cache only did what it was told.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        proxy_cache_path /var/lib/nginx/shop keys_zone=shop:1m;
+        
+        server {
+            listen 80;
+            location / {
+                proxy_cache shop;
+                proxy_cache_valid 200 5m;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location /me { return 200 "<h1>Hello $cookie_user</h1> Your address: Hill Road 12\n"; }
+            location / { return 200 "<h1>The shop</h1>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Be Alex"
+    command: "curl -b user=alex http://front-01/me"
+    match: '^curl\b.*user=alex.*front-01/me'
+    expect: 'Hello alex'
+    about: "\"Hello alex\", with an address. front-01 passes the page on, and keeps a copy."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Be Kim"
+    command: "curl -b user=kim http://front-01/me"
+    match: '^curl\b.*user=kim.*front-01/me'
+    expect: 'Hello alex'
+    about: "\"Hello alex\"! For the cache, /me is /me. It doesn't look at the cookie. This has happened to very big companies, on Christmas Day."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Keep out everything personal"
+    command: "sudo sed -i 's#proxy_cache shop;#& proxy_cache_bypass $http_cookie; proxy_no_cache $http_cookie;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "\"If the visitor has a cookie: don't answer from the cache (`bypass`), and don't keep the answer (`no_cache`).\" You need both."
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Be Kim again"
+    command: "curl -b user=kim http://front-01/me"
+    match: '^curl\b.*user=kim.*front-01/me'
+    expect: 'Hello kim'
+    about: "Hello kim."
+  - from: front-01
+    to: front-01
+    after: 3
+    kind: command
+    label: "Throw the old copies away"
+    command: "sudo rm -rf /var/lib/nginx/shop; sudo systemctl restart nginx"
+    match: 'rm\b.*nginx/shop'
+    about: "Alex's page is still lying in there, for whoever comes without a cookie! After such a mistake, always empty the cache."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Come without a cookie"
+    command: "curl http://front-01/me"
+    match: '^curl\b(?!.*user=).*front-01/me'
+    expect: 'Hello <'
+    about: "\"Hello\", and no name."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Be careful at the source, too"
+    command: "sudo sed -i 's#location /me {#& add_header Cache-Control \"private, no-store\";#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The app itself knows best what is personal. `private, no-store` tells every cache in the world to keep its hands off."
+  - from: laptop
+    to: front-01
+    after: 7
+    kind: command
+    label: "See the label"
+    command: "curl -i -b user=kim http://front-01/me"
+    match: '^curl\b.*-\w*[iIv].*front-01/me'
+    expect: 'Cache-Control: private, no-store'
+    about: "Two locks, for one mistake that you make only once."

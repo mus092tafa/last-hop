@@ -1,0 +1,76 @@
+id: 23-port-scan
+title: "Count the doors"
+topic: port scanning, open and filtered, reducing exposure
+skills: [ports, firewalls]
+proves: Audits a server with nmap and closes the ports it should not expose
+brief: >
+  Do you know which doors your server has? Look at web-01 the way an attacker would, then close what doesn't belong. Only ever scan machines that are yours, or that you have permission to test.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: postgres, port: 5432 }
+      - { name: redis-server, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Take a first look"
+    command: "nmap web-01"
+    match: '^nmap\s+web-01'
+    expect: '80/tcp\s+open'
+    about: "`nmap` tries the 1000 most common ports and lists the ones that answer. A web server with an open database port?"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at every port"
+    command: "nmap -p- web-01"
+    match: '^nmap\b.*-p\s*(-|1-65535)'
+    expect: '6379/tcp\s+open'
+    about: "There are 65535 ports. `-p-` tries them all, and finds one more that the short scan missed."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare with the inside"
+    command: "ss -tlnp"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: ':6379'
+    about: "On web-01, list what listens. A scan shows what others can *reach*, `ss` shows what's *there*. The difference is your firewall. Here there is none."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Stop what nobody uses"
+    command: "sudo systemctl stop redis-server"
+    match: '(systemctl\s+stop\s+redis|service\s+redis\S*\s+stop)'
+    about: "Nobody needs this Redis. A program that doesn't run can't be attacked, so stopping it beats any firewall rule."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Shield what stays"
+    command: "sudo iptables -A INPUT -p tcp --dport 5432 -s 10.10.0.0/24 -j DROP"
+    match: 'iptables\s.*INPUT.*5432.*(DROP|REJECT)'
+    about: "The website on this machine uses PostgreSQL, but the office shouldn't. Drop connections to port 5432 that come from the office network."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Scan again"
+    command: "nmap -p 22,80,5432,6379 web-01"
+    match: '^nmap\b.*5432'
+    expect: '5432/tcp\s+filtered'
+    about: "Name the ports to save time. 6379 is gone (closed). 5432 is `filtered`: no answer at all, so nmap suspects a firewall."
+  - from: laptop
+    to: web-01
+    port: 80
+    label: "Check that the site still works"
+    command: "curl http://web-01/"
+    about: "Two doors are left: 22 for you and 80 for the visitors. After closing doors, always try the ones that must stay open."

@@ -1,0 +1,110 @@
+id: 362-master-move
+title: "Masterpiece: the move nobody noticed"
+topic: "moving a website: copy, test, switch, redirect, switch off"
+skills: [dns, http, ssh, troubleshooting]
+proves: "Moves a running website to a new server without an outage"
+brief: >
+  shop.lab lives on old-01 (10.10.0.21), and has to move to new-01 (10.10.0.22) today, *during* opening hours. At no moment may a customer see an error. The order is everything.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: old-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "The shop, served by old\n"; }
+        }
+  - id: new-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # empty house
+
+dns_records:
+  shop.lab: 10.10.0.21
+
+target_connections:
+  - from: laptop
+    to: old-01
+    kind: command
+    label: "Fetch the settings from the old house"
+    command: "scp old-01:/etc/nginx/conf.d/site.conf /tmp/"
+    match: '^scp\b.*old-01:.*site\.conf'
+    about: "Copy, and not move. The old one keeps on running."
+  - from: laptop
+    to: new-01
+    kind: command
+    label: "Take them to the new one"
+    command: "scp /tmp/site.conf new-01:/tmp/"
+    match: '^scp\b.*site\.conf\s+(\w+@)?new-01:'
+    about: "First to /tmp, since only root may write to /etc."
+  - from: new-01
+    to: new-01
+    kind: command
+    label: "Put them in place, and start"
+    command: "sudo cp /tmp/site.conf /etc/nginx/conf.d/site.conf; sudo sed -i 's/by old/by new/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "(\"by new\", so that we can tell them apart.) Nobody knows about it yet."
+  - from: laptop
+    to: new-01
+    kind: command
+    label: "Test it before the customers do"
+    command: "curl -H 'Host: shop.lab' http://10.10.0.22/"
+    match: '^curl\b.*10\.10\.0\.22'
+    expect: 'by new'
+    about: "You're visiting the new house with the right name, while everybody else is still going to the old one."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Turn the signpost"
+    command: "sudo sed -i 's/shop.lab,10.10.0.21/shop.lab,10.10.0.22/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "*Now*, and not earlier."
+  - from: laptop
+    to: new-01
+    after: 5
+    kind: command
+    label: "Be a customer"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'by new'
+    about: "By new."
+  - from: old-01
+    to: old-01
+    kind: command
+    label: "Who’s still knocking at the old one?"
+    command: "wc -l /var/log/nginx/access.log"
+    match: 'access\.log'
+    about: "Some people still have the old address in their notes for a few hours. Only when *nobody* comes any more may you go on."
+  - from: old-01
+    to: old-01
+    after: 7
+    kind: command
+    label: "Put out the light"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    about: "Copy, test, turn, wait, switch off. Nobody noticed. That's what a masterpiece looks like: like nothing at all."

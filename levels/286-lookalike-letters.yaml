@@ -1,0 +1,68 @@
+id: 286-lookalike-letters
+title: "The letter that only looks the same"
+topic: "look-alike domain names, punycode"
+skills: [dns]
+proves: "Recognises domain names with look-alike letters"
+brief: >
+  "аpple.lab" and "apple.lab". Do you see the difference? There isn't any to see. The first `а` is a Russian letter. For your eyes it's the same, and for a computer it's a completely different name, which somebody else has registered.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/links.txt: |
+        http://shop.lab/offers
+        http://shоp.lab/login
+      /srv/names.txt: |
+        shop.lab ours
+        xn--shp-nmc.lab registered yesterday
+
+target_connections:
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Look at both links"
+    command: "cat /srv/links.txt"
+    match: '(cat|less)\b.*links\.txt'
+    expect: 'offers'
+    about: "Two links from two mails. Both say shop.lab. Don't they?"
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Let the computer search"
+    command: "grep -c 'shop.lab' /srv/links.txt"
+    match: 'grep\b.*shop.*links\.txt'
+    expect: '^1\s*$'
+    about: "Only **1** hit, although you see two."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Count the bytes"
+    command: "echo -n shop | wc -c; echo -n shоp | wc -c"
+    match: 'echo\b.*wc\s+-c'
+    expect: '4\s+5'
+    about: "4 and 5. The false `o` needs two bytes: it isn't a Latin letter."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "What’s its real name?"
+    command: "grep xn-- /srv/names.txt"
+    match: '(grep|cat)\b.*names\.txt'
+    expect: 'xn--shp-nmc\.lab registered yesterday'
+    about: "The DNS only knows plain letters. Everything else is rewritten, and then begins with `xn--` (*punycode*). There you can see that it's somebody else."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Keep such links out"
+    command: "grep -v 'http://[a-z0-9./-]*$' /srv/links.txt"
+    match: 'grep\b.*links\.txt'
+    expect: '^http://shоp\.lab/login\s*$'
+    about: "\"Show me every link that has something other than plain letters\": there's the culprit. Browsers do the same, and show you `xn--` if a name mixes alphabets. Your password manager can't be fooled, either: it compares letters, not pictures."

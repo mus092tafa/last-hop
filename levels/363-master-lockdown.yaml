@@ -1,0 +1,102 @@
+id: 363-master-lockdown
+title: "Masterpiece: five holes"
+topic: "hardening a server and proving each step"
+skills: [firewalls, http, data, ports]
+proves: "Closes five security holes on one server and proves it"
+brief: >
+  You're taking over shop-01 from a colleague who's left. They say: "It's running fine." It is. For everyone. Five holes, and all five can be seen from your laptop. The website has to stay open the whole time.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis, port: 6379 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+            server_tokens on;
+            autoindex on;
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/old/backup.sql: |
+        alex, secret
+      /var/www/shop/.env: |
+        KEY=12345
+
+target_connections:
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Look around like a burglar"
+    command: "nmap -p 22,80,6379 shop-01"
+    match: '^nmap\b.*shop-01'
+    expect: '6379/tcp\s+open'
+    about: "Redis is open to everybody. Hole one."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Try the usual files"
+    command: "curl http://shop-01/.env; curl http://shop-01/old/"
+    match: '^curl\b.*\.env'
+    expect: 'KEY=12345[\s\S]*backup\.sql'
+    about: "A key, and a folder with a database in it. Holes two, three and four."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Lock up Redis"
+    command: "sudo iptables -A INPUT -i lo -j ACCEPT; sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
+    match: 'iptables\b.*INPUT.*6379.*(DROP|REJECT)'
+    about: "The shop itself still gets there (`lo`), and nobody else does."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Take out what doesn’t belong there"
+    command: "sudo rm /var/www/shop/old/backup.sql /var/www/shop/.env"
+    match: 'rm\b.*backup\.sql.*\.env|rm\b.*\.env.*backup\.sql'
+    about: "Away with it. And the key has to be *changed*: whoever's seen it still knows it."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Shut the drawers, and say less"
+    command: "sudo sed -i -e 's/autoindex on;/autoindex off;/' -e 's/server_tokens on;/server_tokens off;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "No more lists, and no version number (hole five) that thieves can look up."
+  - from: laptop
+    to: shop-01
+    after: 3
+    kind: command
+    label: "Prove it: the outside"
+    command: "nc -zv -w 3 shop-01 6379"
+    match: '^(nc|redis-cli)\b.*shop-01'
+    fails: true
+    about: "Silence."
+  - from: laptop
+    to: shop-01
+    after: 4
+    kind: command
+    label: "Prove it: the files"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://shop-01/.env"
+    match: '^curl\b.*\.env'
+    expect: '^404'
+    about: "404."
+  - from: laptop
+    to: shop-01
+    after: 5
+    kind: command
+    label: "And the shop?"
+    command: "curl http://shop-01/"
+    match: '^curl\b.*shop-01/?(\s|$)'
+    expect: 'Shop'
+    about: "Open, as if nothing had happened. Security that shuts the shop isn't any."

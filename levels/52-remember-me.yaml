@@ -1,0 +1,108 @@
+id: 52-remember-me
+title: "Remember me"
+topic: "cookies, sessions, stolen sessions"
+skills: [http]
+proves: "Explains how websites recognise visitors with cookies, and why they must be protected"
+brief: >
+  HTTP forgets you after every answer. And yet websites know who you are. The trick is a small note that your browser shows with every request. Handle the cookies yourself for once.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+        
+            location = /login {
+                if ($request_method != POST) { return 405; }
+                add_header Set-Cookie "session=k7x2; Path=/; HttpOnly";
+                return 200 "Welcome, Alex!\n";
+            }
+            location = /account {
+                if ($cookie_session != "k7x2") { return 401 "Who are you?\n"; }
+                return 200 "Alex, you have 3 orders.\n";
+            }
+            location = /logout {
+                add_header Set-Cookie "session=; Path=/; Max-Age=0";
+                return 200 "Goodbye!\n";
+            }
+            location / { return 404; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for your account"
+    command: "curl http://web-01/account"
+    match: '^curl\b.*web-01/account'
+    expect: 'Who are you'
+    about: "The website has no idea who you are."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Log in"
+    command: "curl -i -d 'user=alex' http://web-01/login"
+    match: '^curl\b.*web-01/login'
+    expect: 'Set-Cookie: session='
+    about: "`-d` sends a form. Look at the headers of the answer: `Set-Cookie` asks your browser to keep a note."
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "Ask again"
+    command: "curl http://web-01/account"
+    match: '^curl\b.*web-01/account'
+    expect: 'Who are you'
+    about: "Still unknown! curl isn't a browser: it threw the note away."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Keep the note this time"
+    command: "curl -c /tmp/jar -d 'user=alex' http://web-01/login"
+    match: '^curl\b.*-c\s*\S+.*web-01/login'
+    expect: 'Welcome'
+    about: "`-c` saves the cookies in a file, the cookie jar."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look into the jar"
+    command: "cat /tmp/jar"
+    match: '/tmp/'
+    expect: 'session\s+k7x2'
+    about: "One line per cookie: for which website, its name and its value. The value alone means nothing. The server knows whom it belongs to."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Show the note"
+    command: "curl -b /tmp/jar http://web-01/account"
+    match: '^curl\b.*-b\s*/.*web-01/account'
+    expect: '3 orders'
+    about: "`-b` sends the cookies along. Now the website knows you, without a password."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be a thief"
+    command: "curl -b 'session=k7x2' http://web-01/account"
+    match: '^curl\b.*-b\s*[''"]?session=k7x2'
+    expect: '3 orders'
+    about: "No login and no jar, only the copied value. Whoever has the cookie *is* you. That's why cookies need HTTPS, and `HttpOnly` hides them from scripts in the page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Log out"
+    command: "curl -i -b /tmp/jar http://web-01/logout"
+    match: '^curl\b.*web-01/logout'
+    expect: 'Max-Age=0'
+    about: "The server sends an empty cookie that ends at once (`Max-Age=0`). A good server also forgets the value on its own side, or the thief stays logged in."

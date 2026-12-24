@@ -1,0 +1,121 @@
+id: 299-one-in-two
+title: "Ticket 18: every second click fails"
+topic: "one bad server behind a load balancer"
+skills: [troubleshooting, scaling]
+proves: "Finds the one faulty server in a group, and takes it out first"
+brief: >
+  **Ticket:** "Error. Reload: works. Reload: error." As regular as a clock. If something fails *exactly* every second time, then you already know a lot about the plan of the house.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream shop {
+            server 10.20.0.31;
+            server 10.20.0.32;
+        }
+        
+        server {
+            listen 80;
+            location / {
+                proxy_pass http://shop;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Shop\n"; }
+        }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 500 "disk full\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Click a few times"
+    command: "curl -s http://front-01/; curl -s http://front-01/; curl -s http://front-01/; curl -s http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'disk full'
+    about: "Shop, disk full, shop, disk full."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Ask both by name"
+    command: "curl -s http://10.20.0.31/; curl -s http://10.20.0.32/"
+    match: 'curl\b.*10\.20\.0\.32'
+    expect: 'disk full'
+    about: "Go *round* the reception, straight to each one. 32 is ill."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "First help the customers"
+    command: "sudo sed -i 's/server 10.20.0.32;/server 10.20.0.32 down;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Take it out of service (`down`). Within a minute, *nobody* sees errors any more. The repair can wait."
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Click again"
+    command: "curl -s http://front-01/; curl -s http://front-01/; curl -s http://front-01/"
+    match: '^curl\b.*front-01.*front-01'
+    expect: '^Shop\s+Shop\s+Shop\s*$'
+    about: "Three times shop."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "Now repair in peace"
+    command: "sudo sed -i 's/return 500 \"disk full/return 200 \"Shop/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-02"]
+    about: "(In real life: clear the disk.) Without customers waiting, you make fewer mistakes."
+  - from: front-01
+    to: app-02
+    after: 5
+    kind: command
+    label: "Test it before it comes back"
+    command: "curl -s http://10.20.0.32/"
+    match: '^curl\b.*(10\.20\.0\.32|app-02)'
+    expect: 'Shop'
+    about: "Healthy."
+  - from: front-01
+    to: front-01
+    after: 6
+    kind: command
+    label: "Back into service"
+    command: "sudo sed -i 's/ down;/;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Take out, repair, test, put back. Why didn't the reception notice it itself? Because nginx only counts *no* answer as ill. A 500 is an answer, too."

@@ -1,0 +1,77 @@
+id: 223-impatient-boss
+title: "The impatient boss"
+topic: "timeout chains, retries that multiply, deadlines"
+skills: [scaling, http, troubleshooting]
+proves: "Orders the timeouts of a chain of services so that nobody works for nothing"
+brief: >
+  The customer waits 10 seconds for the boss. The boss waits 30 for the assistant. The assistant waits 60 for the archive. After 10 seconds the customer leaves, and in the back, everybody goes on working for another 50 seconds. For nobody.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/chain.txt: |
+        browser timeout=10 tries=1
+        front timeout=30 tries=3
+        app timeout=60 tries=3
+        database timeout=none tries=1
+
+target_connections:
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Look at the chain"
+    command: "cat /srv/chain.txt"
+    match: '(cat|less)\b.*chain\.txt'
+    expect: 'app timeout=60'
+    about: "The further back, the more patient. It should be exactly the other way round."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "How much is done for nothing?"
+    command: "echo $((60 - 10)) seconds"
+    match: 'echo\b.*60\s*-\s*10'
+    expect: '^50\b'
+    about: "50 seconds in which a place in the database is occupied for a customer who has long gone."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "And the retries?"
+    command: "echo $((3 * 3)) queries for one click"
+    match: 'echo\b.*3\s*\*\s*3'
+    expect: '^9\b'
+    about: "The front tries three times, and for *each* of them, so does the app. The tired database gets nine times the work, just when it's struggling. With four levels it would be 27."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Turn the patience round"
+    command: "sudo sed -i -e 's/front timeout=30/front timeout=8/' -e 's/app timeout=60/app timeout=5/' -e 's/database timeout=none/database timeout=3/' /srv/chain.txt; cat /srv/chain.txt"
+    match: '(sed|nano|vim?)\b.*chain\.txt'
+    expect: 'front timeout=8[\s\S]*app timeout=5[\s\S]*database timeout=3'
+    about: "10, 8, 5, 3. Whoever stands further back gives up *earlier*, so the one in front can still say something friendly."
+  - from: front-01
+    to: front-01
+    after: 4
+    kind: command
+    label: "Retry in one place only"
+    command: "sudo sed -i 's/app timeout=5 tries=3/app timeout=5 tries=1/' /srv/chain.txt; echo $((3 * 1)) queries at most"
+    match: '(sed|nano|vim?)\b.*chain\.txt'
+    expect: '^3\b'
+    about: "Decide on *one* level that tries again. Here, it's the front."
+  - from: front-01
+    to: front-01
+    after: 5
+    kind: command
+    label: "Check your work"
+    command: "grep -c tries=1 /srv/chain.txt"
+    match: 'grep\b.*tries.*chain\.txt'
+    expect: '^3\s*$|tries=3'
+    about: "Three with one attempt, and one that repeats. Large systems go a step further, and pass the *remaining time* along with each request: \"You've got 4 seconds left.\""

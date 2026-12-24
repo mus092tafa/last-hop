@@ -1,0 +1,80 @@
+id: 247-which-rule-wins
+title: "Which rule wins?"
+topic: "nginx location priority: exact, prefix, pattern"
+skills: [http, troubleshooting]
+proves: "Knows in which order nginx picks a location"
+brief: >
+  Four rules fit the same address. Which one counts? "The first in the file", most people say. With firewalls that's right. With nginx, it's wrong.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "anything\n"; }
+            location /cakes/ { return 200 "a cake page\n"; }
+            location ~ [.]jpg$ { return 200 "a picture\n"; }
+            location = /cakes/today { return 200 "the cake of today\n"; }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the four rules"
+    command: "grep location /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: 'location = /cakes/today'
+    about: "The first one, `/`, fits everything. If the order counted, all the others would be useless."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Two that fit"
+    command: "curl http://web-01/cakes/plum"
+    match: '^curl\b.*/cakes/plum(\s|$)'
+    expect: 'a cake page'
+    about: "`/` and `/cakes/` both fit, and the **longer** one wins, as with routes: the more exact, the better."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Exactly this one"
+    command: "curl http://web-01/cakes/today"
+    match: '^curl\b.*/cakes/today'
+    expect: 'the cake of today'
+    about: "`=` beats everything: this address, and no other."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Prefix against pattern"
+    command: "curl http://web-01/cakes/plum.jpg"
+    match: '^curl\b.*/cakes/plum\.jpg'
+    expect: 'a picture'
+    about: "Surprise: \"a picture\"! A pattern (`~`) beats the longer prefix. This is where most people go wrong."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Stop the patterns"
+    command: "sudo sed -i 's#location /cakes/ {#location ^~ /cakes/ {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`^~` in front of a prefix says: \"If I fit, then don't try any patterns.\""
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "The same picture again"
+    command: "curl http://web-01/cakes/plum.jpg"
+    match: '^curl\b.*/cakes/plum\.jpg'
+    expect: 'a cake page'
+    about: "\"a cake page\". So the order is: `=`, then `^~`, then patterns, then the longest prefix."

@@ -1,0 +1,68 @@
+id: 434-phone-on-the-train
+title: "The phone on the train"
+topic: "changing networks, connections tied to addresses, QUIC"
+skills: [packets, addressing]
+proves: "Explains what happens to connections when the address changes"
+brief: >
+  You leave home while listening to music. At the garden gate, the phone switches from wifi to mobile. New network, new address. For TCP, you're now *somebody else*. So why does the music keep on playing?
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: music-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/visitors.txt: |
+        10.10.0.10:50001 song=bella second=61
+        100.64.3.9:41000 song=bella second=61
+      /srv/quic.txt: |
+        id=c7f1 from=10.10.0.10
+        id=c7f1 from=100.64.3.9
+
+target_connections:
+  - from: music-01
+    to: music-01
+    kind: command
+    label: "What does the server see?"
+    command: "cat /srv/visitors.txt"
+    match: 'visitors\.txt'
+    expect: '100\.64\.3\.9'
+    about: "Two visitors! TCP recognises you by address and door. Both have changed, so it's a new conversation: handshake, encryption, everything from the start."
+  - from: music-01
+    to: music-01
+    kind: command
+    label: "How do you still get on with the song?"
+    command: "grep -o 'second=[0-9]*' /srv/visitors.txt | uniq"
+    match: 'visitors\.txt.*uniq'
+    expect: '^second=61\s*$'
+    about: "second=61, both times. The app has remembered where you were, and asks for the rest. And in the meantime, it plays from its store."
+  - from: music-01
+    to: music-01
+    kind: command
+    label: "The newer way"
+    command: "cat /srv/quic.txt"
+    match: 'quic\.txt'
+    expect: 'id=c7f1[\s\S]*id=c7f1'
+    about: "QUIC (HTTP/3) gives the *conversation* a number: c7f1. The address may change as often as it likes. \"Oh, it's you! Now where were we?\""
+  - from: music-01
+    to: music-01
+    kind: command
+    label: "How long does the switch take?"
+    command: "echo old: $((3 * 80)) ms, new: 0 extra"
+    match: 'echo\b.*3\s*\*\s*80'
+    expect: '240'
+    about: "Three times there and back at 80 ms, at every tunnel and every station."
+  - from: music-01
+    to: music-01
+    kind: command
+    label: "For whoever builds apps"
+    command: "echo 'expect the line to break at any time, and carry on' | tee /tmp/app.txt"
+    match: '(echo|printf|tee)\b.*(break|carry)'
+    expect: 'carry on'
+    about: "On a desk, a broken line is a fault. In a trouser pocket, it's everyday life."

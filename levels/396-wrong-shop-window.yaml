@@ -1,0 +1,88 @@
+id: 396-wrong-shop-window
+title: "Ticket 28: the wrong shop window"
+topic: "a typo in server_name, falling back to the default server"
+skills: [troubleshooting, http, dns]
+proves: "Finds out why a name shows somebody else’s website"
+brief: >
+  **Ticket:** "Our new tea shop, tea.lab, has been online since today. But whoever types in the address gets to the *cake* shop!" Both live on web-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80 default_server;
+            server_name cake.lab;
+            default_type text/plain;
+            location / { return 200 "Cake shop\n"; }
+        }
+        server {
+            listen 80;
+            server_name tee.lab;
+            default_type text/plain;
+            location / { return 200 "Tea shop\n"; }
+        }
+
+dns_records:
+  cake.lab: 10.10.0.20
+  tea.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See it for yourself"
+    command: "curl http://tea.lab/"
+    match: '^curl\b.*tea\.lab'
+    expect: 'Cake shop'
+    about: "Cake shop. Really."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Is the name wrong?"
+    command: "dig +short tea.lab"
+    match: '^dig\b.*tea\.lab'
+    expect: '10\.10\.0\.20'
+    about: "10.10.0.20: correct. So the visitor reaches the right *house*, and only the wrong *door*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which names does the server know?"
+    command: "grep server_name /etc/nginx/conf.d/site.conf"
+    match: 'server_name.*site\.conf|(cat|less)\b.*site\.conf'
+    expect: 'tee\.lab'
+    about: "cake.lab and t**ee**.lab. If nginx doesn't know a name, it takes the *default*, without a word."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Correct it"
+    command: "sudo sed -i 's/tee.lab/tea.lab/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "One letter."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://tea.lab/; curl http://cake.lab/"
+    match: '^curl\b.*tea\.lab.*cake\.lab'
+    expect: 'Tea shop\s+Cake shop'
+    about: "Each its own. Better still, the default should be a door that says \"I don't know that name\". Then a typo would be noticed at once."

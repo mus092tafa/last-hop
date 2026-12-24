@@ -1,0 +1,111 @@
+id: 75-uninvited-name
+title: "The uninvited name"
+topic: "default server, unknown host names"
+skills: [http, dns]
+proves: "Controls what a web server shows to visitors who ask for an unknown name"
+brief: >
+  Two sites live on web-01: the shop, and a tool for the staff. The staff tool's name is a secret. But somebody posted a picture of it on the internet, and they never knew the name.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name staff-7c1.lab;
+            default_type text/html;
+            location / { return 200 "<h1>Staff tool: all salaries</h1>\n"; }
+        }
+        server {
+            listen 80;
+            server_name shop.lab;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the shop"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: '<h1>Shop'
+    about: "Fine."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit without a name"
+    command: "curl http://10.10.0.20/"
+    match: '^curl\b.*//10\.10\.0\.20'
+    expect: 'Staff tool'
+    about: "All salaries! You gave no name that it knows, so nginx took the first site in its settings. Robots visit every address on the internet like this."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Invent a name"
+    command: "curl -H 'Host: anything.lab' http://10.10.0.20/"
+    match: '^curl\b.*Host:'
+    expect: 'Staff tool'
+    about: "The same with any unknown name."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add a doorman"
+    command: "echo 'server { listen 80 default_server; server_name _; return 404; }' | sudo tee -a /etc/nginx/conf.d/site.conf"
+    match: 'default_server.*site\.conf|(nano|vim?)\b.*site\.conf'
+    about: "`default_server` gets everybody whose name isn't on the list. `_` is just a name that nobody can have."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit without a name again"
+    command: "curl http://10.10.0.20/"
+    match: '^curl\b.*//10\.10\.0\.20'
+    expect: '404'
+    about: "`404`. The doorman says nothing about who lives here."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Is the shop still open?"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: '<h1>Shop'
+    about: "It is."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Guess the secret name"
+    command: "curl -H 'Host: staff-7c1.lab' http://10.10.0.20/"
+    match: '^curl\b.*Host:.*staff-7c1'
+    expect: 'Staff tool'
+    about: "Whoever knows the name still gets in. And names leak: in DNS, in certificates, in browser histories. A secret name is no lock. This tool needs a login."

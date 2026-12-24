@@ -1,0 +1,81 @@
+id: 137-knows-your-card
+title: "The address that knows you"
+topic: "SLAAC, EUI-64, privacy addresses"
+skills: [addressing, logs]
+proves: "Reads a hardware address out of an IPv6 address, and explains privacy addresses"
+brief: >
+  In IPv6, devices often make their own address: the network gives the front half, and they invent the back half. Early on, they simply used the serial number of their network card. A shop, a hotel and an airport compare their logs, and find an old friend.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/visits.txt: |
+        mon hotel   2001:db8:1::3e22:fbff:fe12:3456
+        mon hotel   2001:db8:1::91c4:77a0:5be2:18d3
+        tue airport 2001:db8:2::3e22:fbff:fe12:3456
+        tue airport 2001:db8:2::40ab:de01:9c33:7f12
+        wed shop    2001:db8:3::3e22:fbff:fe12:3456
+        wed shop    2001:db8:3::e8d2:1b6f:c47a:0953
+      /srv/cards.txt: |
+        3c:22:fb:12:34:56 alex-laptop
+        a4:83:e7:65:43:21 kim-phone
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the visits"
+    command: "cat /srv/visits.txt"
+    match: '(cat|less|head)\b.*visits\.txt'
+    expect: 'hotel'
+    about: "Six visits at three places. The front half (2001:db8:1, :2, :3) is the place. The back half is the device."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the old friend"
+    command: "grep fbff:fe12 /srv/visits.txt"
+    match: 'grep\b.*visits\.txt'
+    expect: 'hotel[\s\S]*airport[\s\S]*shop'
+    about: "The same back half in the hotel, at the airport and in the shop. Somebody can be followed across the whole country, without any cookie."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Know the mark"
+    command: "grep ff:fe /srv/visits.txt"
+    match: 'grep\s+.?ff:fe\b.*visits\.txt'
+    expect: '3e22:fbff:fe12:3456'
+    about: "`ff:fe` in the middle is the tell-tale: the address was made from the serial number of the card. `3e22:fb` + `ff:fe` + `12:3456`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the card"
+    command: "grep 22:fb:12:34:56 /srv/cards.txt"
+    match: 'grep\b.*cards\.txt'
+    expect: 'alex-laptop'
+    about: "Take out `ff:fe`, and you have the card: 3**c**:22:fb:12:34:56. (3e became 3c: one bit is turned over.) It's Alex."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the others"
+    command: "grep -v ff:fe /srv/visits.txt"
+    match: 'grep\b.*-v.*visits\.txt'
+    expect: '^(?![\s\S]*ff:fe)[\s\S]*airport'
+    about: "Three back halves that never repeat. Modern systems roll the dice for a new one every day. They're called *privacy addresses*."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look at yourself"
+    command: "ip addr"
+    match: '^ip\s+a'
+    expect: '10\.10\.0\.10'
+    about: "The fe80 address of this laptop: does it have `ff:fe` in it? Inside your own network, that's no problem. On the way through the world, it would be."

@@ -1,0 +1,69 @@
+id: 335-forward-to-nowhere
+title: "Ticket 23: visitors land at the old house"
+topic: "port forwarding to a retired machine"
+skills: [troubleshooting, routing, firewalls]
+proves: "Finds and corrects outdated port forwarding"
+brief: >
+  **Ticket:** "We've moved the website from old-01 to new-01. From inside everything's fine. But people from outside still see the old one!" From outside, one goes to gw-01 (10.10.0.20). And who told gw-01?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    nat: [{ port: 80, to: old-01, to_port: 80 }]
+  - id: old-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: new-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: old-01
+    kind: command
+    label: "See what they see"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|gw-01)'
+    expect: 'Hello from old-01'
+    about: "The old one."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Where does the router send them?"
+    command: "sudo iptables -t nat -S PREROUTING"
+    match: 'iptables\b.*-t\s+nat.*-\w*[SL]'
+    expect: '10\.20\.0\.31'
+    about: "`--to-destination 10.20.0.31:80`: old-01."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Point to the new house"
+    command: "sudo iptables -t nat -F PREROUTING; sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to-destination 10.20.0.32:80; sudo iptables -t nat -A POSTROUTING -d 10.20.0.32 -j MASQUERADE"
+    match: 'iptables\b.*-t\s+nat.*DNAT.*10\.20\.0\.32'
+    about: "Two lines belong together: there (DNAT), and back again (MASQUERADE)."
+  - from: laptop
+    to: new-01
+    after: 3
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|gw-01)'
+    expect: 'Hello from new-01'
+    about: "When something moves, three places have to know: the DNS, the firewall and the forwarding. The third is the one people forget."

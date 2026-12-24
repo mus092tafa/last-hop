@@ -1,0 +1,95 @@
+id: 131-clever-name
+title: "A very clever name"
+topic: "SQL injection, prepared statements"
+skills: [data, http]
+proves: "Explains SQL injection and prevents it with prepared statements"
+brief: >
+  The shop asks for a name and a secret number, glues both into a question for the database, and lets you in if there's an answer. What if your name isn't a name, but a piece of the question? You play the shop on app-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/users.sql: |
+        CREATE TABLE users (name text, pin text, role text);
+        INSERT INTO users VALUES ('alex', '4711', 'customer'), ('kim', '1234', 'customer'), ('boss', '9876', 'admin');
+      /srv/safe.sql: |
+        -- first the question, with two gaps
+        PREPARE login (text, text) AS SELECT name, role FROM users WHERE name = $1 AND pin = $2;
+        -- then what the visitor typed: boss' --   and   0
+        EXECUTE login ('boss'' --', '0');
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Fill the table"
+    command: "psql -h db-01 -U app -f /srv/users.sql"
+    match: '^psql\b.*users\.sql'
+    expect: 'INSERT 0 3'
+    about: "Three people and their secret numbers."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Log in honestly"
+    command: "psql -h db-01 -U app -c \"SELECT name, role FROM users WHERE name = 'alex' AND pin = '4711'\""
+    match: '^psql\b.*alex.*4711'
+    expect: '1 row'
+    about: "One row: welcome, Alex. The shop put `alex` and `4711` between the quotes."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Guess wrong"
+    command: "psql -h db-01 -U app -c \"SELECT name, role FROM users WHERE name = 'boss' AND pin = '0'\""
+    match: '^psql\b.*boss.*pin'
+    expect: '0 rows'
+    about: "No row, no entry. It looks safe."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Have a clever name"
+    command: "psql -h db-01 -U app -c \"SELECT name, role FROM users WHERE name = 'boss' --' AND pin = '0'\""
+    match: '^psql\b.*boss'' --'
+    expect: 'admin'
+    about: "The visitor typed the name `boss' --`. The quote ends the name early, and `--` turns the rest into a comment. The secret number is never checked. You're the admin."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Take everything"
+    command: "psql -h db-01 -U app -c \"SELECT name, pin FROM users WHERE name = '' OR '1' = '1'\""
+    match: '^psql\b.*OR ''1'' ?= ?''1'''
+    expect: '3 rows'
+    about: "Typed as a name: `' OR '1' = '1`. One is always one, so *every* row fits. Whole customer lists have been stolen like this, for more than twenty years."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Read the safe way"
+    command: "cat /srv/safe.sql"
+    match: '(cat|less|head)\b.*safe\.sql'
+    expect: 'PREPARE'
+    about: "First the question with gaps ($1, $2), then the contents. What fills a gap always stays *text* and can never become part of the question."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Try the clever name again"
+    command: "psql -h db-01 -U app -f /srv/safe.sql"
+    match: '^psql\b.*safe\.sql'
+    expect: '0 rows'
+    about: "0 rows: nobody is called `boss' --`. Every programming language can do this. And don't store secret numbers readable, as this table does."

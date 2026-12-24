@@ -1,0 +1,113 @@
+id: 230-wall-from-nothing
+title: "A wall from nothing"
+topic: "writing a complete default-deny firewall"
+skills: [firewalls, ports]
+proves: "Writes a complete firewall from scratch without locking anybody out"
+brief: >
+  db-01 is brand-new, and wide open. Three wishes: the app may talk to the database. The laptop may log in by SSH. Everybody else gets nothing. And the unspoken fourth: don't lock yourself out while you're building.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: visitor-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: visitor-01
+    to: db-01
+    kind: command
+    label: "How open is it?"
+    command: "nc -zv -w 3 10.10.0.40 5432"
+    match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+5432'
+    expect: 'succeeded|open'
+    about: "A complete stranger gets through to the database."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "First: don’t cut off your own branch"
+    command: "sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+    match: 'iptables\b.*INPUT.*ESTABLISHED.*ACCEPT'
+    about: "Conversations that are already going on may continue. *Your SSH session* is one of them. That's why this always comes first."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "The machine may talk to itself"
+    command: "sudo iptables -A INPUT -i lo -j ACCEPT"
+    match: 'iptables\b.*INPUT.*-i\s+lo.*ACCEPT'
+    about: "Many programs do it without telling you."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Wish 1: SSH from the laptop"
+    command: "sudo iptables -A INPUT -p tcp --dport 22 -s 10.10.0.10 -j ACCEPT"
+    match: 'iptables\b.*INPUT.*--dport\s+22.*ACCEPT'
+    about: "Only from this one address."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Wish 2: the app to the database"
+    command: "sudo iptables -A INPUT -p tcp --dport 5432 -s 10.10.0.31 -j ACCEPT"
+    match: 'iptables\b.*INPUT.*--dport\s+5432.*10\.10\.0\.31.*ACCEPT|iptables\b.*INPUT.*10\.10\.0\.31.*--dport\s+5432.*ACCEPT'
+    about: "And only this port."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Wish 3: nobody else"
+    command: "sudo iptables -P INPUT DROP"
+    match: 'iptables\b.*-P\s+INPUT\s+DROP'
+    about: "The *policy*: whatever hasn't been allowed is forbidden. Only now! If you'd done it first, you'd be sitting outside."
+  - from: app-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Test: the app"
+    command: "nc -zv -w 3 10.10.0.40 5432"
+    match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+5432'
+    expect: 'succeeded|open'
+    about: "Comes through."
+  - from: app-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Test: the app by SSH"
+    command: "nc -zv -w 3 10.10.0.40 22"
+    match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+22'
+    fails: true
+    about: "Doesn't. Good: it has no business there."
+  - from: visitor-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Test: the stranger"
+    command: "nc -zv -w 3 10.10.0.40 5432"
+    match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+5432'
+    fails: true
+    about: "Silence."
+  - from: laptop
+    to: db-01
+    after: 6
+    kind: command
+    label: "Test: can you get in *again*?"
+    command: "ssh db-01 hostname"
+    match: '^ssh\b.*db-01'
+    expect: 'db-01'
+    about: "A *new* login, while the old window is still open. This is the most important test of all. If it fails, you can still repair it from the old one."

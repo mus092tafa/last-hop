@@ -1,0 +1,65 @@
+id: 451-not-in-this-country
+title: "451: not in this country"
+topic: "legal blocks, honest refusals, geoblocking"
+skills: [http]
+proves: "Explains legal blocking and why it should be visible"
+brief: >
+  451 was named after a novel about burning books. It means: *I have this page, but a law forbids me to show it to you.* The number exists so that it can't be confused with "doesn't exist".
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /old-book {
+                if ($http_x_country = "B") { return 451 "blocked by order 12 of country B\n"; }
+                return 200 "Chapter 1\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "From country A"
+    command: "curl -H 'X-Country: A' http://web-01/old-book"
+    match: '^curl\b.*X-Country: A.*old-book'
+    expect: 'Chapter 1'
+    about: "Chapter 1. (In real life, the server guesses the country from your address. Often wrongly.)"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "From country B"
+    command: "curl -i -H 'X-Country: B' http://web-01/old-book"
+    match: '^curl\b.*X-Country: B.*old-book'
+    expect: '451[\s\S]*order 12'
+    about: "451, and *who* ordered it. You may disagree with that, but at least you know what's going on."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "What would a 404 have said?"
+    command: "echo '404: there was never such a book' | tee /tmp/lie.txt"
+    match: '(echo|printf|tee)\b.*404'
+    expect: 'never'
+    about: "A lie. Nobody would complain, because nobody would know about it."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Count the refusals"
+    command: "grep -c ' 451 ' /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: '^[1-9]'
+    about: "Because the number's unambiguous, you can count: how often, where, since when. Researchers do just that, all over the world. A good status code is a small piece of honesty."

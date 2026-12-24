@@ -1,0 +1,77 @@
+id: 193-tired-cable
+title: "The tired cable"
+topic: "interface errors, CRC, half duplex"
+skills: [packets, troubleshooting]
+proves: "Finds a bad cable from the error counters of the ports"
+brief: >
+  "The network is slow, but only for Sam, and only sometimes." Everybody is searching in the servers. Yet the fault can lie at the very bottom, where an office chair rolls over a cable every day. Each port of a switch counts how many broken packets it has received.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/ports.txt: |
+        port=01 user=alex speed=1000 duplex=full packets=812000 errors=0
+        port=02 user=sam speed=1000 duplex=full packets=640000 errors=19200
+        port=03 user=kim speed=1000 duplex=full packets=590000 errors=1
+        port=04 user=printer speed=100 duplex=half packets=41000 errors=0
+      /srv/later.txt: |
+        port=02 user=sam speed=1000 duplex=full packets=660000 errors=19200
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Look at your own port"
+    command: "ip -s link show eth0"
+    match: '^ip\s+-s\s+l'
+    expect: 'RX:[\s\S]*errors'
+    about: "`RX` is received, and `TX` is sent. Next to the packets stand the `errors`. It should be 0."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Look at the switch"
+    command: "cat /srv/ports.txt"
+    match: '(cat|less|grep)\b.*ports\.txt'
+    expect: 'errors=19200'
+    about: "One line per socket. Which one stands out?"
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "How bad is it?"
+    command: "echo $((19200 * 100 / 640000)) percent broken"
+    match: 'echo\b.*19200\s*\*\s*100\s*/\s*640000'
+    expect: '^3\b'
+    about: "3 percent. It sounds harmless, but TCP takes every lost packet as a sign of a traffic jam, and slows down. With 3 percent, a fast line turns into a very slow one."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And Kim’s one error?"
+    command: "grep kim /srv/ports.txt"
+    match: 'grep\b.*(kim|03).*ports\.txt'
+    expect: 'errors=1\s*$'
+    about: "One in 590,000. That happens, don't worry. Each packet carries a checksum (*CRC*), the receiver recalculates it, and throws away what doesn't fit."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Change the cable, and compare"
+    command: "cat /srv/later.txt"
+    match: '(cat|less|diff)\b.*later\.txt'
+    expect: 'packets=660000 errors=19200'
+    about: "20,000 more packets, and still 19,200 errors: not one new. It was the cable, for three euros."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Something else looks odd"
+    command: "grep half /srv/ports.txt"
+    match: 'grep\b.*half.*ports\.txt'
+    expect: 'printer'
+    about: "`half`: this port can't send and receive at the same time, like a walkie-talkie. For an old printer that's fine. On a *server*, it would be your next fault."

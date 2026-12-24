@@ -1,0 +1,137 @@
+id: 236-grand-opening
+title: "The grand opening"
+topic: "building a complete service: network, database, app, front, name and wall"
+skills: [dns, http, firewalls, data, scaling]
+proves: "Builds a complete small service from bare machines: cache, app, front door, name and firewall"
+brief: >
+  The last building site. Five bare machines, and nothing runs. Tonight at eight, the tea shop opens: under its own name, with an app in the back room, a memory, and a wall around it. There's no fault to be found here. There's just nothing there *yet*.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # empty: this is your workshop
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # empty: this is your workshop
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379, running: false }
+
+dns_records:
+  start.lab: 10.10.0.20
+
+target_connections:
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "The memory first"
+    command: "sudo systemctl start redis"
+    match: 'systemctl\s+(re)?start\s+redis'
+    go: ["ssh front-01","ssh cache-01"]
+    about: "The one that needs nobody."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The app"
+    command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location / { return 200 \"Tea and cake, open until ten\"; }\\n    location = /health { return 200 \"ok\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-01"]
+    about: "One page, and one for the monitoring."
+  - from: front-01
+    to: app-01
+    kind: command
+    label: "Check the back room"
+    command: "curl -s http://10.20.0.31/health; redis-cli -h 10.20.0.40 ping"
+    match: '10\.20\.0\.(31|40)'
+    expect: 'ok\s*PONG'
+    about: "ok, PONG. Now you can build on them."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The front door"
+    command: "printf 'server {\\n    listen 80;\\n    server_name tea.lab;\\n    location / {\\n        proxy_connect_timeout 1s;\\n        proxy_set_header Host $host;\\n        proxy_pass http://10.20.0.31;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "By now, you write this in your sleep."
+  - from: dns
+    to: dns
+    kind: command
+    label: "The sign outside"
+    command: "echo 'host-record=tea.lab,10.10.0.20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "tea.lab leads to the front door."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Dress rehearsal"
+    command: "curl http://tea.lab/"
+    match: '^curl\b.*tea\.lab'
+    expect: 'open until ten'
+    about: "Name, front, app. All the way through."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "The wall around the memory"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 -s 10.20.0.31 -j ACCEPT; sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
+    match: 'iptables\b.*6379.*(DROP|REJECT)'
+    go: ["ssh front-01","ssh cache-01"]
+    about: "Only the app needs it. Not even the front."
+  - from: front-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Test the wall"
+    command: "nc -zv -w 3 10.20.0.40 6379"
+    match: '^nc\b.*(10\.20\.0\.40|cache-01)\S*\s+6379'
+    fails: true
+    about: "Closed for the front."
+  - from: app-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Test the gate in it"
+    command: "nc -zv -w 3 10.20.0.40 6379"
+    match: '^nc\b.*(10\.20\.0\.40|cache-01)\S*\s+6379'
+    expect: 'succeeded|open'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Open for the app."
+  - from: laptop
+    to: front-01
+    after: 9
+    kind: command
+    label: "Eight o’clock: open up"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://tea.lab/"
+    match: '^curl\b.*http_code.*tea\.lab'
+    expect: '^200'
+    about: "200. An empty room in the morning, and a running service in the evening, and you know what each single part is for. That's what the job is."

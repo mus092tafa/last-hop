@@ -1,0 +1,79 @@
+id: 320-sealed-phone-book
+title: "A phone book with a seal"
+topic: "DNSSEC, signed records, chain of trust"
+skills: [dns, tls]
+proves: "Explains what DNSSEC protects, and what it does not"
+brief: >
+  DNS answers are postcards. Anybody on the way can write a different address on them, and you can't tell. *DNSSEC* doesn't make postcards secret. But it puts a seal on them that nobody can copy.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/answer.txt: |
+        shop.lab A 10.10.0.20
+      /srv/chain.txt: |
+        root signs the key of lab
+        lab signs the key of shop.lab
+        shop.lab signs its own addresses
+
+target_connections:
+  - from: dns-01
+    to: dns-01
+    kind: command
+    label: "The owner makes a key"
+    command: "openssl genpkey -algorithm RSA -out /tmp/zone.key; openssl pkey -in /tmp/zone.key -pubout -out /tmp/zone.pub; ls /tmp"
+    match: 'openssl\b.*genpkey.*zone\.key'
+    expect: 'zone\.key[\s\S]*zone\.pub'
+    about: "The secret one stays with the owner of shop.lab, and the public one is itself in the DNS (`DNSKEY`)."
+  - from: dns-01
+    to: dns-01
+    kind: command
+    label: "Seal the address"
+    command: "openssl dgst -sha256 -sign /tmp/zone.key -out /tmp/answer.sig /srv/answer.txt; ls /tmp"
+    match: 'openssl\s+dgst.*-sign.*answer\.txt'
+    expect: 'answer\.sig'
+    about: "The seal is sent along with every answer (`RRSIG`)."
+  - from: dns-01
+    to: dns-01
+    after: 2
+    kind: command
+    label: "Check a real answer"
+    command: "openssl dgst -sha256 -verify /tmp/zone.pub -signature /tmp/answer.sig /srv/answer.txt"
+    match: 'openssl\s+dgst.*-verify.*/srv/answer\.txt'
+    expect: 'Verified OK'
+    about: "`Verified OK`."
+  - from: dns-01
+    to: dns-01
+    after: 2
+    kind: command
+    label: "Somebody changes the address"
+    command: "sed 's/10.10.0.20/10.99.0.66/' /srv/answer.txt > /tmp/false.txt; openssl dgst -sha256 -verify /tmp/zone.pub -signature /tmp/answer.sig /tmp/false.txt"
+    match: '10\.99\.0\.66.*-verify'
+    expect: 'verification fail'
+    fails: true
+    about: "`Verification failure`. Rather no answer than a false one. Your browser then says \"not found\"."
+  - from: dns-01
+    to: dns-01
+    kind: command
+    label: "But who vouches for the key?"
+    command: "cat /srv/chain.txt"
+    match: 'chain\.txt'
+    expect: 'root signs'
+    about: "The one above it. And at the very top is a single key that every computer already knows. The family tree of names, once again."
+  - from: dns-01
+    to: dns-01
+    kind: command
+    label: "What it doesn’t do"
+    command: "echo 'not secret, and no protection against a false shop' | tee /tmp/limits.txt"
+    match: '(echo|printf|tee)\b.*not secret'
+    expect: 'not secret'
+    about: "Everybody on the way can still *read* what you ask for. And a swindler can properly seal their own domain, too. For the website you still need HTTPS. Each lock protects one thing."

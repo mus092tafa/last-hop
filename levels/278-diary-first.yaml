@@ -1,0 +1,73 @@
+id: 278-diary-first
+title: "First the diary, then the shelf"
+topic: "write-ahead log, crash recovery"
+skills: [data]
+proves: "Explains how a database survives a power cut"
+brief: >
+  Somebody pulls the plug, in the *middle* of writing. When the database comes back, not one paid order is missing, and not one half order is there. That's no magic. It's a habit: write it down in the diary first.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: db-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/wal.log: |
+        1 begin order=501
+        2 set stock=9 was=10
+        3 set paid=501
+        4 commit order=501
+        5 begin order=502
+        6 set stock=8 was=9
+      /srv/shelf.txt: |
+        stock=8
+        paid=none
+
+target_connections:
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "The shelf after the crash"
+    command: "cat /srv/shelf.txt"
+    match: '(cat|less|grep)\b.*shelf\.txt'
+    expect: 'paid=none'
+    about: "What a mess: stock is 8, but nobody has paid. Neither before nor after. This file was half written when the light went out."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Read the diary"
+    command: "cat /srv/wal.log"
+    match: '(cat|less)\b.*wal\.log'
+    expect: 'commit order=501'
+    about: "Before *anything* changes on the shelf, it's written here, line by line at the end. (*Write-ahead log*.) Only when it's safely on the disk does the customer hear \"Thank you!\""
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Which orders were finished?"
+    command: "grep commit /srv/wal.log"
+    match: 'grep\b.*commit.*wal\.log'
+    expect: '^4 commit order=501\s*$'
+    about: "Only 501 has a `commit`. For 502, the power went off in between, and nobody promised that customer anything."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Repeat what was finished"
+    command: "printf 'stock=9\\npaid=501\\n' | sudo tee /srv/shelf.txt"
+    match: '(tee|sed|nano|vim?)\b.*shelf\.txt'
+    expect: 'stock=9'
+    about: "501: stock 9, paid. *Again*, even if part of it was already there. Doing it twice harms nobody, since it says `stock=9`, and not \"one less\"."
+  - from: db-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "And what about 502?"
+    command: "sudo sed -i '/^[56] /d' /srv/wal.log; tail -n 1 /srv/wal.log"
+    match: 'wal\.log'
+    expect: '^4 commit order=501\s*$'
+    about: "As if it had never been. All or nothing. PostgreSQL does all this by itself at every start, and writes in its log: `database system was not properly shut down; automatic recovery in progress`. Now this sentence won't scare you any more."

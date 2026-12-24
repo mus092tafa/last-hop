@@ -1,0 +1,87 @@
+id: 192-are-we-there-yet
+title: "Are we there yet?"
+topic: "polling, push, server load"
+skills: [http, scaling]
+proves: "Calculates what polling costs, and picks a better rhythm"
+brief: >
+  "Are we there yet?" "No." "Are we there yet?" "No." Our app asks every two seconds whether there's a new message. There are three a day. Now count the questions.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/app;
+            default_type application/json;
+        }
+      /var/www/app/new.json: |
+        {"messages": 0}
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be the app"
+    command: "curl http://web-01/new.json; sleep 2; curl http://web-01/new.json; sleep 2; curl http://web-01/new.json"
+    match: '^curl\b.*new\.json'
+    expect: '"messages": 0'
+    about: "No. No. No."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the questions"
+    command: "grep -c new.json /var/log/nginx/access.log"
+    match: 'grep\b.*new\.json.*access\.log'
+    expect: '^[3-9]\s*$|new\.json'
+    about: "Three questions within four seconds, for nothing."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "How many is that with all users?"
+    command: "echo $((10000 / 2)) per second"
+    match: 'echo\b.*10000\s*/\s*2\b'
+    expect: '^5000\b'
+    about: "10,000 phones, one question every two seconds: 5000 per second, day and night. That's more than the shop itself needs."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "How many of them are useful?"
+    command: "echo $((86400 / 2)) questions for 3 messages"
+    match: 'echo\b.*86400\s*/\s*2'
+    expect: '^43200\b'
+    about: "43,200 per phone and day, and 3 are worth it. The phone's battery notices, too."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Ask more rarely"
+    command: "echo $((10000 / 60)) per second"
+    match: 'echo\b.*10000\s*/\s*60'
+    expect: '^166\b'
+    about: "Once a minute: 166 instead of 5000. For mails that's quite enough. The question is always: how old may the answer be?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "A message arrives"
+    command: "echo '{\"messages\": 1}' | sudo tee /var/www/app/new.json"
+    match: '(tee|nano|vim?|sed)\b.*new\.json'
+    about: "And if a minute is too long, as in a chat? Then you turn it round: the phone keeps *one* line open, and the server speaks up when there's something. This is *push*, for instance with WebSockets."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Ask once more"
+    command: "curl http://web-01/new.json"
+    match: '^curl\b.*new\.json'
+    expect: '"messages": 1'
+    about: "Yes! With push, this would have been the only packet of the day."

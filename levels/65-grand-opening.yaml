@@ -1,0 +1,148 @@
+id: 65-grand-opening
+title: "Grand opening"
+topic: "nginx settings, listening addresses, DNS and firewall together"
+skills: [troubleshooting, http, dns, ports]
+proves: "Brings a complete web application online by fixing faults on three machines"
+brief: >
+  The new shop opens in ten minutes. The front server, the application and the name were all prepared yesterday, by three different people. None of them tested it together. That's your job. Hints are short.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name shop.lab;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.31:3000;
+            }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 3000, bind: 127.0.0.1 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 127.0.0.1:3000;
+            default_type text/html;
+            location / { return 200 "<h1>Welcome to the grand opening!</h1>\n"; }
+        }
+
+dns_records:
+  shp.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Start with the name"
+    command: "dig shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: 'NXDOMAIN'
+    about: "It doesn't exist?"
+  - from: dns
+    to: dns
+    kind: command
+    label: "Look at the list of names"
+    command: "cat /etc/dnsmasq.conf"
+    match: 'dnsmasq\.conf'
+    expect: 'shp\.lab'
+    about: "Read slowly."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Correct it"
+    command: "sudo sed -i 's/shp.lab/shop.lab/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "One letter."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Knock at the front"
+    command: "curl -m 3 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'refused|failed to connect'
+    fails: true
+    about: "The name works now. Refused: nobody listens."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Ask nginx what is wrong"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'unexpected end of file'
+    fails: true
+    about: "The message names the line. This time something is missing at the *end*."
+  - from: front-01
+    to: front-01
+    after: 5
+    kind: command
+    label: "Close what was opened"
+    command: "echo '}' | sudo tee -a /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf'
+    about: "Every `{` needs its `}`."
+  - from: front-01
+    to: front-01
+    after: 6
+    kind: command
+    label: "Start it"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Test, then start."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Try the shop"
+    command: "curl -i http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: '\b502\b'
+    about: "502. You know this number: the front is fine, and the application behind it isn't."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "See where the application listens"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '127\.0\.0\.1:3000'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Reach app-01 through front-01."
+  - from: app-01
+    to: app-01
+    after: 9
+    kind: command
+    label: "Open it to the front server"
+    command: "sudo sed -i 's/127.0.0.1:3000/3000/' /etc/nginx/conf.d/site.conf; sudo systemctl restart nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Better still would be its own address, 10.20.0.31:3000."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Open the doors"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'grand opening'
+    about: "Three people, three small mistakes. Each part looked fine alone. Test the whole thing, the way a customer uses it."

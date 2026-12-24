@@ -1,0 +1,68 @@
+id: 317-key-for-one-door
+title: "A key that fits only one door"
+topic: "passkeys, challenges bound to a site"
+skills: [tls]
+proves: "Explains why passkeys cannot be phished"
+brief: >
+  You can be tricked into typing a password on a false page. A *passkey* can't. Not because you'd be more careful, but because the key itself looks at which door it's standing in front of.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: phone-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/readme.txt: |
+        real site: shop.lab
+        false site: sh0p.lab
+
+target_connections:
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "Make a pair of keys"
+    command: "openssl genpkey -algorithm RSA -out /tmp/shop.key; openssl pkey -in /tmp/shop.key -pubout -out /tmp/shop.pub; ls /tmp"
+    match: 'openssl\b.*genpkey.*shop\.key'
+    expect: 'shop\.key[\s\S]*shop\.pub'
+    about: "The secret one stays in your phone, for ever. The shop only gets the public one. If the shop is robbed, the thieves have... nothing."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "The shop asks a question"
+    command: "printf 'site=shop.lab number=5512' > /tmp/ask.txt; cat /tmp/ask.txt"
+    match: 'site=shop\.lab.*ask\.txt'
+    expect: 'site=shop\.lab number=5512'
+    about: "A new random number each time, so that nobody can use an old answer. And the *browser* writes the name of the site into it. Not you, and not the page."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "The phone signs"
+    command: "openssl dgst -sha256 -sign /tmp/shop.key -out /tmp/answer.sig /tmp/ask.txt; ls /tmp"
+    match: 'openssl\s+dgst.*-sign.*ask\.txt'
+    expect: 'answer\.sig'
+    about: "That's when you put your finger on it. Your fingerprint never leaves the phone, it only unlocks the key."
+  - from: phone-01
+    to: phone-01
+    after: 3
+    kind: command
+    label: "The shop checks"
+    command: "openssl dgst -sha256 -verify /tmp/shop.pub -signature /tmp/answer.sig /tmp/ask.txt"
+    match: 'openssl\s+dgst.*-verify.*ask\.txt'
+    expect: 'Verified OK'
+    about: "`Verified OK`. Logged in, without any secret having gone over the line."
+  - from: phone-01
+    to: phone-01
+    after: 3
+    kind: command
+    label: "Now the false page"
+    command: "printf 'site=sh0p.lab number=5512' > /tmp/false.txt; openssl dgst -sha256 -verify /tmp/shop.pub -signature /tmp/answer.sig /tmp/false.txt"
+    match: 'sh0p\.lab.*-verify'
+    expect: 'verification fail'
+    fails: true
+    about: "`Verification failure`. The false page looks perfect, and you fell for it completely. But its name is part of what's signed. The thief gets an answer that's worthless in the real shop."

@@ -1,0 +1,480 @@
+id: 168-crying-wolf
+title: "Crying wolf"
+topic: "alert fatigue, useful alarms"
+skills: [logs, troubleshooting]
+proves: "Cleans up alarms so that the important ones get noticed"
+brief: >
+  The shop was down for an hour. "Didn't you get an alarm?" "Of course. We get 400 a day." The phone of the person on duty is switched to silent. All alarms of yesterday are in /srv/alarms.txt on mon-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mon-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/alarms.txt: |
+        00:00 disk at 81%
+        00:00 disk at 81%
+        00:02 cpu above 70% for 1 min
+        00:02 cpu above 70% for 1 min
+        00:12 disk at 81%
+        00:12 disk at 81%
+        00:14 cpu above 70% for 1 min
+        00:24 disk at 81%
+        00:24 disk at 81%
+        00:26 cpu above 70% for 1 min
+        00:36 disk at 81%
+        00:36 disk at 81%
+        00:38 cpu above 70% for 1 min
+        00:40 backup finished
+        00:48 disk at 81%
+        00:50 cpu above 70% for 1 min
+        00:50 cpu above 70% for 1 min
+        00:52 backup finished
+        01:07 disk at 81%
+        01:07 disk at 81%
+        01:09 cpu above 70% for 1 min
+        01:11 backup finished
+        01:19 disk at 81%
+        01:21 cpu above 70% for 1 min
+        01:21 cpu above 70% for 1 min
+        01:31 disk at 81%
+        01:31 disk at 81%
+        01:33 cpu above 70% for 1 min
+        01:33 cpu above 70% for 1 min
+        01:43 disk at 81%
+        01:43 disk at 81%
+        01:45 cpu above 70% for 1 min
+        01:55 disk at 81%
+        01:55 disk at 81%
+        01:57 cpu above 70% for 1 min
+        02:02 disk at 81%
+        02:02 disk at 81%
+        02:04 cpu above 70% for 1 min
+        02:04 cpu above 70% for 1 min
+        02:14 disk at 81%
+        02:14 disk at 81%
+        02:16 cpu above 70% for 1 min
+        02:26 disk at 81%
+        02:26 disk at 81%
+        02:28 cpu above 70% for 1 min
+        02:38 disk at 81%
+        02:38 disk at 81%
+        02:40 cpu above 70% for 1 min
+        02:42 backup finished
+        02:50 disk at 81%
+        02:52 cpu above 70% for 1 min
+        02:52 cpu above 70% for 1 min
+        03:01 backup finished
+        03:09 disk at 81%
+        03:11 cpu above 70% for 1 min
+        03:11 cpu above 70% for 1 min
+        03:13 backup finished
+        03:21 disk at 81%
+        03:23 cpu above 70% for 1 min
+        03:23 cpu above 70% for 1 min
+        03:33 disk at 81%
+        03:33 disk at 81%
+        03:35 cpu above 70% for 1 min
+        03:45 disk at 81%
+        03:45 disk at 81%
+        03:47 cpu above 70% for 1 min
+        03:57 disk at 81%
+        03:57 disk at 81%
+        03:59 cpu above 70% for 1 min
+        04:04 disk at 81%
+        04:04 disk at 81%
+        04:06 cpu above 70% for 1 min
+        04:16 disk at 81%
+        04:16 disk at 81%
+        04:18 cpu above 70% for 1 min
+        04:28 disk at 81%
+        04:28 disk at 81%
+        04:30 cpu above 70% for 1 min
+        04:32 backup finished
+        04:40 disk at 81%
+        04:42 cpu above 70% for 1 min
+        04:42 cpu above 70% for 1 min
+        04:52 disk at 81%
+        04:52 disk at 81%
+        04:54 cpu above 70% for 1 min
+        04:54 cpu above 70% for 1 min
+        05:01 cpu above 70% for 1 min
+        05:03 backup finished
+        05:11 disk at 81%
+        05:13 cpu above 70% for 1 min
+        05:13 cpu above 70% for 1 min
+        05:23 disk at 81%
+        05:23 disk at 81%
+        05:25 cpu above 70% for 1 min
+        05:25 cpu above 70% for 1 min
+        05:35 disk at 81%
+        05:35 disk at 81%
+        05:37 cpu above 70% for 1 min
+        05:47 disk at 81%
+        05:47 disk at 81%
+        05:49 cpu above 70% for 1 min
+        05:59 disk at 81%
+        05:59 disk at 81%
+        06:06 disk at 81%
+        06:06 disk at 81%
+        06:08 cpu above 70% for 1 min
+        06:18 disk at 81%
+        06:18 disk at 81%
+        06:20 cpu above 70% for 1 min
+        06:22 backup finished
+        06:30 disk at 81%
+        06:30 disk at 81%
+        06:32 cpu above 70% for 1 min
+        06:34 backup finished
+        06:42 disk at 81%
+        06:44 cpu above 70% for 1 min
+        06:44 cpu above 70% for 1 min
+        06:54 disk at 81%
+        06:54 disk at 81%
+        06:56 cpu above 70% for 1 min
+        07:01 disk at 81%
+        07:03 cpu above 70% for 1 min
+        07:03 cpu above 70% for 1 min
+        07:13 disk at 81%
+        07:13 disk at 81%
+        07:15 cpu above 70% for 1 min
+        07:15 cpu above 70% for 1 min
+        07:25 disk at 81%
+        07:25 disk at 81%
+        07:27 cpu above 70% for 1 min
+        07:37 disk at 81%
+        07:37 disk at 81%
+        07:39 cpu above 70% for 1 min
+        07:49 disk at 81%
+        07:49 disk at 81%
+        07:51 cpu above 70% for 1 min
+        07:53 backup finished
+        08:08 disk at 81%
+        08:08 disk at 81%
+        08:10 cpu above 70% for 1 min
+        08:20 disk at 81%
+        08:20 disk at 81%
+        08:22 cpu above 70% for 1 min
+        08:24 backup finished
+        08:32 disk at 81%
+        08:34 cpu above 70% for 1 min
+        08:34 cpu above 70% for 1 min
+        08:44 disk at 81%
+        08:44 disk at 81%
+        08:46 cpu above 70% for 1 min
+        08:46 cpu above 70% for 1 min
+        08:56 disk at 81%
+        08:56 disk at 81%
+        08:58 cpu above 70% for 1 min
+        09:03 disk at 81%
+        09:05 cpu above 70% for 1 min
+        09:05 cpu above 70% for 1 min
+        09:15 disk at 81%
+        09:15 disk at 81%
+        09:17 cpu above 70% for 1 min
+        09:17 cpu above 70% for 1 min
+        09:27 disk at 81%
+        09:27 disk at 81%
+        09:29 cpu above 70% for 1 min
+        09:33 shop does not answer
+        09:39 disk at 81%
+        09:39 disk at 81%
+        09:41 cpu above 70% for 1 min
+        09:51 disk at 81%
+        09:51 disk at 81%
+        09:53 cpu above 70% for 1 min
+        09:55 backup finished
+        10:00 cpu above 70% for 1 min
+        10:10 disk at 81%
+        10:10 disk at 81%
+        10:12 cpu above 70% for 1 min
+        10:14 backup finished
+        10:22 disk at 81%
+        10:24 cpu above 70% for 1 min
+        10:24 cpu above 70% for 1 min
+        10:26 backup finished
+        10:34 disk at 81%
+        10:36 cpu above 70% for 1 min
+        10:36 cpu above 70% for 1 min
+        10:46 disk at 81%
+        10:46 disk at 81%
+        10:48 cpu above 70% for 1 min
+        10:58 disk at 81%
+        10:58 disk at 81%
+        11:05 disk at 81%
+        11:05 disk at 81%
+        11:07 cpu above 70% for 1 min
+        11:07 cpu above 70% for 1 min
+        11:17 disk at 81%
+        11:17 disk at 81%
+        11:19 cpu above 70% for 1 min
+        11:29 disk at 81%
+        11:29 disk at 81%
+        11:31 cpu above 70% for 1 min
+        11:41 disk at 81%
+        11:41 disk at 81%
+        11:43 cpu above 70% for 1 min
+        11:45 backup finished
+        11:53 disk at 81%
+        11:55 cpu above 70% for 1 min
+        11:55 cpu above 70% for 1 min
+        12:00 disk at 81%
+        12:00 disk at 81%
+        12:02 cpu above 70% for 1 min
+        12:12 disk at 81%
+        12:12 disk at 81%
+        12:14 cpu above 70% for 1 min
+        12:16 backup finished
+        12:24 disk at 81%
+        12:26 cpu above 70% for 1 min
+        12:26 cpu above 70% for 1 min
+        12:36 disk at 81%
+        12:36 disk at 81%
+        12:38 cpu above 70% for 1 min
+        12:38 cpu above 70% for 1 min
+        12:44 certificate ends in 5 days
+        12:48 disk at 81%
+        12:48 disk at 81%
+        12:50 cpu above 70% for 1 min
+        13:07 disk at 81%
+        13:07 disk at 81%
+        13:09 cpu above 70% for 1 min
+        13:19 disk at 81%
+        13:19 disk at 81%
+        13:21 cpu above 70% for 1 min
+        13:31 disk at 81%
+        13:31 disk at 81%
+        13:33 cpu above 70% for 1 min
+        13:35 backup finished
+        13:43 disk at 81%
+        13:43 disk at 81%
+        13:45 cpu above 70% for 1 min
+        13:47 backup finished
+        13:55 disk at 81%
+        13:57 cpu above 70% for 1 min
+        13:57 cpu above 70% for 1 min
+        14:02 disk at 81%
+        14:02 disk at 81%
+        14:04 cpu above 70% for 1 min
+        14:06 backup finished
+        14:14 disk at 81%
+        14:16 cpu above 70% for 1 min
+        14:16 cpu above 70% for 1 min
+        14:26 disk at 81%
+        14:26 disk at 81%
+        14:28 cpu above 70% for 1 min
+        14:28 cpu above 70% for 1 min
+        14:38 disk at 81%
+        14:38 disk at 81%
+        14:40 cpu above 70% for 1 min
+        14:50 disk at 81%
+        14:50 disk at 81%
+        14:52 cpu above 70% for 1 min
+        15:09 disk at 81%
+        15:09 disk at 81%
+        15:11 cpu above 70% for 1 min
+        15:21 disk at 81%
+        15:21 disk at 81%
+        15:23 cpu above 70% for 1 min
+        15:33 disk at 81%
+        15:33 disk at 81%
+        15:35 cpu above 70% for 1 min
+        15:37 backup finished
+        15:45 disk at 81%
+        15:47 cpu above 70% for 1 min
+        15:47 cpu above 70% for 1 min
+        15:57 disk at 81%
+        15:57 disk at 81%
+        15:59 cpu above 70% for 1 min
+        15:59 cpu above 70% for 1 min
+        16:04 disk at 81%
+        16:04 disk at 81%
+        16:06 cpu above 70% for 1 min
+        16:08 backup finished
+        16:16 disk at 81%
+        16:18 cpu above 70% for 1 min
+        16:18 cpu above 70% for 1 min
+        16:28 disk at 81%
+        16:28 disk at 81%
+        16:30 cpu above 70% for 1 min
+        16:30 cpu above 70% for 1 min
+        16:40 disk at 81%
+        16:40 disk at 81%
+        16:42 cpu above 70% for 1 min
+        16:46 shop does not answer
+        16:52 disk at 81%
+        16:52 disk at 81%
+        16:54 cpu above 70% for 1 min
+        17:01 cpu above 70% for 1 min
+        17:11 disk at 81%
+        17:11 disk at 81%
+        17:13 cpu above 70% for 1 min
+        17:23 disk at 81%
+        17:23 disk at 81%
+        17:25 cpu above 70% for 1 min
+        17:27 backup finished
+        17:35 disk at 81%
+        17:37 cpu above 70% for 1 min
+        17:37 cpu above 70% for 1 min
+        17:39 backup finished
+        17:47 disk at 81%
+        17:49 cpu above 70% for 1 min
+        17:49 cpu above 70% for 1 min
+        17:59 disk at 81%
+        17:59 disk at 81%
+        18:06 disk at 81%
+        18:08 cpu above 70% for 1 min
+        18:08 cpu above 70% for 1 min
+        18:18 disk at 81%
+        18:18 disk at 81%
+        18:20 cpu above 70% for 1 min
+        18:20 cpu above 70% for 1 min
+        18:30 disk at 81%
+        18:30 disk at 81%
+        18:32 cpu above 70% for 1 min
+        18:42 disk at 81%
+        18:42 disk at 81%
+        18:44 cpu above 70% for 1 min
+        18:54 disk at 81%
+        18:54 disk at 81%
+        18:56 cpu above 70% for 1 min
+        18:58 backup finished
+        19:01 disk at 81%
+        19:01 disk at 81%
+        19:03 cpu above 70% for 1 min
+        19:13 disk at 81%
+        19:13 disk at 81%
+        19:15 cpu above 70% for 1 min
+        19:25 disk at 81%
+        19:25 disk at 81%
+        19:27 cpu above 70% for 1 min
+        19:29 backup finished
+        19:37 disk at 81%
+        19:39 cpu above 70% for 1 min
+        19:39 cpu above 70% for 1 min
+        19:49 disk at 81%
+        19:49 disk at 81%
+        19:51 cpu above 70% for 1 min
+        19:51 cpu above 70% for 1 min
+        20:00 backup finished
+        20:08 disk at 81%
+        20:10 cpu above 70% for 1 min
+        20:10 cpu above 70% for 1 min
+        20:20 disk at 81%
+        20:20 disk at 81%
+        20:22 cpu above 70% for 1 min
+        20:32 disk at 81%
+        20:32 disk at 81%
+        20:34 cpu above 70% for 1 min
+        20:44 disk at 81%
+        20:44 disk at 81%
+        20:46 cpu above 70% for 1 min
+        20:48 backup finished
+        20:56 disk at 81%
+        20:58 cpu above 70% for 1 min
+        21:03 disk at 81%
+        21:03 disk at 81%
+        21:05 cpu above 70% for 1 min
+        21:15 disk at 81%
+        21:15 disk at 81%
+        21:17 cpu above 70% for 1 min
+        21:19 backup finished
+        21:27 disk at 81%
+        21:29 cpu above 70% for 1 min
+        21:29 cpu above 70% for 1 min
+        21:39 disk at 81%
+        21:39 disk at 81%
+        21:41 cpu above 70% for 1 min
+        21:41 cpu above 70% for 1 min
+        21:51 disk at 81%
+        21:51 disk at 81%
+        21:53 cpu above 70% for 1 min
+        22:00 cpu above 70% for 1 min
+        22:00 cpu above 70% for 1 min
+        22:10 disk at 81%
+        22:10 disk at 81%
+        22:12 cpu above 70% for 1 min
+        22:12 cpu above 70% for 1 min
+        22:22 disk at 81%
+        22:22 disk at 81%
+        22:24 cpu above 70% for 1 min
+        22:34 disk at 81%
+        22:34 disk at 81%
+        22:36 cpu above 70% for 1 min
+        22:46 disk at 81%
+        22:46 disk at 81%
+        22:48 cpu above 70% for 1 min
+        22:50 backup finished
+        22:58 disk at 81%
+        23:05 disk at 81%
+        23:05 disk at 81%
+        23:07 cpu above 70% for 1 min
+        23:17 disk at 81%
+        23:17 disk at 81%
+        23:19 cpu above 70% for 1 min
+        23:21 backup finished
+        23:29 disk at 81%
+        23:31 cpu above 70% for 1 min
+        23:31 cpu above 70% for 1 min
+        23:41 disk at 81%
+        23:41 disk at 81%
+        23:43 cpu above 70% for 1 min
+        23:53 disk at 81%
+        23:53 disk at 81%
+        23:55 cpu above 70% for 1 min
+
+target_connections:
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Count them"
+    command: "wc -l /srv/alarms.txt"
+    match: 'wc\b.*alarms\.txt'
+    expect: '410'
+    about: "410 in one day: one every three and a half minutes, all night."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Sort them by kind"
+    command: "cut -d ' ' -f 2- /srv/alarms.txt | sort | uniq -c | sort -rn"
+    match: 'alarms\.txt.*uniq\s+-c'
+    expect: '212 disk at 81%[\s\S]*2 shop does not answer'
+    about: "Two kinds make up nearly all of them. And at the very bottom, with 2 and 1, stand the ones that matter."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Ask of each: must somebody get up?"
+    command: "grep -c 'backup finished' /srv/alarms.txt"
+    match: 'grep\b.*backup.*alarms\.txt'
+    expect: '^31\s*$|backup finished'
+    about: "\"Backup finished\" is good news! Put it on a page that you can look at. Nobody needs to wake up for it."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Find the real ones"
+    command: "grep -e 'shop does not' -e 'certificate' /srv/alarms.txt"
+    match: 'grep\b.*alarms\.txt'
+    expect: '^(?![\s\S]*disk)(?=[\s\S]*certificate)[\s\S]*shop does not answer'
+    about: "Three lines among 410. That's what everybody overlooked."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Write new rules"
+    command: "printf 'wake me: shop does not answer\\nmail me: certificate, disk above 95%%\\nonly show: cpu, backup\\n' > /tmp/rules.txt"
+    match: '(printf|echo|nano|vim?|tee)\b.*rules'
+    about: "Three drawers. The rule of thumb: an alarm at night must be urgent, *and* there must be something that you can do right now."
+  - from: mon-01
+    to: mon-01
+    kind: command
+    label: "Try them on yesterday"
+    command: "grep -c 'shop does not' /srv/alarms.txt"
+    match: 'grep\b.*-c.*shop.*alarms\.txt'
+    expect: '^2\s*$'
+    about: "2 calls instead of 410. And both of them real."

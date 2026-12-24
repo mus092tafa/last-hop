@@ -1,0 +1,110 @@
+id: 77-inspection
+title: "The inspection"
+topic: "checking a server before it goes online"
+skills: [troubleshooting, firewalls, http, ports]
+proves: "Inspects a server like an attacker would, and closes what it finds"
+brief: >
+  web-01 goes online tomorrow, and you are the inspector. There are four mistakes on it. You know all the tools by now, so the hints are short.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 8081 }
+      - { name: redis, port: 6379 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            location / { index index.html; }
+        }
+        server {
+            listen 8081;
+            default_type text/plain;
+            location / { return 200 "debug: user=app password=paper-boat\n"; }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/.env: |
+        DB_PASSWORD=paper-boat
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Which doors are open?"
+    command: "nmap -p 1-10000 web-01"
+    match: '^nmap\b'
+    expect: '8081/tcp\s+open'
+    about: "You expected 22 and 80. There are two more."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "What is behind the strange one?"
+    command: "curl http://web-01:8081/"
+    match: '^curl\b.*:8081'
+    expect: 'password='
+    about: "First mistake: a debug page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Who may use the database?"
+    command: "redis-cli -h web-01 ping"
+    match: '^redis-cli\b.*web-01'
+    expect: 'PONG'
+    about: "Second mistake: it answers everybody, without a password."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Is a secret file published?"
+    command: "curl http://web-01/.env"
+    match: '^curl\b.*\.env'
+    expect: 'DB_PASSWORD'
+    about: "Third mistake."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close the debug page to others"
+    command: "sudo sed -i 's/listen 8081;/listen 127.0.0.1:8081;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '8081'
+    about: "On 127.0.0.1, only web-01 itself can see it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close the database to others"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 ! -i lo -j DROP"
+    match: 'iptables\b.*6379.*(DROP|REJECT)'
+    about: "The program on web-01 still uses it, through `lo`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take the secret away"
+    command: "sudo rm /var/www/shop/.env"
+    match: '(rm|mv)\b.*\.env'
+    about: "And change the password, because somebody may have read it already. That's the fourth mistake: one password for two things."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Inspect it again"
+    command: "nmap -p 1-10000 web-01"
+    match: '^nmap\b'
+    expect: '^(?![\s\S]*(8081|6379)/tcp\s+open)[\s\S]*80/tcp\s+open'
+    about: "Only 22 and 80 are open."
+  - from: laptop
+    to: web-01
+    after: 8
+    kind: command
+    label: "Sign the report"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Shop'
+    about: "The shop works, and shows only what it should. Ready for tomorrow."

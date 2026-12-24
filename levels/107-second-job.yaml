@@ -1,0 +1,151 @@
+id: 107-second-job
+title: "A second job"
+topic: "nginx as a load balancer, upstream"
+skills: [scaling, http]
+proves: "Turns a web server into a load balancer with failover and a spare"
+brief: >
+  There's no money for a load balancer, but front-01 already stands in front of the shop. nginx can do that job on the side. All it needs is a list.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream shop {
+            server 10.20.0.31;
+        }
+        
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 1s;
+                proxy_pass http://shop;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop on app-01</h1>\n"; }
+        }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop on app-02</h1>\n"; }
+        }
+  - id: app-03
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.33 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop on app-03, the old machine</h1>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Visit four times"
+    command: "curl -s 'http://front-01/?n=[1-4]'"
+    match: '^curl\b.*front-01.*\[1-\d\]'
+    expect: '(app-01[\s\S]*){4}'
+    about: "Always app-01. app-02 is bored."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Read the list"
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '(cat|less|grep|head)\b.*site\.conf'
+    expect: 'upstream shop'
+    about: "An `upstream` is a group with a name. `proxy_pass http://shop` means the group, not a machine called shop."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Add two more"
+    command: "sudo sed -i 's/server 10.20.0.31;/& server 10.20.0.32; server 10.20.0.33 backup;/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "app-02 works from now on. The old app-03 is only the `backup`, for bad days."
+  - from: front-01
+    to: front-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Visit four times again"
+    command: "curl -s 'http://front-01/?n=[1-4]'"
+    match: '^curl\b.*front-01.*\[1-\d\]'
+    expect: '^(?![\s\S]*app-03)(?=[\s\S]*app-01)[\s\S]*app-02'
+    about: "They take turns. app-03 doesn't appear."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Lose one"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "app-01 dies."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Notice nothing"
+    command: "curl -s 'http://front-01/?n=[1-4]'"
+    match: '^curl\b.*front-01.*\[1-\d\]'
+    expect: '^(?![\s\S]*(app-01|502))[\s\S]*app-02'
+    about: "No error at all! If one doesn't answer, nginx asks the next one, while you wait. It then leaves the dead one alone for 10 seconds."
+  - from: app-02
+    to: app-02
+    after: 7
+    kind: command
+    label: "Lose the other one, too"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh front-01","ssh app-02"]
+    about: "A very bad day."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Meet the old machine"
+    command: "curl -s http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'old machine'
+    about: "The backup steps in. Slow and old, but open."

@@ -1,0 +1,84 @@
+id: 409-slow-on-new-phones
+title: "Ticket 30: only broken on new phones"
+topic: "a wrong AAAA record that only some devices use"
+skills: [troubleshooting, dns, addressing]
+proves: "Finds a wrong IPv6 record behind a fault that only some see"
+brief: >
+  **Ticket:** "The site doesn't open on my new phone. On the old one it does." Kim's laptop: fine. Sam's: not. Restarting: no use. What do the new ones do that the old ones don't? They try the *longer* address first.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    networks6: { office: "fd00:10::20" }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            listen [::]:80;
+            default_type text/plain;
+            location / { return 200 "Hello, every phone\n"; }
+        }
+
+dns_records:
+  site.lab: 10.10.0.20
+dns_extra:
+  - { name: site.lab, type: AAAA, value: "fd00:10::99" }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be the old phone"
+    command: "curl -4 -m 3 http://site.lab/"
+    match: '^curl\b.*-4.*site\.lab'
+    expect: 'every phone'
+    about: "Works. `-4`: only the short address."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be the new phone"
+    command: "curl -6 -m 3 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    fails: true
+    about: "Doesn't work. So you can *switch* the fault on and off. That's already half the solution."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What does the phone book say?"
+    command: "dig +short AAAA site.lab"
+    match: '^dig\b.*(AAAA.*site\.lab|site\.lab.*AAAA)'
+    expect: 'fd00:10::99'
+    about: "fd00:10::**99**. And web-01 has fd00:10::20."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Correct it"
+    command: "sudo sed -i 's/fd00:10::99/fd00:10::20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "The website itself was innocent."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl -6 -m 3 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    expect: 'every phone'
+    about: "Every phone. Many devices secretly fall back on the old way, so it's just \"a bit slow\", and nobody reports it. So always check a website *twice*: `-4` and `-6`."

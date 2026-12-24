@@ -7,23 +7,45 @@
 #   SITE              1 = nginx serves the site of the HTTP level (many status codes, two host names)
 #   NAT               "8080=10.20.0.30:80 …" ports passed on to another machine (with masquerading)
 #   CHATTER_URL/_AUTH a page this machine keeps asking for, and the login it sends
+#   FW_RULES/_POLICY  iptables arguments, one rule per line (base64); "FORWARD=DROP …"
+#   ROUTES HOSTS MTU  "10.30.0.0/24=10.20.0.30 …"  "name=ip …"  "own ip=1400 …"
+#   FILES             "/path=base64 …" files to create      PROXY   "/api/=10.20.0.31:3000 …" (nginx passes on)
+#   TLS_CERT          certificate to start with   LOGIN_PATH/_USER  path that wants "name:password"   LIMIT_PATH  rate limit
+#   DNS_EXTRA         more dnsmasq settings (base64)
 set -u
 echo "SSH_PORT=${SSH_PORT:-22}" > /etc/netgame.env
 
 if [ -n "${NGINX_LISTEN:-}" ]; then
   conf=/etc/nginx/conf.d/netgame.conf
   : > "$conf"
+  mkdir -p /etc/nginx/tls && cp "/etc/netgame/${TLS_CERT:-shop}.crt" /etc/nginx/tls/site.crt
+  [ -z "${LIMIT_PATH:-}" ] || echo 'limit_req_zone $binary_remote_addr zone=few:1m rate=2r/s; limit_req_status 429;' >> "$conf"
   case " $NGINX_LISTEN " in *" 443 "*) tls=1 ;; *) tls= ;; esac
+  proxy=
+  for p in ${PROXY:-}; do
+    proxy="$proxy location ${p%%=*} { proxy_connect_timeout 2s; proxy_pass http://${p#*=}; }"
+  done
   for l in $NGINX_LISTEN; do
     port=${l##*:}
     page="return 200 \"<!doctype html><html><body><h1>Hello from \$hostname</h1><p>Served by nginx on port $port.</p></body></html>\\n\";"
     ssl= certs=
     if [ "$port" = 443 ]; then
-      ssl=' ssl' certs='ssl_certificate /etc/netgame/shop.crt; ssl_certificate_key /etc/netgame/shop.key;'
+      ssl=' ssl' certs='ssl_certificate /etc/nginx/tls/site.crt; ssl_certificate_key /etc/netgame/shop.key;'
     elif [ -n "$tls" ]; then
       page='return 301 https://$host/;' # with HTTPS on, plain HTTP only redirects
     fi
-    echo "server { listen $l$ssl default_server; $certs location / { default_type text/html; $page } }" >> "$conf"
+    extra=
+    if [ -n "${LOGIN_PATH:-}" ]; then
+      echo "${LOGIN_USER%%:*}:$(openssl passwd -apr1 "${LOGIN_USER#*:}")" > /etc/nginx/users
+      # "return" answers before the password check, so the page is a file.
+      mkdir -p "/var/www/staff$LOGIN_PATH" && echo '<h1>Staff only: the coffee code is 4711</h1>' > "/var/www/staff${LOGIN_PATH}index.html"
+      extra="location $LOGIN_PATH { auth_basic staff; auth_basic_user_file /etc/nginx/users; root /var/www/staff; }"
+    fi
+    if [ -n "${LIMIT_PATH:-}" ]; then
+      mkdir -p "/var/www/few" && echo '{"price": 42}' > /var/www/few/answer
+      extra="$extra location $LIMIT_PATH { limit_req zone=few burst=2 nodelay; root /var/www/few; try_files /answer =404; }"
+    fi
+    echo "server { listen $l$ssl default_server; $certs $proxy $extra location / { default_type text/html; $page } }" >> "$conf"
   done
 fi
 
@@ -70,6 +92,7 @@ if [ -n "${DNS_RECORDS:-}" ]; then
         *) echo "host-record=${r%%=*},${r#*=}" ;;
       esac
     done
+    echo "${DNS_EXTRA:-}" | base64 -d
   } > /etc/dnsmasq.conf
 fi
 
@@ -87,10 +110,29 @@ case " ${INSTALLED:-} " in *" postgres "*)
   fi ;;
 esac
 
+for f in ${FILES:-}; do
+  mkdir -p "$(dirname "${f%%=*}")" && echo "${f#*=}" | base64 -d > "${f%%=*}"
+done
+# A level can bring its own nginx settings; then ours are in the way.
+[ ! -e /etc/nginx/conf.d/site.conf ] || rm -f /etc/nginx/conf.d/netgame.conf
+for h in ${HOSTS:-}; do echo "${h#*=} ${h%%=*}" >> /etc/hosts; done
+for r in ${ROUTES:-}; do
+  # default=none: Docker's own gateway would otherwise carry packets between networks behind the level's back.
+  if [ "$r" = default=none ]; then ip route del default || true; else ip route replace "${r%%=*}" via "${r#*=}"; fi
+done
+for m in ${MTU:-}; do
+  ip link set dev "$(ip -o -4 addr | awk -v ip="${m%%=*}" 'index($4, ip "/") == 1 { print $2 }')" mtu "${m#*=}"
+done
+
+chmod -f a+r /var/log/nginx/*.log # the player reads them without sudo
 for s in ${SERVICES:-}; do /usr/local/bin/svc start "$s"; done
 for p in ${DROP_PORTS:-}; do
   iptables -A INPUT -p tcp --dport "$p" -j DROP 2>/dev/null || echo "warning: could not block port $p (needs NET_ADMIN)"
 done
+echo "${FW_RULES:-}" | base64 -d | while read -r rule; do
+  [ -z "$rule" ] || eval "iptables $rule"
+done
+for p in ${FW_POLICY:-}; do iptables -P "${p%%=*}" "${p#*=}"; done
 for n in ${NAT:-}; do
   iptables -t nat -A PREROUTING -p tcp --dport "${n%%=*}" -j DNAT --to-destination "${n#*=}"
   to=${n#*=}

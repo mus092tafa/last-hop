@@ -1,0 +1,72 @@
+id: 412-exam-defence
+title: "Exam: the night watch"
+topic: "finding and stopping an attacker without hints"
+skills: [logs, firewalls]
+proves: "Finds an attacker in a log and blocks them without help"
+brief: >
+  You're on shop-01, and the night's log is in /srv/night.log: address, page, answer. Somebody was up to something. Find out who, what they found, and shut them out. Nobody else may be harmed.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/night.log: |
+        10.10.0.31 / 200
+        10.10.0.77 /admin 404
+        10.10.0.77 /backup.zip 404
+        10.10.0.42 /cakes 200
+        10.10.0.77 /.env 200
+        10.10.0.31 /cakes 200
+        10.10.0.77 /db.sql 404
+        10.10.0.42 /caeks 404
+
+target_connections:
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Who caused the most 404s?"
+    command: "grep 404 /srv/night.log | cut -d ' ' -f 1 | sort | uniq -c | sort -rn | head -n 1"
+    match: 'night\.log.*uniq'
+    expect: '^\s*3 10\.10\.0\.77\s*$'
+    about: "10.10.0.77, three times. (.42 simply can't type.)"
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "What did they find?"
+    command: "grep 10.10.0.77 /srv/night.log | grep 200"
+    match: 'night\.log.*200'
+    expect: '^10\.10\.0\.77 /\.env 200\s*$'
+    about: "/.env. The passwords are in there!"
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Shut out only this one"
+    command: "sudo iptables -I INPUT 1 -s 10.10.0.77 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.10\.0\.77.*(DROP|REJECT)'
+    about: "Only the one."
+  - from: laptop
+    to: shop-01
+    after: 3
+    kind: command
+    label: "Prove that the others can still get in"
+    command: "curl http://shop-01/"
+    match: '^curl\b.*shop-01'
+    expect: 'Hello from shop-01'
+    about: "Open."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "What has to happen now, before breakfast?"
+    command: "echo 'change every password in .env' | tee /tmp/todo.txt"
+    match: '(echo|printf|tee)\b.*(password|key|secret)'
+    expect: '(?:password|key|secret)'
+    about: "Blocking doesn't take back what's been read. Passed!"

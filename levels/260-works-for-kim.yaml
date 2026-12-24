@@ -1,0 +1,77 @@
+id: 260-works-for-kim
+title: "Ticket 1: works for Kim, not for me"
+topic: "a fault that hits only one address"
+skills: [troubleshooting, firewalls]
+proves: "Finds faults that depend on who is asking"
+brief: >
+  **Ticket:** "The website is broken!" Second ticket, one minute later, from Kim at desk-02: "Works fine here." Both are telling the truth. At the help desk, the first question is never "what?", but "*who* sees it, and who doesn't?"
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -s 10.10.0.42 -p tcp --dport 80 -j ACCEPT', '-A INPUT -s 10.10.0.10 -p tcp --dport 80 -j DROP'] }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try it from here"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    fails: true
+    about: "Silence. The first ticket is true."
+  - from: desk-02
+    to: web-01
+    kind: command
+    label: "Try it from Kim’s desk"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    expect: 'Hello from web-01'
+    about: "The second is true, too. So web-01 is running, and nginx is fine. In one step, you've ruled out half of all causes."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Is it the machine, or the port?"
+    command: "ping -c 1 10.10.0.20"
+    match: '^ping\b.*(10\.10\.0\.20|web-01)'
+    expect: '1 received'
+    about: "The ping comes back. The road is there, and only the *website* is closed, and only for you. Which thing decides by sender *and* port?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the rules"
+    command: "sudo iptables -S INPUT"
+    match: 'iptables\b.*-\w*[LS]\b'
+    expect: '10\.10\.0\.10'
+    about: "There's your address. Last week, somebody tested something with your laptop."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take out only this one"
+    command: "sudo iptables -D INPUT -s 10.10.0.10 -p tcp --dport 80 -j DROP"
+    match: 'iptables\b.*(-D|-F)'
+    about: "One rule, not all of them."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    expect: 'Hello from web-01'
+    about: "Fixed. Write into the ticket *what* it was. The next person will be grateful."

@@ -1,0 +1,79 @@
+id: 189-forget-a-little
+title: "Forget a little"
+topic: "privacy, personal data in logs, retention"
+skills: [logs, http]
+proves: "Shortens addresses in logs and keeps only as much as is needed"
+brief: >
+  A visitor asks: "What do you know about me?" You search the logs, and are startled. Three years of who read what, and when. Nobody ever wanted that. It just piled up. What you don't have can't be stolen, either.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: logs-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/visits.log: |
+        10.10.0.31 /illness-help 2023
+        10.10.0.31 /shop 2024
+        10.10.0.42 /shop 2025
+        10.10.0.31 /jobs 2026
+        10.10.0.55 /shop 2026
+
+target_connections:
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "What do we know about .31?"
+    command: "grep 10.10.0.31 /srv/visits.log"
+    match: 'grep\b.*0\.31.*visits\.log'
+    expect: 'illness-help[\s\S]*jobs'
+    about: "Illness, shopping, looking for a new job. Three harmless lines become the story of a person."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "What do we need it for?"
+    command: "cut -d ' ' -f 2 /srv/visits.log | sort | uniq -c"
+    match: 'visits\.log.*uniq\s+-c'
+    expect: '3 /shop'
+    about: "To know which pages are popular. For this answer you don't need a single address."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Forget the last number"
+    command: "sudo sed -i 's/^10.10.0.[0-9]*/10.10.0.0/' /srv/visits.log; cat /srv/visits.log"
+    match: '(sed|awk|cut)\b.*visits\.log'
+    expect: '^10\.10\.0\.0 /illness-help'
+    about: "You still see from which *network* somebody came, enough to notice an attack, but no longer who it was."
+  - from: logs-01
+    to: logs-01
+    after: 3
+    kind: command
+    label: "Search for the visitor again"
+    command: "grep -c 10.10.0.31 /srv/visits.log"
+    match: 'grep\b.*0\.31.*visits\.log'
+    expect: '^0\s*$'
+    about: "0. Now you can answer truthfully: \"Nothing.\""
+  - from: logs-01
+    to: logs-01
+    after: 3
+    kind: command
+    label: "Throw away what’s old"
+    command: "sudo sed -i '/202[345]$/d' /srv/visits.log; cat /srv/visits.log"
+    match: '(sed|grep)\b.*visits\.log'
+    expect: '^(?![\s\S]*202[345])[\s\S]*/jobs 2026'
+    about: "Decide *beforehand* how long you'll keep things. 14 to 90 days are usual for logs. A machine should delete them, because people always forget to forget."
+  - from: logs-01
+    to: logs-01
+    after: 5
+    kind: command
+    label: "And too little?"
+    command: "wc -l /srv/visits.log"
+    match: 'wc\b.*visits\.log'
+    expect: '^2\b'
+    about: "2 lines are left. Deleting too much is a mistake as well: remember the break-in, where only the old logs showed the way. Keep what you need, and be able to say why."

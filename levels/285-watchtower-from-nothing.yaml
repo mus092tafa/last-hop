@@ -1,0 +1,86 @@
+id: 285-watchtower-from-nothing
+title: "A watchtower from nothing"
+topic: "building a small monitoring: check, remember, alarm only on change"
+skills: [scaling, data, http]
+proves: "Builds a check that reports failures and recoveries once each"
+brief: >
+  You want to know when the shop is down, *before* the customers call. A check, a memory, and a rule for when to ring. That's all monitoring is. watch-01 has curl and a Redis.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: watch-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: watch-01
+    to: web-01
+    kind: command
+    label: "The check"
+    command: "curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://web-01/"
+    match: '^curl\b.*http_code.*web-01'
+    expect: '^200'
+    about: "A number. 200 is good, and everything else isn't. `-m 3`, so that the watchman doesn't hang himself."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "The memory"
+    command: "redis-cli set shop up"
+    match: 'redis-cli\b.*set\s+shop\s+up'
+    expect: 'OK'
+    about: "What was it like last time?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Now cause an outage"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    about: "An alarm that has never been tested isn't one."
+  - from: watch-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Check again"
+    command: "curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://web-01/ || echo down"
+    match: '^curl\b.*web-01.*\|\|'
+    expect: 'down'
+    about: "`||` means \"or else\": if curl fails, it says `down`."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "Compare, and ring"
+    command: "redis-cli get shop; redis-cli set shop down"
+    match: 'redis-cli\b.*set\s+shop\s+down'
+    expect: 'up"?\s+OK'
+    about: "It was `up`, and now it's `down`: a *change*, so ring! In the next minute it says down and down: be quiet. Otherwise you'd get 60 messages per hour, and soon you'd read none of them."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Repair it"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "And now the message everybody forgets."
+  - from: watch-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "The all-clear"
+    command: "curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://web-01/ && redis-cli set shop up"
+    match: '^curl\b.*web-01.*redis-cli\s+set\s+shop\s+up'
+    expect: '200\s+OK'
+    about: "A change again: \"It's back!\" That message is just as important. Your watchtower is finished. The big programs do the same, only with nicer pictures."

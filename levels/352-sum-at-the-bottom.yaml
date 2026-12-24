@@ -1,0 +1,64 @@
+id: 352-sum-at-the-bottom
+title: "The sum at the bottom"
+topic: "checksums in packets, error detection"
+skills: [packets]
+proves: "Calculates a simple checksum and knows its limits"
+brief: >
+  A bit falls over on the way: a bad cable, a little lightning. How does the receiver know that the 7 was a 5? In the same way as with a shopping bill: at the bottom is the sum, and you add it up again.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/packet.txt: |
+        data=12 7 30 sum=49
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What has been sent?"
+    command: "cat /srv/packet.txt"
+    match: 'packet\.txt'
+    expect: 'sum=49'
+    about: "Three numbers, and the sum. Every IP and TCP packet has such a field."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Add it up"
+    command: "echo $((12 + 7 + 30))"
+    match: 'echo\b.*12\s*\+\s*7\s*\+\s*30'
+    expect: '^49'
+    about: "49: correct, so accept it."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "A 7 turns into a 5"
+    command: "echo $((12 + 5 + 30)) is not 49"
+    match: 'echo\b.*12\s*\+\s*5\s*\+\s*30'
+    expect: '^47'
+    about: "47. Throw it away, without a word. TCP notices that it's missing, and sends it again."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Two are swapped"
+    command: "echo $((7 + 12 + 30))"
+    match: 'echo\b.*7\s*\+\s*12\s*\+\s*30'
+    expect: '^49'
+    about: "49 again! A simple sum doesn't notice when the *order* is wrong. That's why cables use a cleverer calculation (*CRC*)."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And if somebody does it on purpose?"
+    command: "printf \"12 5 30\" | sha256sum | cut -c 1-16"
+    match: 'sha256sum'
+    expect: '^[0-9a-f]{16}\s*$'
+    about: "Then they simply correct the sum as well. Sums help against *accidents*. Against people you need a signature with a secret key. Two quite different things that look alike."

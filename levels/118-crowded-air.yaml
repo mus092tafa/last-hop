@@ -1,0 +1,92 @@
+id: 118-crowded-air
+title: "Crowded air"
+topic: "wifi channels, signal strength, interference"
+skills: [troubleshooting, logs]
+proves: "Chooses a wifi channel from a survey of the neighbourhood"
+brief: >
+  The wifi shows full bars, and still everything is slow. Full bars only mean that you hear your access point well. In a loud room, that doesn't help. A walk through the house gave a list, /srv/survey.txt on ap-01: signal, name, channel.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: ap-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/survey.txt: |
+        -38 our-office 3
+        -52 bakery 1
+        -55 dentist 1
+        -49 lawyers 6
+        -58 yoga-studio 6
+        -61 flat-2 6
+        -63 flat-3 6
+        -71 flat-7 11
+        -44 flat-1 6
+      /srv/hostapd.conf: |
+        ssid=our-office
+        hw_mode=g
+        channel=3
+        wpa=2
+
+target_connections:
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "See who is on the air"
+    command: "cat /srv/survey.txt"
+    match: '(cat|less|sort)\b.*survey\.txt'
+    expect: 'our-office 3'
+    about: "Nine networks. The signal is in dBm and always negative: -38 is loud and -71 is a whisper."
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "Sort by loudness"
+    command: "sort -rn /srv/survey.txt"
+    match: '^sort\b.*-\w*r.*survey\.txt'
+    expect: '^-38'
+    about: "-38 comes first: closer to zero is stronger. Three points less is half the power."
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "Count by channel"
+    command: "awk '{print $3}' /srv/survey.txt | sort -n | uniq -c"
+    match: 'survey\.txt.*uniq\s+-c'
+    expect: '5 6'
+    about: "Five on channel 6, two on 1, one on 11, and only we are on 3. So 3 is empty, isn't it?"
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "See who disturbs us"
+    command: "awk '$3 != 11 {print $2, $3}' /srv/survey.txt"
+    match: '(awk|grep)\b.*survey\.txt'
+    expect: '^(?![\s\S]*flat-7)[\s\S]*bakery'
+    about: "A channel is wide: each one reaches about two numbers to either side. On 3 we hear the people of 1 *and* of 6, and they hear us. Only 1, 6 and 11 don't touch each other."
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "Look at the quiet one"
+    command: "awk '$3 == 11 {print $1, $2}' /srv/survey.txt"
+    match: '(awk|grep)\b.*survey\.txt'
+    expect: '^-71 flat-7( 11)?\s*$'
+    about: "One neighbour, and only a whisper (-71). That's our place."
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "Move"
+    command: "sudo sed -i s/channel=3/channel=11/ /srv/hostapd.conf"
+    match: '(sed|nano|vim?)\b.*hostapd\.conf'
+    about: "The access point would restart now, and all devices would follow by themselves."
+  - from: ap-01
+    to: ap-01
+    kind: command
+    label: "Check it"
+    command: "grep channel /srv/hostapd.conf"
+    match: '(grep|cat)\b.*hostapd\.conf'
+    expect: 'channel=11'
+    about: "Still slow in a year? Look at the 5 GHz band. It has far more channels, but it doesn't like walls."

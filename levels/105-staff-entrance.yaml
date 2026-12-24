@@ -1,0 +1,105 @@
+id: 105-staff-entrance
+title: "Staff entrance"
+topic: "allow and deny in nginx, 403"
+skills: [http, firewalls]
+proves: "Limits a part of a website to certain addresses"
+brief: >
+  The reports of the shop are for the office only, and not for visitor-01. A firewall can't help here: it sees the port, not the page. The web server sees both.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: visitor-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            location /reports/ {
+            }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/reports/march.html: |
+        <h1>Report: sales are up</h1>
+
+target_connections:
+  - from: visitor-01
+    to: web-01
+    kind: command
+    label: "Be a nosy visitor"
+    command: "curl http://web-01/reports/march.html"
+    match: '^curl\b.*reports/march'
+    expect: 'sales are up'
+    about: "Everybody can read the numbers."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write the guest list"
+    command: "sudo sed -i 's#location /reports/ {#& allow 10.10.0.0/28; deny all;#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "nginx reads from top to bottom and takes the first line that fits. 10.10.0.0/28 is .0 to .15: that's where the office computers live."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: visitor-01
+    to: web-01
+    kind: command
+    label: "Be nosy again"
+    command: "curl http://web-01/reports/march.html"
+    match: '^curl\b.*reports/march'
+    expect: '403'
+    about: "`403 Forbidden`: I know what you want, and you can't have it."
+  - from: visitor-01
+    to: web-01
+    kind: command
+    label: "Go shopping"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Shop'
+    about: "The shop itself stays open for everybody. A firewall couldn't have done that."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Read the report in the office"
+    command: "curl http://web-01/reports/march.html"
+    match: '^curl\b.*reports/march'
+    expect: 'sales are up'
+    about: "Your address is .10, so you're on the list."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Read it on the server itself"
+    command: "curl http://localhost/reports/march.html"
+    match: '^curl\b.*(localhost|127\.0\.0\.1)/reports'
+    expect: '403'
+    about: "403, even here! Your address is 127.0.0.1 now, and that isn't on the list. Scripts on the server often stumble over this."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See who tried"
+    command: "grep ' 403 ' /var/log/nginx/access.log"
+    match: 'grep\b.*403.*access\.log'
+    expect: '10\.10\.0\.99'
+    about: "Addresses can change hands, so a list like this is a second lock. The first one should be a login."

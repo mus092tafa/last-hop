@@ -1,0 +1,95 @@
+id: 199-slow-truck
+title: "The slow truck"
+topic: "head-of-line blocking, HTTP/2 and HTTP/3"
+skills: [http, packets]
+proves: "Explains head-of-line blocking and what HTTP/2 and HTTP/3 change about it"
+brief: >
+  A road with one lane. In front drives a truck, and behind it come nine sports cars, all at 60. That's how a page loads if one big picture comes first. The web has built new roads against it, twice.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/one-lane.txt: |
+        0 start
+        800 photo.jpg done
+        810 style.css done
+        820 menu.js done
+      /srv/http2.txt: |
+        0 start
+        15 style.css done
+        30 menu.js done
+        830 photo.jpg done
+      /srv/http2-lost.txt: |
+        0 start
+        10 photo.jpg packet lost
+        10 all files waiting
+        210 packet arrived again
+        225 style.css done
+        240 menu.js done
+        1030 photo.jpg done
+      /srv/http3-lost.txt: |
+        0 start
+        10 photo.jpg packet lost
+        15 style.css done
+        30 menu.js done
+        210 packet arrived again
+        1030 photo.jpg done
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "One lane"
+    command: "cat /srv/one-lane.txt"
+    match: '(cat|less|grep)\b.*one-lane\.txt'
+    expect: '810 style\.css'
+    about: "HTTP/1.1. The numbers are milliseconds. The small `style.css` has to wait 800 ms for the photo, and without it the browser shows a white page. This is *head-of-line blocking*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Many lanes"
+    command: "cat /srv/http2.txt"
+    match: '(cat|less|grep)\b.*http2\.txt'
+    expect: '15 style\.css'
+    about: "HTTP/2 cuts everything into small pieces and mixes them. The style is there after 15 ms, although the photo takes as long as before."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How much sooner can you see something?"
+    command: "echo $((810 - 15)) ms"
+    match: 'echo\b.*810\s*-\s*15'
+    expect: '^795\b'
+    about: "Almost 0.8 seconds, and nobody had to make the photo smaller. (Do that as well, though.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "A packet gets lost"
+    command: "cat /srv/http2-lost.txt"
+    match: '(cat|less|grep)\b.*http2-lost\.txt'
+    expect: 'all files waiting'
+    about: "Everything stops! Underneath, it's still *one* TCP connection, and TCP delivers strictly in order. So one lost piece of the photo holds up all lanes."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The same with HTTP/3"
+    command: "cat /srv/http3-lost.txt"
+    match: '(cat|less|grep)\b.*http3-lost\.txt'
+    expect: '15 style\.css'
+    about: "HTTP/3 gave up TCP, and builds on UDP, with a protocol called *QUIC*. Each file has its own order, so only the photo waits for the lost piece."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare the two"
+    command: "diff /srv/http2-lost.txt /srv/http3-lost.txt"
+    match: 'diff\b.*http[23]-lost'
+    expect: '225 style\.css'
+    about: "For the style it's 225 or 15 ms. You feel this on a train, with a bad connection. On a good cable, there's hardly any difference."

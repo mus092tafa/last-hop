@@ -1,0 +1,71 @@
+id: 303-tool-ranking
+title: "Toolbox: the top ten"
+topic: "sort, uniq and head: making a ranking"
+skills: [logs]
+proves: "Builds a ranking from raw lines with sort and uniq"
+brief: >
+  "Which cake is the most popular?" "Which address asks the most?" It's always the same question, and always the same four words. If you know this chain by heart, colleagues will think you're a wizard. The list is /srv/sold.txt on bakery-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bakery-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/sold.txt: |
+        plum
+        cherry
+        plum
+        apple
+        plum
+        cherry
+        plum
+        lemon
+
+target_connections:
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Put them in order"
+    command: "sort /srv/sold.txt"
+    match: '^sort\s.*sold\.txt\s*$'
+    expect: '^apple\s+cherry\s+cherry\s+lemon'
+    about: "Alphabetically. And equal ones now stand next to each other. That's important for the next step."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Each only once"
+    command: "sort /srv/sold.txt | uniq"
+    match: '^sort\b.*sold\.txt.*\|\s*uniq\s*$'
+    expect: '^apple\s+cherry\s+lemon\s+plum\s*$'
+    about: "`uniq` throws away repetitions, but only if they're *directly* one after the other. So always sort first."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "How often?"
+    command: "sort /srv/sold.txt | uniq -c"
+    match: 'sold\.txt.*uniq\s+-c\s*$'
+    expect: '4 plum'
+    about: "`-c` puts the number in front."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "The most on top"
+    command: "sort /srv/sold.txt | uniq -c | sort -rn"
+    match: 'sold\.txt.*uniq\s+-c.*sort\s+-(rn|nr)\s*$'
+    expect: '^\s*4 plum'
+    about: "Sort again: `-n` by *number* (otherwise 10 comes before 9), and `-r` for the largest first."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Only the winners"
+    command: "sort /srv/sold.txt | uniq -c | sort -rn | head -n 2"
+    match: 'sold\.txt.*uniq\s+-c.*sort\s+-(rn|nr).*head'
+    expect: '^\s*4 plum\s+2 cherry\s*$'
+    about: "**sort, uniq -c, sort -rn, head.** Say it three times aloud. It'll answer half of all the questions you ever have about a log."

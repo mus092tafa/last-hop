@@ -1,0 +1,68 @@
+id: 315-same-photo-again
+title: "The same photo, a thousand times"
+topic: "deduplication, addressing by content"
+skills: [data]
+proves: "Saves space by naming files after their content"
+brief: >
+  A thousand people send each other the same cat. The mail server has stored it a thousand times. The files have different *names*, but nobody has looked at whether they have different *contents*.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/cat.jpg: |
+        a very funny cat
+      /srv/holiday-07.jpg: |
+        a very funny cat
+      /srv/dog.jpg: |
+        a tired dog
+
+target_connections:
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Take their fingerprints"
+    command: "sha256sum /srv/cat.jpg /srv/holiday-07.jpg /srv/dog.jpg"
+    match: 'sha256sum\b.*cat.*holiday'
+    expect: '([0-9a-f]{64})\s+\S+cat\.jpg\s+\1\s+\S+holiday'
+    about: "Two of them are the same. The name says \"holiday\", and the fingerprint says \"cat\"."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "How many different ones?"
+    command: "sha256sum /srv/cat.jpg /srv/holiday-07.jpg /srv/dog.jpg | cut -c 1-64 | sort | uniq | wc -l"
+    match: 'sha256sum\b.*uniq.*wc'
+    expect: '^\s*2\s*$'
+    about: "2 of 3. With the mail server, it was 40 terabytes of 100."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Store by content"
+    command: "cp /srv/cat.jpg /tmp/$(sha256sum /srv/cat.jpg | cut -c 1-8); ls /tmp"
+    match: 'cp\b.*sha256sum'
+    expect: '[0-9a-f]{8}'
+    about: "The fingerprint becomes the *name*. If somebody sends the same thing again, there's already a file with this name, and nothing needs to be stored."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "And whose is it?"
+    command: "printf 'alex cat.jpg\\nkim holiday-07.jpg\\n' | tee /tmp/owners.txt"
+    match: '(printf|echo|tee)\b.*alex'
+    expect: 'kim'
+    about: "A small list: who has it, and what do they call it? Only when nobody's in the list any more may the file go."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "A free extra"
+    command: "sha256sum /srv/cat.jpg | cut -c 1-8"
+    match: '^sha256sum\s+/srv/cat\.jpg\s*\|\s*cut'
+    expect: '^[0-9a-f]{8}\s*$'
+    about: "If the name no longer fits the content, the file is *damaged*, and you notice at once. Git, Docker and backup programs all work like this."

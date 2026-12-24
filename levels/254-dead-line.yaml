@@ -1,0 +1,84 @@
+id: 254-dead-line
+title: "The line goes dead when nobody speaks"
+topic: "idle timeouts, keepalive, forgotten connections"
+skills: [packets, firewalls, ssh, troubleshooting]
+proves: "Diagnoses connections that die when idle, and keeps them alive"
+brief: >
+  After lunch, your SSH window is frozen. Every day. In the morning everything's fine. Between you and the server stands a firewall with a notebook, in which it writes every conversation. Whoever says nothing for long enough gets crossed out.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/notebook.txt: |
+        11:55 laptop -> web-01:22 active
+        12:55 laptop -> web-01:22 idle 3600 s
+        12:55 laptop -> web-01:22 removed
+        13:10 laptop -> web-01:22 unknown, dropped
+      /srv/limits.txt: |
+        forget_after_idle=3600 seconds
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the notebook"
+    command: "cat /srv/notebook.txt"
+    match: '(cat|less|grep)\b.*notebook\.txt'
+    expect: 'unknown, dropped'
+    about: "At 12:55 it was crossed out. When you came back at 13:10 and typed, the firewall said: \"Never heard of you.\""
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "How patient is it?"
+    command: "cat /srv/limits.txt"
+    match: '(cat|less|grep)\b.*limits\.txt'
+    expect: '3600'
+    about: "An hour. Its memory is limited, so it has to forget. It tells *neither* side. Both think that the line is still open."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "When does Linux itself notice?"
+    command: "cat /proc/sys/net/ipv4/tcp_keepalive_time"
+    match: '(cat|sysctl)\b.*tcp_keepalive_time'
+    expect: '7200'
+    about: "7200 seconds: after two hours, the system asks \"Are you still there?\" The firewall has long forgotten by then."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Clear your throat now and then"
+    command: "ssh -o ServerAliveInterval=60 web-01 hostname"
+    match: '^ssh\b.*ServerAliveInterval=\d+.*web-01'
+    expect: 'web-01'
+    about: "Every 60 seconds, SSH sends a tiny \"still here\". The entry in the notebook stays fresh."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Make it a habit"
+    command: "printf 'Host *\\n    ServerAliveInterval 60\\n' >> ~/.ssh/config; tail -n 1 ~/.ssh/config"
+    match: '\.ssh/config'
+    expect: 'ServerAliveInterval 60'
+    about: "For all servers, for ever."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Does it cost much?"
+    command: "echo $((3600 / 60)) small packets per hour"
+    match: 'echo\b.*3600\s*/\s*60'
+    expect: '^60\b'
+    about: "60. Nothing. The same thing happens with the connections of a program to its database: at night it's quiet, and the *first* customer in the morning gets an error. Now you know that one, too."

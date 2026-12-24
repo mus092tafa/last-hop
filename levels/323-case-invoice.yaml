@@ -1,0 +1,78 @@
+id: 323-case-invoice
+title: "Case 3: the false invoice"
+topic: "invoice fraud, comparing mails and accounts"
+skills: [logs, dns]
+proves: "Uncovers invoice fraud from mails and payment lists"
+brief: >
+  The flour supplier phones: "You haven't paid for two months!" The bookkeeper says: "Yes, we have, look!" Both are honest. Where's the money? **Start on books-01**, with /srv/paid.txt.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: books-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/paid.txt: |
+        january flour 900 account 1111
+        february flour 900 account 1111
+        march flour 900 account 7777
+        april flour 900 account 7777
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/mails.txt: |
+        feb 02 from=office@flour.lab subject=invoice reply-to=office@flour.lab
+        feb 26 from=office@flour.lab subject=our new account 7777 reply-to=office@fl0ur.lab
+        mar 02 from=office@flour.lab subject=invoice reply-to=office@flour.lab
+
+target_connections:
+  - from: books-01
+    to: books-01
+    kind: command
+    label: "What was paid?"
+    command: "cat /srv/paid.txt"
+    match: 'paid\.txt'
+    expect: 'march flour 900 account 7777'
+    about: "The money did leave. But since March it's gone to a *different* account: 7777 instead of 1111."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Who changed the account?"
+    command: "grep 7777 /srv/mails.txt"
+    match: 'mails\.txt'
+    expect: 'feb 26'
+    about: "A mail from 26 February: \"our new account\". The sender looks right."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Compare the reply addresses"
+    command: "grep -o 'reply-to=.*' /srv/mails.txt | sort | uniq -c"
+    match: 'mails\.txt.*uniq'
+    expect: '1 reply-to=office@fl0ur\.lab'
+    about: "`flour.lab` twice, and once `fl0ur.lab`, with a zero! The visible sender can be made up. An answer to it would have landed with the swindler."
+  - from: books-01
+    to: books-01
+    kind: command
+    label: "How much is gone?"
+    command: "grep 7777 /srv/paid.txt | awk '{sum += $3} END {print sum}'"
+    match: 'paid\.txt.*END'
+    expect: '^1800\s*$'
+    about: "1800. Phone the bank *at once*. In the first few hours, a transfer can sometimes still be stopped."
+  - from: books-01
+    to: books-01
+    kind: command
+    label: "A rule that costs nothing"
+    command: "echo 'new account: always call back, on the number we already have' | tee /tmp/rule.txt"
+    match: '(echo|printf|tee)\b.*call'
+    expect: 'call'
+    about: "Not the number in the mail! This one phone call prevents the most expensive kind of fraud there is. No firewall can do that."

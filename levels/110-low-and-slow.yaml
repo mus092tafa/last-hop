@@ -1,0 +1,105 @@
+id: 110-low-and-slow
+title: "Low and slow"
+topic: "password spraying, patterns in logs"
+skills: [logs, ssh]
+proves: "Recognises password spraying, which simple limits per address or person miss"
+brief: >
+  The rule says: lock an address after five wrong passwords. Nobody was ever locked, so everything seems fine. But this burglar knows the rule as well. The log is /srv/auth.log on web-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/auth.log: |
+        Mar 12 01:00:11 web-01 sshd[9]: Failed password for alex from 10.10.0.71 port 51001 ssh2
+        Mar 12 01:10:11 web-01 sshd[9]: Failed password for kim from 10.10.0.72 port 51002 ssh2
+        Mar 12 01:20:11 web-01 sshd[9]: Failed password for sam from 10.10.0.73 port 51003 ssh2
+        Mar 12 01:30:11 web-01 sshd[9]: Failed password for maria from 10.10.0.74 port 51004 ssh2
+        Mar 12 01:40:11 web-01 sshd[9]: Failed password for jonas from 10.10.0.75 port 51005 ssh2
+        Mar 12 01:50:11 web-01 sshd[9]: Failed password for admin from 10.10.0.70 port 51006 ssh2
+        Mar 12 02:00:11 web-01 sshd[9]: Failed password for lena from 10.10.0.71 port 51007 ssh2
+        Mar 12 02:10:11 web-01 sshd[9]: Failed password for tom from 10.10.0.72 port 51008 ssh2
+        Mar 12 02:20:11 web-01 sshd[9]: Failed password for alex from 10.10.0.73 port 51009 ssh2
+        Mar 12 02:30:11 web-01 sshd[9]: Failed password for kim from 10.10.0.74 port 51010 ssh2
+        Mar 12 02:40:11 web-01 sshd[9]: Failed password for sam from 10.10.0.75 port 51011 ssh2
+        Mar 12 02:50:11 web-01 sshd[9]: Failed password for maria from 10.10.0.70 port 51012 ssh2
+        Mar 12 03:00:11 web-01 sshd[9]: Failed password for jonas from 10.10.0.71 port 51013 ssh2
+        Mar 12 03:10:11 web-01 sshd[9]: Failed password for admin from 10.10.0.72 port 51014 ssh2
+        Mar 12 03:20:11 web-01 sshd[9]: Failed password for lena from 10.10.0.73 port 51015 ssh2
+        Mar 12 03:30:11 web-01 sshd[9]: Failed password for tom from 10.10.0.74 port 51016 ssh2
+        Mar 12 03:40:11 web-01 sshd[9]: Failed password for alex from 10.10.0.75 port 51017 ssh2
+        Mar 12 03:50:11 web-01 sshd[9]: Failed password for kim from 10.10.0.70 port 51018 ssh2
+        Mar 12 04:00:11 web-01 sshd[9]: Failed password for sam from 10.10.0.71 port 51019 ssh2
+        Mar 12 04:10:11 web-01 sshd[9]: Failed password for maria from 10.10.0.72 port 51020 ssh2
+        Mar 12 04:20:11 web-01 sshd[9]: Failed password for jonas from 10.10.0.73 port 51021 ssh2
+        Mar 12 04:30:11 web-01 sshd[9]: Failed password for admin from 10.10.0.74 port 51022 ssh2
+        Mar 12 04:40:11 web-01 sshd[9]: Failed password for lena from 10.10.0.75 port 51023 ssh2
+        Mar 12 04:50:11 web-01 sshd[9]: Failed password for tom from 10.10.0.70 port 51024 ssh2
+        Mar 12 05:10:11 web-01 sshd[9]: Accepted password for maria from 10.10.0.74 port 52000 ssh2
+        Mar 12 08:58:02 web-01 sshd[9]: Accepted publickey for alex from 10.10.0.10 port 52010 ssh2
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the failures"
+    command: "grep -c Failed /srv/auth.log"
+    match: 'grep\b.*-c.*Failed.*auth\.log'
+    expect: '^24\s*$'
+    about: "24 in one night. For a server on the internet, that's nearly nothing."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count by address"
+    command: "grep Failed /srv/auth.log | awk '{print $11}' | sort | uniq -c"
+    match: 'auth\.log.*uniq\s+-c'
+    expect: '4 10\.10\.0\.7\d'
+    about: "Six addresses with four each. All stay below five. A coincidence?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count by name"
+    command: "grep Failed /srv/auth.log | awk '{print $9}' | sort | uniq -c"
+    match: 'auth\.log.*uniq\s+-c'
+    expect: '3 maria'
+    about: "Eight people, exactly three times each. People aren't that tidy. Somebody tries *one* common password with *everybody*, then the next. This is called *password spraying*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the clock"
+    command: "grep Failed /srv/auth.log | awk '{print $3}' | head -n 6"
+    match: 'auth\.log.*(head|tail|less|cat)|auth\.log.*\$3'
+    expect: '01:00:11[\s\S]*01:10:11'
+    about: "One attempt every ten minutes, all night. It's a patient machine."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Was it worth it?"
+    command: "grep Accepted /srv/auth.log"
+    match: 'grep\b.*Accepted.*auth\.log'
+    expect: 'maria from 10\.10\.0\.74'
+    about: "Maria, at ten past five in the morning, from 10.10.0.74. That's one of the six addresses."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Follow Maria"
+    command: "grep maria /srv/auth.log"
+    match: 'grep\b.*maria.*auth\.log'
+    expect: 'Failed[\s\S]*Accepted'
+    about: "Three failures and then a success. If you had looked only at this name, you'd have thought she mistyped."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Lock out all six"
+    command: "sudo iptables -A INPUT -s 10.10.0.64/28 -p tcp --dport 22 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.10\.0\.\d+/2\d.*22.*(DROP|REJECT)'
+    about: "10.10.0.64/28 covers .64 to .79. Then change Maria's password, and ask her about the night. The real cure: keys instead of passwords."

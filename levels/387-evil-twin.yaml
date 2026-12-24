@@ -1,0 +1,68 @@
+id: 387-evil-twin
+title: "The evil twin"
+topic: "fake access points with a familiar name"
+skills: [tls, packets]
+proves: "Recognises a fake wifi network and knows what protects against it"
+brief: >
+  Your phone remembers "Cafe-Free", and connects by itself whenever it hears that name. But a name isn't a proof. Anybody may call their wifi whatever they like. Today, there are two.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: phone-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/air.txt: |
+        Cafe-Free 02:aa:01 signal=-60 locked=yes
+        Hotel 02:bb:07 signal=-70 locked=yes
+        Cafe-Free 02:ee:99 signal=-30 locked=no
+      /srv/known.txt: |
+        Cafe-Free 02:aa:01 locked=yes
+
+target_connections:
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "What’s in the air?"
+    command: "grep Cafe-Free /srv/air.txt"
+    match: 'grep\b.*Cafe.*air\.txt'
+    expect: '02:aa:01[\s\S]*02:ee:99'
+    about: "Twice the same name."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "Which one does the phone like better?"
+    command: "grep Cafe-Free /srv/air.txt | grep signal=-30"
+    match: 'air\.txt.*-30'
+    expect: '02:ee:99'
+    about: "The *loudest*: -30 is much stronger than -60. The twin's sitting at the next table."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "What did you know from before?"
+    command: "cat /srv/known.txt"
+    match: 'known\.txt'
+    expect: 'locked=yes'
+    about: "The real one was *locked*, with a password. The new one's open. The same name, but suddenly without a password: always a warning."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "What if you do connect?"
+    command: "printf 'https: they see the name, not the content\\nhttp: they see and change everything\\nwarning about a certificate: stop at once\\n' | tee /tmp/risk.txt"
+    match: '(printf|echo|tee)\b.*https'
+    expect: 'certificate'
+    about: "HTTPS holds, even through an evil twin, *as long as* you never click away a certificate warning."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "Make it forgetful"
+    command: "sudo rm /srv/known.txt; ls /srv"
+    match: 'rm\b.*known\.txt|known\.txt.*(tee|sed)'
+    expect: '^air\.txt'
+    about: "Forget open networks after use, and switch off \"connect automatically\". Your phone calls out for old friends all day long, and anybody can answer."

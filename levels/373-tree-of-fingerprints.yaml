@@ -1,0 +1,71 @@
+id: 373-tree-of-fingerprints
+title: "The tree of fingerprints"
+topic: "Merkle trees, comparing large data with few hashes"
+skills: [data, tls]
+proves: "Finds a difference between two copies with few comparisons"
+brief: >
+  Two warehouses, a million files each. Are they the same? Comparing them all would take days. With a tree of fingerprints, you need *one* question if they're equal, and about twenty if they aren't.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/left/one.txt: |
+        apple
+      /srv/left/two.txt: |
+        plum
+      /srv/right/one.txt: |
+        apple
+      /srv/right/two.txt: |
+        plam
+
+target_connections:
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "One fingerprint for everything"
+    command: "cat /srv/left/one.txt /srv/left/two.txt | sha256sum | cut -c 1-8; cat /srv/right/one.txt /srv/right/two.txt | sha256sum | cut -c 1-8"
+    match: 'sha256sum\b.*sha256sum'
+    expect: '^([0-9a-f]{8})\s+(?!\1)[0-9a-f]{8}\s*$'
+    about: "Different. If they'd been the same, you'd be finished now, even with a million files."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Go one branch down: the first half"
+    command: "sha256sum /srv/left/one.txt /srv/right/one.txt | cut -c 1-8 | uniq | wc -l"
+    match: 'sha256sum\b.*left/one.*right/one'
+    expect: '^1\s*$'
+    about: "1 kind of fingerprint: this half is the same. You needn't look at anything below it."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "The other half"
+    command: "sha256sum /srv/left/two.txt /srv/right/two.txt | cut -c 1-8 | uniq | wc -l"
+    match: 'sha256sum\b.*left/two.*right/two'
+    expect: '^2\s*$'
+    about: "2 kinds. Here it is."
+  - from: store-01
+    to: store-01
+    after: 3
+    kind: command
+    label: "Look at the culprit"
+    command: "cat /srv/left/two.txt /srv/right/two.txt"
+    match: 'left/two\.txt.*right/two\.txt'
+    expect: 'plum\s+plam'
+    about: "\"plam\". One letter."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Repair only that"
+    command: "sudo cp /srv/left/two.txt /srv/right/two.txt; cat /srv/right/two.txt"
+    match: '(cp|tee|sed)\b.*right/two\.txt'
+    expect: 'plum'
+    about: "One file copied, not a million. Git, Bitcoin and many databases compare in just this way. It's called a *Merkle tree*."

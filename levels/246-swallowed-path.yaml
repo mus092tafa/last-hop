@@ -1,0 +1,103 @@
+id: 246-swallowed-path
+title: "The swallowed path"
+topic: "proxy_pass with and without a slash"
+skills: [http, troubleshooting]
+proves: "Predicts which path arrives behind a reverse proxy"
+brief: >
+  The program behind the reception knows the address `/orders`. From outside, it's called `/api/orders`. In between, somebody has to take away the `/api`. In nginx, a single `/` decides about that, and it has cost the world many afternoons.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location /api/ {
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /orders { return 200 "two cakes\n"; }
+            location / { return 404 "nothing at $uri\n"; }
+        }
+
+target_connections:
+  - from: front-01
+    to: app-01
+    kind: command
+    label: "Ask the program directly"
+    command: "curl http://10.20.0.31/orders"
+    match: 'curl\b.*10\.20\.0\.31/orders'
+    expect: 'two cakes'
+    about: "Two cakes. The program is fine."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Ask through the reception"
+    command: "curl http://front-01/api/orders"
+    match: '^curl\b.*front-01/api/orders'
+    expect: 'nothing at /api/orders'
+    about: "\"nothing at **/api/orders**\". Look at what arrived: the whole path, with `/api`."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Add one character"
+    command: "sudo sed -i 's#proxy_pass http://10.20.0.31;#proxy_pass http://10.20.0.31/;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "A `/` at the end. It means: \"*Replace* what the location says (`/api/`) by this (`/`).\""
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Ask again"
+    command: "curl http://front-01/api/orders"
+    match: '^curl\b.*front-01/api/orders'
+    expect: 'two cakes'
+    about: "Two cakes."
+  - from: front-01
+    to: front-01
+    after: 4
+    kind: command
+    label: "Now forget the other slash"
+    command: "sudo sed -i 's#location /api/ {#location /api {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The one in the *first* line. It looks harmless."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "What arrives now?"
+    command: "curl http://front-01/api/nothing"
+    match: '^curl\b.*front-01/api/nothing'
+    expect: 'nothing at //?nothing'
+    about: "\"nothing at **//nothing**\": two slashes, since `/api` was replaced by `/`, and the rest begins with one. Some programs swallow that, and others don't."
+  - from: front-01
+    to: front-01
+    after: 6
+    kind: command
+    label: "Put it right for good"
+    command: "sudo sed -i 's#location /api {#location /api/ {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The rule to remember: **either both with a slash, or both without.**"

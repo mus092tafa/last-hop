@@ -1,0 +1,75 @@
+id: 206-sand-on-the-beach
+title: "Sand on the beach"
+topic: "IPv6 prefixes, /48 and /64, planning without scarcity"
+skills: [addressing]
+proves: "Plans IPv6 networks with /48 and /64, and drops old habits of saving addresses"
+brief: >
+  With IPv4, you count every address. With IPv6, our provider gives us `fd00:10::/48`, and the first question is: "How do we divide this up as sparingly as possible?" It's the wrong question.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/plan.txt: |
+        fd00:10:0:1::/64 staff
+        fd00:10:0:2::/64 guests
+        fd00:10:0:3::/64 cameras
+        fd00:10:0:4::/120 printers
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "How many networks do we have?"
+    command: "echo $((256 * 256))"
+    match: 'echo\b.*256\s*\*\s*256'
+    expect: '^65536\b'
+    about: "65,536. A /48 is fixed in the first three groups. The fourth is yours: 16 bits, so 65,536 networks. For an office with 40 people."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "How many addresses are in each?"
+    command: "echo $((65536 * 65536)) times itself"
+    match: 'echo\b.*65536\s*\*\s*65536'
+    expect: '^4294967296\b'
+    about: "4,294,967,296 is the whole IPv4 internet. *One* network of yours has this number, multiplied by itself."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Look at the plan"
+    command: "cat /srv/plan.txt"
+    match: '(cat|less|grep)\b.*plan\.txt'
+    expect: '/120 printers'
+    about: "One /64 for each group, easy to read. Only the last line is different."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Find the thrifty one"
+    command: "grep -v '/64' /srv/plan.txt"
+    match: 'grep\b.*plan\.txt'
+    expect: '^fd00:10:0:4::/120 printers\s*$'
+    about: "`/120`: 256 addresses. \"That's enough for the printers!\" True, but then devices can't make up their own address, because for that they need 64 free bits (you remember SLAAC). The rule is simple: every network is a /64, always."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Be generous"
+    command: "sudo sed -i 's#::/120#::/64#' /srv/plan.txt; grep -c '/64' /srv/plan.txt"
+    match: '(sed|nano|vim?)\b.*plan\.txt'
+    expect: '^4\s*$'
+    about: "Four out of four. 65,532 networks are left."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Can somebody search it all?"
+    command: "echo $((4294967296 / 1000000 / 60)) minutes for all of IPv4"
+    match: 'echo\b.*4294967296\s*/\s*1000000\s*/\s*60'
+    expect: '^71\b'
+    about: "71 minutes at a million per second. For *one* IPv6 network, it would be over 500,000 years. Scanning everything no longer works. But careful: names in the DNS still give addresses away."

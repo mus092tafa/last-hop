@@ -1,0 +1,79 @@
+id: 377-new-porter
+title: "Ticket 26: the new porter isn’t on the list"
+topic: "an allow list that still names the old proxy"
+skills: [troubleshooting, firewalls, http]
+proves: "Finds an allow list that was forgotten during a move"
+brief: >
+  **Ticket:** "Since the new reception, front-01, went live last night, the shop only shows an error." The app itself hasn't been touched for a year. And that's just the problem.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / { proxy_connect_timeout 2s; proxy_pass http://10.20.0.31; }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -s 10.20.0.99 -p tcp --dport 80 -j ACCEPT', '-A INPUT -p tcp --dport 80 -j DROP'] }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See the error"
+    command: "curl -i http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: '504'
+    about: "504: the reception waited, and nobody came. So not \"refused\", but *silence*. That smells of a firewall."
+  - from: front-01
+    to: app-01
+    kind: command
+    label: "Test the second half alone"
+    command: "nc -zv -w 3 10.20.0.31 80"
+    match: '^(nc|curl)\b.*10\.20\.0\.31'
+    fails: true
+    about: "Silence here, too."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Whom does the app let in?"
+    command: "sudo iptables -S INPUT"
+    match: 'iptables\b.*-\w*[SL]'
+    expect: '10\.20\.0\.99'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Only 10.20.0.**99**. That was the *old* reception."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Put the new one on the list"
+    command: "sudo iptables -R INPUT 1 -s 10.20.0.20 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s+-[RIA]\s+INPUT.*10\.20\.0\.20.*ACCEPT'
+    go: ["ssh front-01","ssh app-01"]
+    about: "`-R` *replaces* number 1. The old address must go: whoever gets it next would have free entry."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'Hello from app-01'
+    about: "Whenever something gets a new address, ask: \"Who has the old one written down?\" DNS, firewalls, allow lists, certificates, and the notebook on Sam's desk."

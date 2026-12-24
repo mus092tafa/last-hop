@@ -1,0 +1,118 @@
+id: 235-moving-the-database
+title: "Moving house with the database"
+topic: "migrating a database: copy, stop writing, check, switch the name"
+skills: [data, dns, troubleshooting]
+proves: "Moves a database to a new server without losing an order"
+brief: >
+  db-01 is old and tired, and db-02 is new. All programs use the name `orders-db.lab`. Move the data across. The danger isn't the copying. It's the one order that arrives *while* you're copying.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+  - id: db-02
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+dns_records:
+  orders-db.lab: 10.10.0.40
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "The old house"
+    command: "psql -h orders-db.lab -U app -c \"CREATE TABLE moving (id int, cake text); INSERT INTO moving VALUES (1, 'apple'), (2, 'plum')\""
+    match: '^psql\b.*orders-db.*CREATE TABLE moving'
+    about: "Two orders, under the common name."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Make a copy"
+    command: "pg_dump -h db-01 -U app app > /tmp/copy.sql; grep -c plum /tmp/copy.sql"
+    match: '^pg_dump\b.*db-01'
+    expect: '1'
+    about: "A photo of this moment."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "And then an order comes in"
+    command: "psql -h orders-db.lab -U app -c \"INSERT INTO moving VALUES (3, 'cherry')\""
+    match: '^psql\b.*INSERT INTO moving.*cherry'
+    expect: 'INSERT'
+    about: "The photo doesn't show it. If you switched now, the cherry cake would be lost, and nobody would notice until the customer calls."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Lock the old door"
+    command: "sudo iptables -I INPUT -p tcp --dport 5432 ! -s 10.10.0.40 -j REJECT; sudo iptables -I INPUT -i lo -j ACCEPT"
+    match: 'iptables\b.*5432.*(REJECT|DROP)'
+    about: "From now on nobody writes any more. This is the *maintenance window*, and it should be short."
+  - from: db-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "Take the last photo"
+    command: "pg_dump -h db-01 -U app app > /tmp/last.sql; grep -c cherry /tmp/last.sql"
+    match: '^pg_dump\b'
+    expect: '^1\s*$'
+    about: "The cherry is in it."
+  - from: db-01
+    to: db-02
+    kind: command
+    label: "Unpack it in the new house"
+    command: "psql -h db-02 -U app -f /tmp/last.sql"
+    match: 'psql\b.*db-02.*last\.sql|last\.sql.*psql\b.*db-02'
+    expect: 'COPY 3|INSERT 0'
+    about: "Tables, then rows."
+  - from: app-01
+    to: db-02
+    after: 6
+    kind: command
+    label: "Count before you switch"
+    command: "psql -h db-02 -U app -c \"SELECT count(*) FROM moving\""
+    match: '^psql\b.*db-02.*count'
+    expect: 'count\s+-+\s+3'
+    about: "3. Compare it with the old house, *before* anybody uses the new one."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Move the name"
+    command: "sudo sed -i 's/orders-db.lab,10.10.0.40/orders-db.lab,10.10.0.41/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "No program has to be changed. That's why you use names, and not addresses."
+  - from: app-01
+    to: db-02
+    after: 8
+    kind: command
+    label: "The first order in the new house"
+    command: "psql -h orders-db.lab -U app -c \"INSERT INTO moving VALUES (4, 'lemon')\"; psql -h db-02 -U app -c \"SELECT count(*) FROM moving\""
+    match: '^psql\b.*INSERT INTO moving.*lemon'
+    expect: 'count\s+-+\s+4'
+    about: "4, in db-02. Leave db-01 locked but switched on for another week. You never know."

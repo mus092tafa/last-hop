@@ -1,0 +1,78 @@
+id: 211-missing-number
+title: "The missing number"
+topic: "parity, RAID 5, surviving a dead disk"
+skills: [data]
+proves: "Restores lost data from parity, and knows why RAID is not a backup"
+brief: >
+  Three disks. One dies. All the data is still there, although *nothing was stored twice*. The trick is so simple that you can do it in your head with small numbers.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/disks.txt: |
+        disk-1 12
+        disk-2 25
+        parity 21
+      /srv/after.txt: |
+        disk-1 12
+        disk-2 dead
+        parity 21
+
+target_connections:
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Look at the disks"
+    command: "cat /srv/disks.txt"
+    match: '(cat|less)\b.*disks\.txt'
+    expect: 'parity 21'
+    about: "Two disks with data, and a third with a calculated number, the *parity*."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "How is it made?"
+    command: "echo $((12 ^ 25))"
+    match: 'echo\b.*12\s*\^\s*25'
+    expect: '^21\b'
+    about: "`^` is XOR: a bit becomes 1 if the two are *different*. 21."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "A disk dies"
+    command: "cat /srv/after.txt"
+    match: '(cat|less)\b.*after\.txt'
+    expect: 'disk-2 dead'
+    about: "Only 12 and 21 are left."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Get the number back"
+    command: "echo $((12 ^ 21))"
+    match: 'echo\b.*(12\s*\^\s*21|21\s*\^\s*12)'
+    expect: '^25\b'
+    about: "25! It works in every direction: from any two, you can calculate the third. That's *RAID 5*. For 10 disks you still need only one extra."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "How long are you in danger?"
+    command: "echo $((16000000 / 200 / 3600)) hours"
+    match: 'echo\b.*16000000\s*/\s*200\s*/\s*3600'
+    expect: '^22\b'
+    about: "To fill a new 16-terabyte disk, all the others have to be read completely: 22 hours. If a second one dies meanwhile, everything is gone. So large systems use two parities."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Somebody deletes a file"
+    command: "echo $((12 ^ 0))"
+    match: 'echo\b.*12\s*\^\s*0'
+    expect: '^12\b'
+    about: "Disk 2 now holds 0, and the parity is updated *at once*: 12. The 25 can no longer be calculated by anybody. RAID protects from broken disks, not from mistakes. You still need a backup."

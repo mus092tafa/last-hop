@@ -1,0 +1,66 @@
+id: 253-old-letters
+title: "Old letters in new envelopes"
+topic: "NAT64, DNS64, IPv6-only networks"
+skills: [addressing, dns]
+proves: "Explains how an IPv6-only device reaches an IPv4-only server"
+brief: >
+  Your phone probably has no IPv4 address at all. Mobile networks got tired of the shortage. But the old shop at 10.10.0.20 speaks *only* IPv4. And still, the page opens. Who's translating?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: phone-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/answers.txt: |
+        new.lab AAAA fd00:10::20 real
+        old.lab A 10.10.0.20 real
+        old.lab AAAA 64:ff9b::a0a:14 made by dns64
+
+target_connections:
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "What does the phone hear from its DNS?"
+    command: "grep AAAA /srv/answers.txt"
+    match: '(grep|cat|less)\b.*answers\.txt'
+    expect: 'made by dns64'
+    about: "Two IPv6 addresses. The old shop never had one! The provider's DNS server *invented* it: \"No IPv6? Then I'll make one.\" (*DNS64*.)"
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "Look into the envelope"
+    command: "grep -o '64:ff9b::.*' /srv/answers.txt | cut -d ' ' -f 1"
+    match: 'answers\.txt'
+    expect: '^64:ff9b::a0a:14\s*$'
+    about: "`64:ff9b::` is a fixed beginning that means: \"There's an old address inside.\" The end, `a0a:14`, is that address."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "Take it out"
+    command: "echo $((10 * 16 / 16)).$((10)).$((0)).$((1 * 16 + 4))"
+    match: 'echo\b.*16\s*\+\s*4'
+    expect: '^10\.10\.0\.20\s*$'
+    about: "In hexadecimal, `0a 0a 00 14` are the numbers 10, 10, 0 and 20: 10.10.0.20!"
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "Who translates on the way?"
+    command: "echo 'phone (ipv6) - nat64 router - shop (ipv4)' | tee /tmp/way.txt"
+    match: '(echo|printf|tee)\b.*way'
+    expect: 'nat64'
+    about: "The router sees the fixed beginning, takes the old address out, and sends an IPv4 packet on. The shop doesn't notice."
+  - from: phone-01
+    to: phone-01
+    kind: command
+    label: "When does it break?"
+    command: "echo 'http://10.10.0.20/ has no name' | tee /tmp/trap.txt"
+    match: '(echo|printf|tee)\b.*trap'
+    expect: 'no name'
+    about: "If an app has the *number* built in, no DNS is asked, so nobody can invent anything. The phone has no road there. That's one more reason why programs should always use names."

@@ -1,0 +1,101 @@
+id: 140-one-stolen-key
+title: "One stolen key"
+topic: "lateral movement, limiting the damage"
+skills: [firewalls, ports, ssh]
+proves: "Limits how far an intruder gets from a single machine"
+brief: >
+  Imagine that somebody has broken into web-01. That can happen to anyone. The more interesting question is: what can they reach from there? Take their place for a moment, and then make their world very small.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.40, backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+  - id: backup-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.50, backend: 10.20.0.50 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: web-01
+    to: db-01
+    kind: command
+    label: "Look around from web-01"
+    command: "nc -zv -w 2 10.20.0.40 5432"
+    match: '^nc\b.*(10\.20\.0\.40|db-01)\s+5432'
+    expect: 'succeeded|open'
+    about: "The website needs the database, so this door has to be open."
+  - from: web-01
+    to: db-01
+    kind: command
+    label: "Try the next door"
+    command: "nc -zv -w 2 10.20.0.40 22"
+    match: '^nc\b.*(10\.20\.0\.40|db-01)\s+22'
+    expect: 'succeeded|open'
+    about: "SSH on the database machine: open. Why should a website ever log in there?"
+  - from: web-01
+    to: backup-01
+    kind: command
+    label: "And the backups?"
+    command: "nc -zv -w 2 10.20.0.50 22"
+    match: '^nc\b.*(10\.20\.0\.50|backup-01)\s+22'
+    expect: 'succeeded|open'
+    about: "Open, too. Whoever wants ransom deletes the backups first. One stolen key, and the whole company is lost."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Only the database port for web-01"
+    command: "sudo iptables -A INPUT -s 10.20.0.20 -p tcp --dport 5432 -j ACCEPT; sudo iptables -A INPUT -s 10.20.0.20 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.20\.0\.\d+.*(DROP|REJECT)'
+    about: "Two rules, in this order: from web-01, 5432 is welcome, and everything else is thrown away. You still get in through the office network."
+  - from: backup-01
+    to: backup-01
+    kind: command
+    label: "Nothing at all for web-01"
+    command: "sudo iptables -A INPUT -s 10.20.0.20 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.20\.0\.\d+.*(DROP|REJECT)'
+    about: "Backups fetch the data themselves. Nobody needs to come in."
+  - from: web-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "Be the burglar again"
+    command: "nc -zv -w 2 10.20.0.40 22"
+    match: '^nc\b.*(10\.20\.0\.40)\s+22'
+    fails: true
+    about: "Silence."
+  - from: web-01
+    to: backup-01
+    after: 5
+    kind: command
+    label: "Try the backups again"
+    command: "nc -zv -w 2 10.20.0.50 22"
+    match: '^nc\b.*(10\.20\.0\.50)\s+22'
+    fails: true
+    about: "Silence. The break-in is bad, but it stays a break-in into *one* machine. People call it a small *blast radius*."
+  - from: web-01
+    to: db-01
+    after: 4
+    kind: command
+    label: "Does the website still work?"
+    command: "nc -zv -w 2 10.20.0.40 5432"
+    match: '^nc\b.*(10\.20\.0\.40)\s+5432'
+    expect: 'succeeded|open'
+    about: "Yes. Always check this at the end, too."

@@ -1,0 +1,105 @@
+id: 160-jar-of-honey
+title: "A jar of honey"
+topic: "honeypots, bait in robots.txt"
+skills: [logs, firewalls, http]
+proves: "Sets a trap that only curious intruders step into, and blocks them"
+brief: >
+  How do you tell a burglar from a customer? You put something in the window that no customer would ever touch. Our robots.txt mentions a folder that doesn't exist. No link leads there. Whoever goes there anyway has read the list of forbidden doors, and tried the handle.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: visitor-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            location /old-backup/ { return 404; }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/robots.txt: |
+        User-agent: *
+        Disallow: /old-backup/
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be a customer"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Shop'
+    about: "A customer looks at the shop, and never reads robots.txt."
+  - from: visitor-01
+    to: web-01
+    kind: command
+    label: "Be curious"
+    command: "curl http://web-01/robots.txt"
+    match: '^curl\b.*robots\.txt'
+    expect: 'old-backup'
+    about: "\"Please don't visit /old-backup/.\" Now that sounds interesting..."
+  - from: visitor-01
+    to: web-01
+    kind: command
+    label: "Try the handle"
+    command: "curl http://web-01/old-backup/"
+    match: '^curl\b.*old-backup'
+    expect: '404'
+    about: "404, nothing here. For the visitor the story ends, but not for us."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look into the jar"
+    command: "grep '/old-backup/' /var/log/nginx/access.log"
+    match: 'grep\b.*old-backup.*access\.log'
+    expect: '10\.10\.0\.99'
+    about: "10.10.0.99. A normal log is full of maybes. Here, *every* line is suspicious. That's the beauty of a honeypot."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Collect the addresses"
+    command: "grep '/old-backup/' /var/log/nginx/access.log | awk '{print $1}' | sort | uniq"
+    match: 'old-backup.*awk.*'
+    expect: '^10\.10\.0\.99\s*$'
+    about: "The list for the firewall. A small program could do this each minute."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close the door"
+    command: "sudo iptables -A INPUT -s 10.10.0.99 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.10\.0\.99.*(DROP|REJECT)'
+    about: "Do it for a day and not for ever: addresses change their owners."
+  - from: visitor-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Try again"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "Silence."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Check on the customer"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'Shop'
+    about: "Still welcome. Never put anything real into the jar, and never hide real secrets by listing them in robots.txt."

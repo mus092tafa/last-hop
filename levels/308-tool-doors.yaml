@@ -1,0 +1,72 @@
+id: 308-tool-doors
+title: "Toolbox: who is listening?"
+topic: "ss and nc: checking doors from both sides"
+skills: [ports]
+proves: "Checks ports from inside with ss and from outside with nc"
+brief: >
+  "Is the port open?" has two halves: is somebody listening *inside*, and does one get there from *outside*? For each half there's a tool. If you know both answers, you know where the fault is.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis, port: 6379 }
+    firewall: { drop: [6379] }
+
+target_connections:
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Inside: all listeners"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\s+-tln'
+    expect: ':80[\s\S]*:6379'
+    about: "`-t` TCP, `-l` *listening*, `-n` numbers instead of names. The column `Local Address:Port` is the one that counts."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "And which program?"
+    command: "sudo ss -tlnp"
+    match: 'ss\s+-\w*p'
+    expect: 'nginx'
+    about: "`-p` shows the *program*. For that you have to be root, hence `sudo`."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Outside: is 80 open?"
+    command: "nc -zv -w 3 shop-01 80"
+    match: '^nc\b.*shop-01\s+80'
+    expect: 'succeeded|open'
+    about: "`-z` only knocks and goes away again, `-v` tells you about it, `-w 3` waits for 3 seconds at most."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Is 81 open?"
+    command: "nc -zv -w 3 shop-01 81"
+    match: '^nc\b.*shop-01\s+81'
+    fails: true
+    about: "**Refused**, at once: the machine says \"There's nobody here.\""
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Is 6379 open?"
+    command: "nc -zv -w 3 shop-01 6379"
+    match: '^nc\b.*shop-01\s+6379'
+    fails: true
+    about: "**Silence**, 3 seconds long. But inside, somebody *is* listening, you've seen it! So there's a firewall in between."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write down the little table"
+    command: "printf 'refused = nobody listens\\nsilence = firewall or no road\\nopen = look at the program\\n' | tee /tmp/table.txt"
+    match: '(printf|echo|tee)\b.*refused'
+    expect: 'silence'
+    about: "These three lines are the most valuable thing in this whole box of tools."

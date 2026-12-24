@@ -1,0 +1,96 @@
+id: 111-next-number
+title: "The next number"
+topic: "guessable addresses, missing permission checks"
+skills: [http]
+proves: "Finds pages that check who you are but not what you may see"
+brief: >
+  You ordered cake, and your order is at /orders/1007. You're logged in, the page is encrypted, and everything looks professional. What is at 1008?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            if ($cookie_user = "") { return 401 "Please log in\n"; }
+            location = /orders/1006 { return 200 "Order 1006, for kim: tea, Rose Street 4\n"; }
+            location = /orders/1007 { return 200 "Order 1007, for alex: cake, Hill Road 12\n"; }
+            location = /orders/1008 { return 200 "Order 1008, for sam: a ring, please keep it a secret from Kim!\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come without a login"
+    command: "curl http://web-01/orders/1007"
+    match: '^curl\b(?!.*-b).*orders/1007'
+    expect: 'Please log in'
+    about: "`Please log in`. Good."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at your order"
+    command: "curl -b user=alex http://web-01/orders/1007"
+    match: '^curl\b.*-b.*orders/1007'
+    expect: 'for alex: cake'
+    about: "You are Alex, and this is your cake."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Count one up"
+    command: "curl -b user=alex http://web-01/orders/1008"
+    match: '^curl\b.*alex.*orders/1008'
+    expect: 'a ring'
+    about: "Oh no, the surprise! The shop checked *that* you're logged in, but not whether this order is *yours*. It's among the most common holes of all, and it needs no tools."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See how easy it is to take all"
+    command: "curl -b user=alex 'http://web-01/orders/[1006-1008]'"
+    match: '^curl\b.*alex.*orders/\['
+    expect: 'Rose Street[\s\S]*Hill Road'
+    about: "One line, and a thief has everybody's name and address."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check the owner, too"
+    command: "sudo sed -i -e '/for kim/s#{ return#{ if ($cookie_user != kim) { return 404; } return#' -e '/for alex/s#{ return#{ if ($cookie_user != alex) { return 404; } return#' -e '/for sam/s#{ return#{ if ($cookie_user != sam) { return 404; } return#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Each order now asks for its owner. `404` instead of 403: strangers shouldn't even learn that the number exists. A real shop does this in its program, in one place for all orders."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Count one up again"
+    command: "curl -b user=alex http://web-01/orders/1008"
+    match: '^curl\b.*alex.*orders/1008'
+    expect: '404'
+    about: "`404`. Sam's secret is safe."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Look at your own order"
+    command: "curl -b user=alex http://web-01/orders/1007"
+    match: '^curl\b.*alex.*orders/1007'
+    expect: 'for alex: cake'
+    about: "Still there. One question remains: who says that you are Alex? You simply wrote it into the cookie. That's why real cookies are long, random or sealed."

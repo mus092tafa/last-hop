@@ -1,0 +1,98 @@
+id: 241-exam-padlock
+title: "Exam: the padlock"
+topic: "three certificate faults without hints"
+skills: [tls, troubleshooting]
+proves: "Finds and repairs certificate faults without help"
+brief: >
+  **The complaint:** "Every browser warns about cakes.lab." What are you allowed to change? Everything on web-01. For this lab, a self-signed certificate is enough, but it must have the right name, it must be valid for 90 days, and it must be *used*.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            listen 443 ssl;
+            ssl_certificate /etc/netgame/shop.crt;
+            ssl_certificate_key /etc/netgame/shop.key;
+            default_type text/plain;
+            location / { return 200 "The shop\n"; }
+        }
+
+dns_records:
+  cakes.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See the warning"
+    command: "curl -m 3 https://cakes.lab/"
+    match: '^curl\b.*https://cakes\.lab'
+    fails: true
+    about: "Read the whole sentence, not only the word \"error\"."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at the certificate"
+    command: "openssl s_client -connect cakes.lab:443 -servername cakes.lab </dev/null 2>/dev/null | openssl x509 -noout -subject -dates"
+    match: 'openssl\s+s_client.*cakes\.lab'
+    expect: 'shop\.lab'
+    about: "It was made for shop.lab, and this is cakes.lab."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make a proper one"
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=cakes.lab -addext subjectAltName=DNS:cakes.lab -keyout /tmp/cakes.key -out /tmp/cakes.crt"
+    match: 'openssl\s+req\b.*cakes\.lab.*'
+    about: "The right name, in the right place, and 90 days."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check it before you use it"
+    command: "openssl x509 -noout -subject -enddate -in /tmp/cakes.crt"
+    match: 'openssl\s+x509\b.*cakes\.crt'
+    expect: 'cakes\.lab'
+    about: "Better now than in front of customers."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Use it"
+    command: "sudo sed -i -e 's#/etc/netgame/shop.crt#/tmp/cakes.crt#' -e 's#/etc/netgame/shop.key#/tmp/cakes.key#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Both lines! A certificate and somebody else's key don't fit together."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Fetch what you trust"
+    command: "scp web-01:/tmp/cakes.crt /tmp/"
+    match: '^scp\b.*cakes\.crt'
+    about: "The certificate, not the key."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Show it without any warning"
+    command: "curl --cacert /tmp/cakes.crt https://cakes.lab/"
+    match: '^curl\b(?!.*\s-\w*k).*cacert.*https://cakes\.lab'
+    expect: 'The shop'
+    about: "No `-k`! Passed."

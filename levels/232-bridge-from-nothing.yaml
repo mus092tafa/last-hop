@@ -1,0 +1,118 @@
+id: 232-bridge-from-nothing
+title: "A bridge from nothing"
+topic: "connecting two networks: routes there and back, and a rule in between"
+skills: [routing, firewalls]
+proves: "Connects two separate networks through a router and limits what may cross"
+brief: >
+  The bakery (10.40.0.0/24) belongs to us now. A router with a foot in each building is already standing there. Yet nobody can reach anybody, because nobody knows about it. Build the bridge, and put a guard on it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: bakery, name: bakery, subnet: 10.40.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, bakery: 10.40.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: oven-01
+    kind: server
+    user: dev
+    networks: { bakery: 10.40.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: none }
+
+target_connections:
+  - from: laptop
+    to: oven-01
+    kind: command
+    label: "Try to call the bakery"
+    command: "curl -m 3 http://10.40.0.31/"
+    match: '^curl\b.*10\.40\.0\.31'
+    fails: true
+    about: "No way there."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The way there"
+    command: "sudo ip route add 10.40.0.0/24 via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.40\.0\.0/24\s+via\s+10\.10\.0\.20'
+    about: "\"Everything for the bakery goes to gw-01.\""
+  - from: laptop
+    to: oven-01
+    after: 2
+    kind: command
+    label: "Try again"
+    command: "curl -m 3 http://10.40.0.31/"
+    match: '^curl\b.*10\.40\.0\.31'
+    fails: true
+    about: "Still nothing! Your packet *does* arrive now. But the oven doesn't know how to get back to you."
+  - from: oven-01
+    to: oven-01
+    kind: command
+    label: "The way back"
+    command: "sudo ip route add 10.10.0.0/24 via 10.40.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.0/24\s+via\s+10\.40\.0\.20'
+    go: ["ssh gw-01","ssh 10.40.0.31"]
+    about: "Every bridge needs two lanes. This is the most forgotten step of all."
+  - from: laptop
+    to: oven-01
+    after: 4
+    kind: command
+    label: "Call the bakery"
+    command: "curl -m 3 http://10.40.0.31/"
+    match: '^curl\b.*10\.40\.0\.31'
+    expect: 'Hello from oven-01'
+    about: "There they are."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "The guard: answers may pass"
+    command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+    match: 'iptables\b.*FORWARD.*ESTABLISHED.*ACCEPT'
+    about: "First this rule again, for everything that's already running."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "The office may visit the oven"
+    command: "sudo iptables -A FORWARD -s 10.10.0.0/24 -d 10.40.0.0/24 -j ACCEPT"
+    match: 'iptables\b.*FORWARD.*-s\s+10\.10\.0\.0/24.*ACCEPT'
+    about: "In this direction, new conversations are welcome."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Nobody else"
+    command: "sudo iptables -P FORWARD DROP"
+    match: 'iptables\b.*-P\s+FORWARD\s+DROP'
+    about: "The bakery's computers are old, and nobody knows what's on them. They answer, but they don't start anything."
+  - from: laptop
+    to: oven-01
+    after: 8
+    kind: command
+    label: "Test one direction"
+    command: "curl -m 3 http://10.40.0.31/"
+    match: '^curl\b.*10\.40\.0\.31'
+    expect: 'Hello from oven-01'
+    about: "Works."
+  - from: oven-01
+    to: laptop
+    after: 8
+    kind: command
+    label: "Test the other"
+    command: "ping -c 1 -W 2 10.10.0.10"
+    match: '^ping\b.*10\.10\.0\.10'
+    fails: true
+    go: ["ssh gw-01","ssh 10.40.0.31"]
+    about: "Doesn't. The bridge is finished: two lanes, and one guard."

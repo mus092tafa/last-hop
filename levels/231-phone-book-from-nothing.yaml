@@ -1,0 +1,109 @@
+id: 231-phone-book-from-nothing
+title: "A zone from nothing"
+topic: "building a DNS zone: addresses, alias, mail, text, service"
+skills: [dns]
+proves: "Builds a complete DNS zone for a company from nothing"
+brief: >
+  The company "Tea & Co" has bought the name `tea.lab`. So far it's just a name: it leads nowhere. Give it everything that a real company needs. Seven lines will do.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+
+dns_records:
+  lab-start.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What does the world know?"
+    command: "dig +short tea.lab"
+    match: '^dig\b.*tea\.lab'
+    expect: '^\s*$'
+    about: "Nothing."
+  - from: dns
+    to: dns
+    kind: command
+    label: "The website"
+    command: "echo 'host-record=tea.lab,10.10.0.20' | sudo tee -a /etc/dnsmasq.conf"
+    match: '(tee|nano|vim?)\b.*dnsmasq\.conf'
+    about: "An `A` record: name to address."
+  - from: dns
+    to: dns
+    kind: command
+    label: "www, as an alias"
+    command: "echo 'cname=www.tea.lab,tea.lab' | sudo tee -a /etc/dnsmasq.conf"
+    match: 'cname=www\.tea\.lab.*(tee)\b.*dnsmasq\.conf|(nano|vim?)\b.*dnsmasq\.conf'
+    about: "If the website moves one day, you change *one* line, and not two."
+  - from: dns
+    to: dns
+    kind: command
+    label: "The mail"
+    command: "echo 'host-record=mail.tea.lab,10.10.0.25' | sudo tee -a /etc/dnsmasq.conf; echo 'mx-host=tea.lab,mail.tea.lab,10' | sudo tee -a /etc/dnsmasq.conf"
+    match: 'mx-host=.*dnsmasq\.conf|(nano|vim?)\b.*dnsmasq\.conf'
+    about: "`MX` always points to a *name*, so that one needs an address first."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Who may send mail for us, and who may sign?"
+    command: "echo 'txt-record=tea.lab,\"v=spf1 mx -all\"' | sudo tee -a /etc/dnsmasq.conf; echo 'caa-record=tea.lab,0,issue,good-ca.lab' | sudo tee -a /etc/dnsmasq.conf"
+    match: '(txt-record|caa-record)=.*dnsmasq\.conf|(nano|vim?)\b.*dnsmasq\.conf'
+    about: "SPF against forged letters, CAA against forged certificates."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Open the book"
+    command: "sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+restart\s+dnsmasq'
+    about: "Now it reads the new lines."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Test the website"
+    command: "curl http://www.tea.lab/"
+    match: '^curl\b.*www\.tea\.lab'
+    expect: 'Hello from web-01'
+    about: "Via the alias, to the address, to the page."
+  - from: laptop
+    to: dns
+    after: 6
+    kind: command
+    label: "Test the mail"
+    command: "dig +short MX tea.lab"
+    match: '^dig\b.*MX'
+    expect: '10 mail\.tea\.lab'
+    about: "Priority 10, mail.tea.lab."
+  - from: laptop
+    to: dns
+    after: 6
+    kind: command
+    label: "Test the protection"
+    command: "dig +short TXT tea.lab; dig +short CAA tea.lab"
+    match: 'dig\b.*(TXT|CAA)'
+    expect: 'good-ca\.lab'
+    about: "Seven lines, and a name has turned into a company."

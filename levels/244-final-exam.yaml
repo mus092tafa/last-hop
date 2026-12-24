@@ -1,0 +1,128 @@
+id: 244-final-exam
+title: "The final exam"
+topic: "name, road, wall, web server and store, all without hints"
+skills: [troubleshooting, dns, routing, firewalls, http, data]
+proves: "Repairs a complete service with five faults, unaided"
+brief: >
+  **The complaint:** "The shop is down." That's all. In real life, you don't get more than that either. You know the plan: shop.lab is front-01 (10.10.0.20), behind it is app-01 (10.20.0.31), and next to that cache-01 (10.20.0.41). Five faults. Good luck!
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.13;
+            }
+        }
+    firewall: { drop: [80] }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "The shop is open\n"; }
+        }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379, running: false }
+
+dns_records:
+  shop.lab: 10.10.0.2
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See it for yourself"
+    command: "curl -m 3 http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    fails: true
+    about: "Then go from the outside to the inside, one layer after the other."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Fault 1"
+    command: "sudo sed -i 's/shop.lab,10.10.0.2$/shop.lab,10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "Is the *name* right?"
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Fault 2"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    about: "The name is right, and there's silence. What produces silence?"
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Fault 3"
+    command: "sudo sed -i 's/10.20.0.13/10.20.0.31/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Now you get an error page. Who's the front talking to?"
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Fault 4"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The address is right, and still 502. Is anybody at home?"
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Show the open shop"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'The shop is open'
+    about: "Open! But you were promised *five* faults..."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Fault 5"
+    command: "sudo systemctl start redis"
+    match: 'systemctl\s+(re)?start\s+redis'
+    go: ["ssh front-01","ssh cache-01"]
+    about: "The one that no customer sees yet. The shop runs without its memory, until the evening rush."
+  - from: front-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Prove that all is well"
+    command: "redis-cli -h 10.20.0.41 ping; curl -s http://10.20.0.31/"
+    match: '10\.20\.0\.(41|31)'
+    expect: 'PONG\s*The shop is open'
+    about: "\"The website is back\" doesn't mean \"everything is repaired\". Whoever checks the quiet parts as well is a professional. **Passed.** Congratulations!"

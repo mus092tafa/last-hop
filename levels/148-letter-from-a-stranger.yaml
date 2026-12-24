@@ -1,0 +1,99 @@
+id: 148-letter-from-a-stranger
+title: "A letter from a stranger"
+topic: "CSRF, the Origin header, SameSite cookies"
+skills: [http]
+proves: "Explains cross-site request forgery and stops it with the Origin header and SameSite cookies"
+brief: >
+  You're logged in at the bank. In another tab you look at cat pictures. The cat page secretly sends a form to the bank, and *your browser* adds *your* cookie, because it always does that. The bank thinks it's you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /login { add_header Set-Cookie "user=alex"; return 200 "Welcome\n"; }
+            location = /transfer {
+                if ($cookie_user = "") { return 401 "Please log in\n"; }
+                return 200 "Sent 100 euros in the name of $cookie_user\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Log in at the bank"
+    command: "curl -i -c /tmp/jar http://web-01/login"
+    match: '^curl\b.*web-01/login'
+    expect: 'Set-Cookie: user=alex'
+    about: "The cookie goes into your jar."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send money yourself"
+    command: "curl -b /tmp/jar -H 'Origin: http://bank.lab' -d to=kim http://web-01/transfer"
+    match: '^curl\b.*bank\.lab.*transfer'
+    expect: 'Sent 100'
+    about: "That's how it should be: a form on the bank's own page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at cat pictures"
+    command: "curl -b /tmp/jar -H 'Origin: http://cats.lab' -d to=thief http://web-01/transfer"
+    match: '^curl\b.*cats\.lab.*transfer'
+    expect: 'Sent 100'
+    about: "The cat page sent it, and your browser put the cookie on it. \"In the name of alex.\" It's called *CSRF*. Notice the one header that tells the truth."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the return address"
+    command: "sudo sed -i 's#location = /transfer {#& if ($http_origin != \"http://bank.lab\") { return 403 \"This letter is not from our page\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The browser itself writes `Origin`, and a web page can't change it."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Look at cat pictures again"
+    command: "curl -b /tmp/jar -H 'Origin: http://cats.lab' -d to=thief http://web-01/transfer"
+    match: '^curl\b.*cats\.lab.*transfer'
+    expect: 'not from our page'
+    about: "Refused. You can enjoy the cats."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Mark the cookie as well"
+    command: "sudo sed -i 's#user=alex\"#user=alex; SameSite=Lax; HttpOnly\"#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`SameSite=Lax`: \"Dear browser, don't add this cookie when another site sends a form.\" Now the letter arrives without your name."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Check the cookie"
+    command: "curl -i http://web-01/login"
+    match: '^curl\b.*web-01/login'
+    expect: 'SameSite=Lax'
+    about: "Modern browsers assume this by themselves. Write it down anyway."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Send money yourself again"
+    command: "curl -b /tmp/jar -H 'Origin: http://bank.lab' -d to=kim http://web-01/transfer"
+    match: '^curl\b.*bank\.lab.*transfer'
+    expect: 'Sent 100'
+    about: "Honest customers don't notice a thing."

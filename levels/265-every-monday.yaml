@@ -1,0 +1,76 @@
+id: 265-every-monday
+title: "Ticket 6: every Monday at nine"
+topic: "finding a pattern in time"
+skills: [troubleshooting, logs]
+proves: "Finds the cause of a fault that comes and goes by its timing"
+brief: >
+  **Ticket:** "Sometimes the shop is terribly slow. Right now it's fine again." The worst kind: when you look, it's gone. You can't catch it. But you can look at *when* it was there.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/slow.txt: |
+        Mon 09:02 4100
+        Tue 14:20 90
+        Mon 09:04 3900
+        Wed 09:03 85
+        Thu 11:41 92
+        Mon 09:01 4300
+        Fri 16:10 88
+        Mon 13:30 91
+        Mon 09:03 4050
+      /srv/jobs.txt: |
+        02:00 every day backup
+        09:00 Mon weekly-report
+        12:00 every day clean-up
+        18:00 Fri newsletter
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the slow moments"
+    command: "awk '$3 > 1000' /srv/slow.txt"
+    match: 'slow\.txt'
+    expect: '^(Mon 09:0\d \d{4}\s*){4}$'
+    about: "All four on a Monday, just after nine. That isn't \"sometimes\". That's a timetable!"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check the opposite"
+    command: "grep -v 'Mon 09' /srv/slow.txt"
+    match: 'slow\.txt'
+    expect: 'Wed 09:03 85[\s\S]*Mon 13:30 91'
+    about: "Wednesday at nine: fast. Monday at half past one: fast. So it needs *both*, Monday and nine o'clock. Whoever only looks at the bad cases jumps to conclusions."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who gets up on Monday at nine?"
+    command: "grep Mon /srv/jobs.txt"
+    match: '(grep|cat|less)\b.*jobs\.txt'
+    expect: '09:00 Mon weekly-report'
+    about: "The weekly report. It reads all the orders of the year, just when all the customers arrive."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Move it to a quiet hour"
+    command: "sudo sed -i 's/09:00 Mon weekly-report/03:00 Mon weekly-report/' /srv/jobs.txt"
+    match: '(sed|nano|vim?|tee)\b.*jobs\.txt'
+    about: "At three at night, it disturbs nobody. And who reads the report before nine?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "When do you close this ticket?"
+    command: "echo 'check again next Monday 09:05' | tee /tmp/ticket6.txt"
+    match: '(echo|printf|tee)\b.*[Mm]onday'
+    expect: '[Mm]onday'
+    about: "Not today! Today it would have been fine anyway. A fault that comes and goes is only repaired once its time has *passed* without it."

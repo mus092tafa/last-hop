@@ -1,0 +1,97 @@
+id: 190-small-question
+title: "A small question, a huge answer"
+topic: "amplification attacks, open resolvers, spoofed senders"
+skills: [dns, packets, firewalls]
+proves: "Explains amplification attacks and closes a DNS server that answers strangers"
+brief: >
+  Imagine ordering 50 pizzas by phone, and giving your neighbour's address. One minute of work for you, and an evening of trouble for them. Our DNS server is the pizza place right now: it delivers to everybody, without asking twice.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+    files:
+      /srv/queries.log: |
+        from=10.10.0.31 question=60 answer=90
+        from=10.99.0.8 question=60 answer=3000
+        from=10.99.0.8 question=60 answer=3000
+        from=10.10.0.42 question=60 answer=110
+        from=10.99.0.8 question=60 answer=3000
+        from=10.99.0.8 question=60 answer=3000
+  - id: visitor-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: dns
+    to: dns
+    kind: command
+    label: "Look at the orders"
+    command: "cat /srv/queries.log"
+    match: '(cat|less|grep)\b.*queries\.log'
+    expect: '10\.99\.0\.8.*3000'
+    about: "10.99.0.8 keeps asking the same, and gets 3000 bytes each time. Does it *want* them?"
+  - from: dns
+    to: dns
+    kind: command
+    label: "How much bigger is the answer?"
+    command: "echo $((3000 / 60)) times"
+    match: 'echo\b.*3000\s*/\s*60'
+    expect: '^50\b'
+    about: "50. The attacker sends 1 megabit, and 50 arrive at the victim. In UDP, nobody checks the sender's address, because there's no handshake."
+  - from: dns
+    to: dns
+    kind: command
+    label: "And with a thousand such servers?"
+    command: "echo $((1000 * 50)) megabits per second"
+    match: 'echo\b.*1000\s*\*\s*50'
+    expect: '^50000\b'
+    about: "So 10.99.0.8 isn't the attacker. It's the *victim*, whose address stands on the order. And we're helping."
+  - from: visitor-01
+    to: dns
+    kind: command
+    label: "Are you allowed to ask?"
+    command: "dig @10.10.0.53 shop.lab +time=2 +tries=1"
+    match: '^dig\b.*10\.10\.0\.53'
+    expect: '10\.10\.0\.20'
+    about: "visitor-01 isn't a computer of ours, and still gets an answer. That's called an *open resolver*."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Deliver only to known addresses"
+    command: "sudo iptables -A INPUT -p udp --dport 53 -s 10.10.0.0/26 -j ACCEPT; sudo iptables -A INPUT -p udp --dport 53 -j DROP"
+    match: 'iptables\b.*--dport\s+53.*-j\s+(DROP|REJECT)'
+    about: "Our own computers live below .64, and all others get silence. The order of the two rules matters."
+  - from: visitor-01
+    to: dns
+    after: 5
+    kind: command
+    label: "Ask again"
+    command: "dig @10.10.0.53 shop.lab +time=2 +tries=1"
+    match: '^dig\b.*10\.10\.0\.53'
+    fails: true
+    about: "No answer."
+  - from: laptop
+    to: dns
+    after: 5
+    kind: command
+    label: "And we ourselves?"
+    command: "dig @10.10.0.53 shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.20'
+    about: "Works. If everybody closed their servers like this, there would be hardly any of these attacks."

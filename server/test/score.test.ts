@@ -72,7 +72,8 @@ describe('road map and skills', () => {
   it('rates a skill by all the levels that train it', () => {
     expect(results({}).skill('dns').rating).toBe('Not started');
     expect(results({ '02-names': { ...full, finishedAt: undefined, best: 50 } }).skill('dns').rating).toBe('Started');
-    expect(results({ '02-names': full }).skill('dns')).toMatchObject({ rating: 'Strong', score: 100 });
+    const dns = roadmap.stages.flatMap((s) => s.levels).filter((l) => l.skills.includes('dns'));
+    expect(results(Object.fromEntries(dns.map((l) => [l.id, full]))).skill('dns')).toMatchObject({ rating: 'Strong', score: 100 });
     // One of several levels isn't mastery.
     expect(results({ '11-firewall': full }).skill('firewalls').rating).toBe('Basic');
     expect(results({ '02-names': full }).totals).toMatchObject({ points: 100, finished: 1 });

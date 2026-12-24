@@ -1,0 +1,69 @@
+id: 437-dress-rehearsal
+title: "The dress rehearsal"
+topic: "load tests, finding the limit before the customers do"
+skills: [scaling, http]
+proves: "Plans a load test and reads its result"
+brief: >
+  On Saturday, the big sale starts. Will the server hold out? You could hope. Or on Tuesday, you could pretend to be Saturday.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/test.txt: |
+        100 12
+        200 13
+        400 15
+        800 90
+        1600 2400
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "A tiny rehearsal"
+    command: "curl -s http://web-01/ http://web-01/ http://web-01/ | grep -o Hello | wc -l"
+    match: 'curl\b.*web-01'
+    expect: '^3'
+    about: "Three visits, three answers. (For larger numbers, there are programs such as `k6` or `wrk`.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The result of the big one"
+    command: "cat /srv/test.txt"
+    match: '^(cat|less)\b.*test\.txt'
+    expect: '1600 2400'
+    about: "On the left visitors per second, on the right milliseconds. For a long time nothing happens. And then..."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Where does it bend?"
+    command: "awk '$2 > 50 {print $1}' /srv/test.txt | head -n 1"
+    match: 'awk\b.*test\.txt'
+    expect: '^800\s*$'
+    about: "At 800. Up to 400, it was bored."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What’s expected on Saturday?"
+    command: "echo $((2000000 / 3600 * 2)) per second at the peak"
+    match: 'echo\b.*2000000\s*/\s*3600'
+    expect: '^1110'
+    about: "Two million visits in an hour are 555 a second on average, and twice that at the peak: 1110. That *won't* hold."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How many servers, then?"
+    command: "echo $(((1110 + 399) / 400))"
+    match: 'echo\b.*1110.*400'
+    expect: '^3'
+    about: "3, and one more in case one of them dies. Today's Tuesday. You've got time. (And never rehearse on somebody else's server: from outside, a load test looks exactly like an attack.)"

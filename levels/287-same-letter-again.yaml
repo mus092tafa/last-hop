@@ -1,0 +1,71 @@
+id: 287-same-letter-again
+title: "The same letter once more"
+topic: "replay attacks, nonces and timestamps"
+skills: [tls, data]
+proves: "Explains replay attacks and stops them with one-time numbers"
+brief: >
+  "Send 100 to Kim. Signed: Alex." The signature is genuine and can't be forged. The thief doesn't want to forge it. They simply copy the *whole* letter, and post it ten more times.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bank-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "Alex signs"
+    command: "printf 'pay=100 to=kim' | openssl dgst -sha256 -hmac alex-secret"
+    match: 'openssl\s+dgst.*-hmac'
+    expect: '[0-9a-f]{64}'
+    about: "A signature with a secret key. If a single letter changes, it no longer fits."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "The thief sends a copy"
+    command: "printf 'pay=100 to=kim' | openssl dgst -sha256 -hmac alex-secret; printf 'pay=100 to=kim' | openssl dgst -sha256 -hmac alex-secret | wc -l"
+    match: 'openssl\s+dgst.*-hmac.*openssl\s+dgst'
+    expect: '[0-9a-f]{64}[\s\S]*1'
+    about: "The same text gives the same signature. The bank checks: valid! And valid again. Nothing in this letter says that it's *old*."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "Give each letter a number"
+    command: "printf 'pay=100 to=kim nr=7781' | openssl dgst -sha256 -hmac alex-secret"
+    match: 'nr=7781.*-hmac'
+    expect: '[0-9a-f]{64}'
+    about: "The number is part of what's signed, so the thief can't change it. (*Nonce*: a number used once.)"
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "The bank writes it down"
+    command: "redis-cli set nr:7781 used nx ex 300"
+    match: 'redis-cli\b.*set\s+nr:7781\b.*nx'
+    expect: 'OK'
+    about: "OK: a new number, so pay."
+  - from: bank-01
+    to: bank-01
+    after: 4
+    kind: command
+    label: "And the copy arrives"
+    command: "redis-cli set nr:7781 used nx ex 300"
+    match: 'redis-cli\b.*set\s+nr:7781\b.*nx'
+    expect: '^\s*(\(nil\))?\s*$'
+    about: "No OK. This number has been here already. The signature is genuine, and it's still refused."
+  - from: bank-01
+    to: bank-01
+    kind: command
+    label: "Must it be remembered for ever?"
+    command: "echo 'letters older than 300 seconds are refused' | tee /tmp/rule.txt"
+    match: '(echo|printf|tee)\b.*(older|300)'
+    expect: '300'
+    about: "No: put the time into the letter as well. Whatever is older than five minutes is refused anyway, so the list may forget after five minutes. Hence `ex 300`."

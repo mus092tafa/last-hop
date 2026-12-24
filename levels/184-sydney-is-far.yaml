@@ -1,0 +1,99 @@
+id: 184-sydney-is-far
+title: "Sydney is far away"
+topic: "speed of light, distance, content delivery networks"
+skills: [packets, scaling, http]
+proves: "Calculates the smallest possible delay for a distance, and explains why CDNs exist"
+brief: >
+  "The shop is slow", write customers from Sydney. You've bought a faster server, twice. It didn't help. There's one thing that no money can speed up: light. In glass, it travels 200 km per millisecond, and Sydney is 16,000 km away.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: origin-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            add_header Cache-Control "max-age=600";
+            location / { return 200 "a picture of cake\n"; }
+        }
+  - id: sydney-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.61 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        proxy_cache_path /var/lib/nginx/near keys_zone=near:1m;
+        server {
+            listen 80;
+            location / {
+                proxy_cache near;
+                proxy_cache_valid 200 10m;
+                add_header X-Cache $upstream_cache_status;
+                proxy_pass http://10.10.0.20;
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Calculate one trip"
+    command: "echo $((16000 * 2 / 200)) ms"
+    match: 'echo\b.*16000\s*\*\s*2\s*/\s*200'
+    expect: '^160\b'
+    about: "There and back: 160 ms. That's the *physical limit*. Nobody will ever do better, whatever they sell you."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Calculate a whole page"
+    command: "echo $((160 * 4)) ms"
+    match: 'echo\b.*160\s*\*\s*4'
+    expect: '^640\b'
+    about: "Say hello (TCP), agree on a secret (TLS), ask, and then fetch the pictures: four trips. More than half a second, with a server that needs no time at all."
+  - from: laptop
+    to: sydney-01
+    kind: command
+    label: "Put a shelf in Sydney"
+    command: "curl -i http://sydney-01/cake.jpg"
+    match: '^curl\b.*-\w*[iI].*sydney-01/cake\.jpg'
+    expect: 'X-Cache: MISS'
+    about: "You can't bring Sydney closer, but the pictures can live there. `X-Cache: MISS`: the shelf was still empty, so it fetched the picture from far away, once."
+  - from: laptop
+    to: sydney-01
+    after: 3
+    kind: command
+    label: "Be the second customer"
+    command: "curl -i http://sydney-01/cake.jpg"
+    match: '^curl\b.*-\w*[iI].*sydney-01/cake\.jpg'
+    expect: 'X-Cache: HIT'
+    about: "`HIT`: straight from the shelf around the corner."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Calculate again"
+    command: "echo $((40 * 2 / 200 + 5)) ms"
+    match: 'echo\b.*40\s*\*\s*2\s*/\s*200'
+    expect: '^5\b'
+    about: "The shelf is 40 km away: about 5 ms instead of 160. A company with such shelves in hundreds of cities is called a *CDN*, a content delivery network."
+  - from: origin-01
+    to: origin-01
+    after: 4
+    kind: command
+    label: "How often was the origin asked?"
+    command: "grep -c cake.jpg /var/log/nginx/access.log"
+    match: 'grep\b.*cake\.jpg.*access\.log'
+    expect: '^1\s*$|cake\.jpg'
+    about: "Once. So it helps the server at home, too. It works for everything that's the same for all: pictures, fonts, videos. Your own basket still has to travel."

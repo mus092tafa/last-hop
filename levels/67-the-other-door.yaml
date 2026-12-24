@@ -1,0 +1,100 @@
+id: 67-the-other-door
+title: "The other door"
+topic: "IPv6 firewalls, ip6tables, forgotten access"
+skills: [firewalls, addressing]
+proves: "Closes services on IPv4 and IPv6, and tests both"
+brief: >
+  The admin page on web-01 is protected: a firewall drops everyone. The rule is there, you can see it, and it works. And yet somebody reads the admin page. They use the other door.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 8080 }
+    networks6: { office: "fd00:10::20" }
+    firewall: { drop: [8080] }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            listen [::]:80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+        }
+        server {
+            listen 8080;
+            listen [::]:8080;
+            default_type text/html;
+            location / { return 200 "<h1>Admin page: 312 customers</h1>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 8080
+    kind: timeout
+    label: "Try the admin page"
+    command: "curl -m 3 http://10.10.0.20:8080/"
+    about: "No answer. The firewall does its job."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See the rule"
+    command: "sudo iptables -L INPUT -n"
+    match: 'iptables\s.*-[LS]'
+    expect: 'DROP.*8080'
+    about: "There it is: DROP for port 8080. Case closed?"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try the other door"
+    command: "curl -m 3 http://[fd00:10::20]:8080/"
+    match: '^curl\b.*\[fd00:10::20\]:8080'
+    expect: 'Admin page'
+    about: "312 customers! The same machine and the same port, over IPv6. `iptables` only ever sees IPv4."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the other firewall"
+    command: "sudo ip6tables -L INPUT -n"
+    match: 'ip6tables\s.*-[LS]'
+    about: "IPv6 has its own rules and its own tool. This list is empty. Many servers on the internet look exactly like this."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write the rule again"
+    command: "sudo ip6tables -A INPUT -p tcp --dport 8080 -j DROP"
+    match: 'ip6tables\s.*INPUT.*8080.*(DROP|REJECT)'
+    about: "The same words, only `ip6tables`. Newer tools such as nftables handle both with one rule."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the other door"
+    command: "curl -m 3 http://[fd00:10::20]:8080/"
+    match: '^curl\b.*\[fd00:10::20\]:8080'
+    fails: true
+    about: "Closed."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check that the shop is open"
+    command: "curl -m 3 http://[fd00:10::20]/"
+    match: '^curl\b.*\[fd00:10::20\]/?(\s|$)'
+    expect: 'Shop'
+    about: "Over IPv6 the shop works as before."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the open windows"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '\[::\]:8080'
+    about: "Lines with `[::]` listen on IPv6. If you see one, ask yourself: which firewall protects it?"

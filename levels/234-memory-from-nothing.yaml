@@ -1,0 +1,101 @@
+id: 234-memory-from-nothing
+title: "A memory from nothing"
+topic: "cache-aside, expiry and clearing, by hand"
+skills: [data, scaling]
+proves: "Plays the cache-aside pattern by hand: look, ask, remember, forget"
+brief: >
+  The price of tea is in the database, and a thousand visitors a minute want to know it. Build the memory in between, and play the program yourself: first look into Redis, and only if there's nothing, ask the database.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "The truth"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE prices (name text, euros int); INSERT INTO prices VALUES ('tea', 4)\""
+    match: '^psql\b.*CREATE TABLE prices'
+    about: "The database is always right. It's just slow."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Step 1: look into the memory"
+    command: "redis-cli -h cache-01 get price:tea"
+    match: '^redis-cli\b.*get\s+price:tea'
+    expect: 'nil'
+    about: "`(nil)`. Nothing there yet: a *miss*."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Step 2: ask the database"
+    command: "psql -h db-01 -U app -c \"SELECT euros FROM prices WHERE name = 'tea'\""
+    match: '^psql\b.*SELECT.*prices'
+    expect: '\b4\b'
+    about: "4."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Step 3: remember it for a minute"
+    command: "redis-cli -h cache-01 set price:tea 4 ex 60"
+    match: '^redis-cli\b.*set\s+price:tea\s+4\s+ex'
+    expect: 'OK'
+    about: "Always with an end. A memory that never forgets is wrong some day."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "The next visitor"
+    command: "redis-cli -h cache-01 get price:tea"
+    match: '^redis-cli\b.*get\s+price:tea'
+    expect: '4'
+    about: "A *hit*. The database didn't notice a thing. And so for all the others in this minute."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Tea gets more expensive"
+    command: "psql -h db-01 -U app -c \"UPDATE prices SET euros = 6 WHERE name = 'tea'\"; redis-cli -h cache-01 get price:tea"
+    match: '^psql\b.*UPDATE prices'
+    expect: 'UPDATE 1[\s\S]*4'
+    about: "The truth says 6, and the memory still says 4. For up to a minute, visitors see the old price."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Step 4: forget it when it changes"
+    command: "redis-cli -h cache-01 del price:tea"
+    match: '^redis-cli\b.*del\s+price:tea'
+    expect: '1'
+    about: "*Delete* it, don't overwrite it: the next visitor fetches the truth anyway, and two changes at the same time can't leave a wrong one behind."
+  - from: app-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Once round"
+    command: "redis-cli -h cache-01 get price:tea; psql -h db-01 -U app -c \"SELECT euros FROM prices WHERE name = 'tea'\"; redis-cli -h cache-01 set price:tea 6 ex 60"
+    match: 'redis-cli\b.*set\s+price:tea\s+6'
+    expect: 'OK'
+    about: "Miss, ask, remember. Four steps, and nearly every large website works like this. It's called *cache-aside*."

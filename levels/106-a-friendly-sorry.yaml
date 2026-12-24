@@ -1,0 +1,124 @@
+id: 106-a-friendly-sorry
+title: "A friendly sorry"
+topic: "error pages, 502, honest status codes"
+skills: [http, scaling]
+proves: "Shows visitors a helpful page during a failure, without hiding the failure from programs"
+brief: >
+  Every shop fails sometimes. Ours then shows "502 Bad Gateway" in black on white, and customers think that their computer is broken. Write them a better page, but don't lie to the machines.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.31;
+            }
+            location = /sorry.html {
+                root /var/www/sorry;
+            }
+        }
+      /var/www/sorry/sorry.html: |
+        <h1>We are sorry!</h1> The shop is back in a few minutes. Your basket is safe.
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Visit the shop"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: '<h1>Shop'
+    about: "All is well."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Break it"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The program behind front-01 dies."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See what customers see"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: '502 Bad Gateway'
+    about: "\"502 Bad Gateway\". Your grandmother would now restart her computer."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Use the friendly page"
+    command: "sudo sed -i 's#listen 80;#listen 80; error_page 502 504 /sorry.html;#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The page was there all the time, but nobody had connected it. It must live on front-01: a page on app-01 would be gone together with app-01."
+  - from: front-01
+    to: front-01
+    after: 4
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See it as a customer"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: 'basket is safe'
+    about: "It says what happened, for how long, and that the basket is safe."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See it as a program"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://front-01/"
+    match: '^curl\b.*http_code.*front-01'
+    expect: '502'
+    about: "Still `502`. People read the page, and monitoring and search engines read the number. If it said 200, your alarm would sleep through the whole night."
+  - from: app-01
+    to: app-01
+    after: 2
+    kind: command
+    label: "Repair the shop"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "A friendly page is for minutes, not for days."
+  - from: laptop
+    to: front-01
+    after: 8
+    kind: command
+    label: "Visit the shop again"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01/?(\s|$)'
+    expect: '<h1>Shop'
+    about: "The sorry page disappears by itself."

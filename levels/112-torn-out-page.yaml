@@ -1,0 +1,114 @@
+id: 112-torn-out-page
+title: "The torn-out page"
+topic: "edited logs, comparing two witnesses"
+skills: [logs, troubleshooting]
+proves: "Notices that a log was edited, by comparing it with another one"
+brief: >
+  The log of app-01 shows a quiet morning. But the boss swears that a customer list was opened at five past nine. front-01 stands in front of app-01 and keeps a log of its own. Two witnesses, one story?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/front.log: |
+        09:01:10 10.10.0.31 "GET /" 200
+        09:02:41 10.10.0.31 "GET /tea" 200
+        09:04:05 10.10.0.66 "GET /login" 200
+        09:04:09 10.10.0.66 "GET /admin" 200
+        09:04:31 10.10.0.66 "GET /admin/users" 200
+        09:05:02 10.10.0.66 "GET /admin/delete-log" 200
+        09:06:15 10.10.0.31 "GET /cake" 200
+        09:07:30 10.10.0.31 "GET /" 200
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/app.log: |
+        09:01:10 10.10.0.31 "GET /" 200
+        09:02:41 10.10.0.31 "GET /tea" 200
+        09:04:05 10.10.0.66 "GET /login" 200
+        09:06:15 10.10.0.31 "GET /cake" 200
+        09:07:30 10.10.0.31 "GET /" 200
+  - id: vault-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Hear the first witness"
+    command: "cat /srv/app.log"
+    match: '(cat|less|tail|head)\b.*app\.log'
+    expect: '/cake'
+    about: "Tea, cake and one login. A quiet morning."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Count its lines"
+    command: "wc -l /srv/app.log"
+    match: 'wc\b.*app\.log'
+    expect: '5'
+    about: "Five."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Count the other"
+    command: "wc -l /srv/front.log"
+    match: 'wc\b.*front\.log'
+    expect: '8'
+    about: "Eight! Every request passes front-01 on its way to app-01. Three got lost between the two, or somebody lost them on purpose."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Fetch the first witness"
+    command: "scp app-01:/srv/app.log /tmp/app.log"
+    match: '^scp\b.*app-01:/srv/app\.log'
+    about: "Work on a copy, and never on the original."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Compare them"
+    command: "diff /tmp/app.log /srv/front.log"
+    match: 'diff\b.*app\.log.*front\.log|diff\b.*front\.log.*app\.log'
+    expect: 'delete-log'
+    about: "Lines with `>` are only in the second file. Three visits to /admin by 10.10.0.66. The last one says it all: delete-log."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Follow the stranger"
+    command: "grep 10.10.0.66 /srv/front.log"
+    match: 'grep\b.*10\.10\.0\.66.*front\.log'
+    expect: '/admin/users'
+    about: "In at 09:04:05, admin four seconds later, traces wiped within a minute. That was planned."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Seal the evidence"
+    command: "sha256sum /srv/front.log"
+    match: 'sha256sum\b.*front\.log'
+    expect: '[0-9a-f]{64}'
+    about: "Write this number down on paper. If anybody changes the file later, the number won't fit any more."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Keep a copy elsewhere"
+    command: "scp /srv/front.log vault-01:/tmp/front.log"
+    match: '^scp\b.*front\.log\s+vault-01:'
+    about: "The lesson: a burglar deletes the logs of the house they're in. So send all logs to another machine at once, where that house's keys don't fit."

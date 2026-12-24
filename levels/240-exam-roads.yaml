@@ -1,0 +1,96 @@
+id: 240-exam-roads
+title: "Exam: the roads"
+topic: "three routing faults without hints"
+skills: [routing, troubleshooting]
+proves: "Finds and repairs routing faults without help"
+brief: >
+  **The complaint:** "Nobody can reach the archive at 10.30.0.31." Between you and it stand two routers. You know nothing else.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: middle, name: middle, subnet: 10.20.0.0/24 }
+  - { id: archive, name: archive, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, middle: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { default: none }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { middle: 10.20.0.30, archive: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { default: none }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { archive: 10.30.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: none }
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Confirm the complaint"
+    command: "ping -c 1 -W 2 10.30.0.31"
+    match: '^(ping|curl|traceroute)\b.*10\.30\.0\.31'
+    fails: true
+    about: "Never start with somebody else's description."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Ask the first router"
+    command: "ip route"
+    match: '^ip\s+r'
+    expect: '10\.20\.0\.0/24'
+    about: "Does it know the way to 10.30.0.0/24?"
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Give it what’s missing"
+    command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.30\.0\.\S+\s+via\s+10\.20\.0\.30'
+    about: "The next stop is gw-02."
+  - from: gw-02
+    to: gw-02
+    kind: command
+    label: "Give the second router the way back"
+    command: "sudo ip route add 10.10.0.0/24 via 10.20.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+(10\.10\.0\.\S+|default)\s+via\s+10\.20\.0\.20'
+    go: ["ssh gw-01","ssh 10.20.0.30"]
+    about: "Answers need a road, too."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "And the archive itself"
+    command: "sudo ip route add 10.10.0.0/24 via 10.30.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+(10\.10\.0\.\S+|default)\s+via\s+10\.30\.0\.20'
+    go: ["ssh gw-01","ssh 10.20.0.30","ssh 10.30.0.31"]
+    about: "Who does it hand its answers to?"
+  - from: laptop
+    to: files-01
+    after: 5
+    kind: command
+    label: "Show that it works"
+    command: "curl -m 3 http://10.30.0.31/"
+    match: '^curl\b.*10\.30\.0\.31'
+    expect: 'Hello from files-01'
+    about: "One missing line on each of three machines."
+  - from: laptop
+    to: files-01
+    after: 5
+    kind: command
+    label: "Show the whole way"
+    command: "traceroute -n -w 1 10.30.0.31"
+    match: '^traceroute\b.*10\.30\.0\.31'
+    expect: '10\.10\.0\.20[\s\S]*10\.20\.0\.30[\s\S]*10\.30\.0\.31'
+    about: "Two routers, then the goal. Passed!"

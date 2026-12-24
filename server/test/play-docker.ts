@@ -4,7 +4,7 @@
 // Types every task's command into the terminal and checks that the game notices it.
 import { resolve } from 'node:path';
 import { WebSocket } from 'ws';
-import { goalsIn, nodeGoals } from '../../shared/goals.ts';
+import { goalsIn, nodeGoals, unlocked } from '../../shared/goals.ts';
 import type { ClientMsg, ServerMsg, ShellInfo } from '../../shared/protocol.ts';
 import { loadLevels } from '../src/level.ts';
 import { plainText } from '../src/shellTap.ts';
@@ -22,7 +22,7 @@ ws.on('message', (d) => {
   if (m.type === 'level-loading') { level = ''; if (m.error) console.log('LOAD ERROR', m.error); }
   if (m.type === 'shells') { shells = m.shells; prompts++; }
   if (m.type === 'term') screen += m.text;
-  hit(goalsIn(targets, m));
+  hit(unlocked(targets, goalsIn(targets, m), [...reached]));
 });
 const until = async (ok: () => boolean, ms: number) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) if (ok()) return true;
@@ -40,14 +40,14 @@ for (const l of levels) {
   console.log(`${l.id} (ready in ${((Date.now() - t0) / 1000).toFixed(1)}s), done at start: [${[...reached]}]`);
   for (const [i, t] of targets.entries()) {
     const go = t.from === 'laptop' ? [] : t.go ?? [`ssh ${t.from}`];
-    for (const g of go) { type(g); const to = g.split(' ').at(-1)!; await until(() => here() === to, 8000); }
+    for (const g of go) { type(g); const to = g.split(' ').at(-1)!; if (!(await until(() => here() === to, 8000))) { type(g); await until(() => here() === to, 8000); } }
     type(t.command!);
     let ok = await until(() => reached.has(i), 9000);
     // Round robin and health checks can need another try, as for a player.
     if (!ok) { type(t.command!); ok = await until(() => reached.has(i), 5000); }
     if (!ok) failed++;
     console.log(`  ${ok ? '✔' : '✖'} ${i + 1}. ${t.label}${ok ? '' : `\n     on ${here()}: ${plainText(screen).slice(0, 700)}`}`);
-    if (/^psql(?!.*-c)/.test(t.command!)) { await until(() => /=> $/.test(plainText(screen)), 3000); type('\\q'); await new Promise((r) => setTimeout(r, 300)); }
+    if (/^psql(?!.*-[cf])/.test(t.command!)) { await until(() => /=> $/.test(plainText(screen)), 3000); type('\\q'); await new Promise((r) => setTimeout(r, 300)); }
     if (t.kind === 'connect' || !t.kind) await until(() => /[$#] $/.test(plainText(screen)), 3000);
     for (let n = 0; (shells[0]?.chain.length ?? 1) > 1 && n < 5; n++) { const len = shells[0].chain.length; type('exit'); await until(() => shells[0].chain.length < len, 4000); }
   }

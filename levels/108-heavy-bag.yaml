@@ -1,0 +1,106 @@
+id: 108-heavy-bag
+title: "The heavy bag"
+topic: "flow logs, data volume, exfiltration"
+skills: [logs, packets, firewalls]
+proves: "Finds stolen data by looking at how much leaves the network, where to and when"
+brief: >
+  The firewall saw nothing special: only normal, encrypted HTTPS. You can't look into it, but you can weigh it. gw-01 has written down who sent how much to whom. The columns in /srv/flows.txt: time, from, to, port, bytes sent.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/flows.txt: |
+        02:10 10.10.0.66 10.99.0.13 443 52428800
+        02:15 10.10.0.66 10.99.0.13 443 52430111
+        02:20 10.10.0.66 10.99.0.13 443 52431422
+        02:25 10.10.0.66 10.99.0.13 443 52432733
+        02:30 10.10.0.66 10.99.0.13 443 52434044
+        02:35 10.10.0.66 10.99.0.13 443 52435355
+        02:40 10.10.0.66 10.99.0.13 443 52436666
+        02:45 10.10.0.66 10.99.0.13 443 52437977
+        09:12 10.10.0.31 10.90.0.5 443 48210
+        09:40 10.10.0.42 10.90.0.5 443 51877
+        10:05 10.10.0.31 10.90.0.8 443 120400
+        11:20 10.10.0.66 10.90.0.5 443 39020
+        13:45 10.10.0.42 10.90.0.8 443 98230
+        15:10 10.10.0.66 10.90.0.8 443 45100
+        16:30 10.10.0.31 10.90.0.5 443 61090
+  - id: pc-06
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look at some lines"
+    command: "tail -n 5 /srv/flows.txt"
+    match: '(tail|head|cat|less)\b.*flows\.txt'
+    expect: '443'
+    about: "No content, only the outside of the envelopes. This is called *flow data*, and most routers can write it."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Weigh everything"
+    command: "awk '{s += $5} END {print s}' /srv/flows.txt"
+    match: 'awk\b.*\+=.*flows\.txt'
+    expect: '^4\d{8}\s*$'
+    about: "`s` grows by column 5 on each line, and `END` prints the sum: more than 400 million bytes. For an office that sends some orders?"
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Weigh by destination"
+    command: "awk '{s[$3] += $5} END {for (k in s) print s[k], k}' /srv/flows.txt | sort -rn"
+    match: 'awk\b.*\[\$3\].*flows\.txt'
+    expect: '^\s*4\d{8} 10\.99\.0\.13'
+    about: "One sum for each destination. 10.99.0.13 got a thousand times more than the others."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Find the sender and the time"
+    command: "grep 10.99.0.13 /srv/flows.txt"
+    match: 'grep\b.*10\.99\.0\.13.*flows\.txt'
+    expect: '02:\d\d 10\.10\.0\.66'
+    about: "Always 10.10.0.66, every five minutes, between 2 and 3 in the morning, in pieces of 50 MB. No person works like this."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Compare with its days"
+    command: "grep '10.10.0.66 10.90' /srv/flows.txt"
+    match: 'grep\b.*10\.10\.0\.66.*flows\.txt'
+    expect: '11:20'
+    about: "During the day, this computer looks innocent. Its owner probably knows nothing."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Close the way out"
+    command: "sudo iptables -A FORWARD -d 10.99.0.13 -j DROP"
+    match: 'iptables\b.*FORWARD.*10\.99\.0\.13.*(DROP|REJECT)'
+    about: "First stop the loss, for the whole office: perhaps there's a second computer."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Set the computer aside"
+    command: "sudo iptables -A FORWARD -s 10.10.0.66 -j DROP"
+    match: 'iptables\b.*FORWARD.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "No way out at all until it has been examined. Don't switch it off: the traces in its memory would be gone."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Write down what you know"
+    command: "grep -c 10.99.0.13 /srv/flows.txt"
+    match: 'grep\b.*-c.*flows\.txt'
+    expect: '^8\s*$'
+    about: "8 times 50 MB: 400 MB have left. Next questions: what is that big, and who must be told? In many countries, the law gives you 72 hours for that."

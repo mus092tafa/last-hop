@@ -1,0 +1,93 @@
+id: 36-plan-b
+title: "Plan B"
+topic: redundant gateways, failover in both directions
+skills: [routing, troubleshooting]
+proves: Moves traffic to a second gateway when the first one fails, on both ends
+brief: >
+  Two routers lead to the branch office, so one may fail. Today gw-01 did, in the nastiest way: it still answers when you ping it. Move everything to gw-02.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: branch, name: branch, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, branch: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall: { policy: { FORWARD: DROP } }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.21, branch: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { branch: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Notice the outage"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    fails: true
+    about: "web-01 in the branch office doesn't answer."
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Ask the router how it feels"
+    command: "ping -c 2 10.10.0.20"
+    match: '^ping\b.*10\.10\.0\.20'
+    expect: '\b0% packet loss'
+    about: "gw-01 answers. Careful: this only proves that the router is *there*, not that it passes anything on."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look past it"
+    command: "traceroute -n -w 1 -m 3 10.20.0.30"
+    match: '^traceroute\b.*10\.20'
+    expect: '^\s*1\s+10\.10\.0\.20'
+    about: "The first hop answers, then nothing. The packets get as far as gw-01 and no further."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Switch to the second router"
+    command: "sudo ip route replace default via 10.10.0.21"
+    match: 'ip\s+r\w*\s+(replace|change)\s+default\s+via\s+10\.10\.0\.21'
+    about: "gw-02 stands ready at 10.10.0.21."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Be patient with the result"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    fails: true
+    about: "Still nothing! Your packets arrive through gw-02 now. Where do the answers go?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Switch the other end too"
+    command: "sudo ip route replace default via 10.20.0.21"
+    match: 'ip\s+r\w*\s+(replace|change)\s+default\s+via\s+10\.20\.0\.21'
+    go: ["ssh gw-02","ssh web-01"]
+    about: "web-01 still sends its answers to gw-01. Reach it from gw-02, which is its neighbour."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Celebrate"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from web-01'
+    about: "Both directions use gw-02. Real networks do this in a second: two routers share one address and one takes over (VRRP)."

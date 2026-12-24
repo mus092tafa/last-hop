@@ -1,0 +1,88 @@
+id: 144-in-your-language
+title: "In your language"
+topic: "Accept-Language, content negotiation, Vary"
+skills: [http]
+proves: "Serves the same address in several languages, by reading request headers"
+brief: >
+  The same address, and still a guest from Berlin reads German and one from London reads English. Nobody clicked on a flag. Every browser whispers something along with each request, and most people never notice.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / {
+                if ($http_accept_language ~ ^de) { return 200 "<h1>Willkommen</h1>\n"; }
+                return 200 "<h1>Welcome</h1>\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come as nobody in particular"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Welcome'
+    about: "English. curl doesn't whisper anything."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come from Berlin"
+    command: "curl -H 'Accept-Language: de' http://web-01/"
+    match: '^curl\b.*[Ll]anguage:\s*de'
+    expect: 'Willkommen'
+    about: "The browser sends this header by itself. It takes the language from your computer's settings."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come from Paris"
+    command: "curl -H 'Accept-Language: fr' http://web-01/"
+    match: '^curl\b.*[Ll]anguage:\s*fr'
+    expect: 'Welcome'
+    about: "No French here, so you get the general answer. It's a wish and not an order."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Teach it French"
+    command: "sudo sed -i 's#if ($http_accept_language ~ ^de)#if ($http_accept_language ~ ^fr) { return 200 \"<h1>Bienvenue</h1>\\\\n\"; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "One more line above the German one."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Come from Paris again"
+    command: "curl -H 'Accept-Language: fr' http://web-01/"
+    match: '^curl\b.*[Ll]anguage:\s*fr'
+    expect: 'Bienvenue'
+    about: "Bienvenue!"
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Warn the caches"
+    command: "sudo sed -i 's#location / {#& add_header Vary Accept-Language;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "One address with three answers! A cache on the way would keep the first one for everybody. `Vary` says: \"This answer depends on the language.\""
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the warning"
+    command: "curl -i -H 'Accept-Language: de' http://web-01/"
+    match: '^curl\b.*-\w*[iIv].*web-01'
+    expect: 'Vary: Accept-Language'
+    about: "Willkommen, and `Vary: Accept-Language`. Always offer a language switch as well: people travel, and use other people's computers."

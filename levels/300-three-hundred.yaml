@@ -1,0 +1,148 @@
+id: 300-three-hundred
+title: "Level three hundred"
+topic: "a complete outage across six machines"
+skills: [troubleshooting, dns, routing, firewalls, http, data]
+proves: "Repairs an outage with six faults across six machines"
+brief: >
+  There was a power cut last night. *Everything* came back, but nothing as it was. shop.lab should lead to front-01 (10.10.0.20), from there to app-01 (10.30.0.31) by way of the router gw-01, and the store is cache-01 (10.30.0.41). Six machines, six faults. You can do this by now. Really.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+  - { id: inside, name: inside, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp, running: false }
+      - { name: dnsmasq, port: 53, running: false }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.30.0.31;
+            }
+        }
+    routes: { default: none }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { backend: 10.20.0.30, inside: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall: { policy: { FORWARD: DROP } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { inside: 10.30.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 503 "maintenance\n"; }
+        }
+    routes: { 10.20.0.0/24: 10.30.0.30 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { inside: 10.30.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+    firewall: { drop: [6379] }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: dns
+    to: dns
+    kind: command
+    label: "1: The phone book is asleep"
+    command: "sudo systemctl start dnsmasq"
+    match: 'systemctl\s+(re)?start\s+dnsmasq'
+    about: "Without names, nothing begins."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "2: So is the reception"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Connection refused, as you know by now, means: nobody at home."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "3: It doesn’t know the way"
+    command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
+    match: 'ip\s+r\w*\s+(add|replace)\s+(10\.30\.0\.\S+|default)\s+via\s+10\.20\.0\.30'
+    about: "The route was only typed in by hand, and never saved. A restart forgets such things."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "4: The router lets nobody pass"
+    command: "sudo iptables -P FORWARD ACCEPT"
+    match: 'iptables\b.*(FORWARD).*ACCEPT'
+    go: ["ssh front-01","ssh 10.20.0.30"]
+    about: "Closed by default, and the permissions were lost in the restart. (Tomorrow: proper rules, and save them.)"
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "See how far you’ve got"
+    command: "curl -s http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'maintenance'
+    about: "\"maintenance\": the whole road is open, from the name to the innermost machine! Now only the last one is still dreaming."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "5: Still in maintenance"
+    command: "sudo sed -i 's/return 503 \"maintenance/return 200 \"The shop is open/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh 10.20.0.30","ssh 10.30.0.31"]
+    about: "Somebody put it into maintenance before the power cut, and the note survived."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "6: The store is locked"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    go: ["ssh front-01","ssh 10.20.0.30","ssh 10.30.0.41"]
+    about: "The quiet fault again, the one no customer reports."
+  - from: app-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Check the inside"
+    command: "redis-cli -h 10.30.0.41 ping"
+    match: '^(redis-cli|nc)\b.*10\.30\.0\.41'
+    expect: 'PONG|open|succeeded'
+    go: ["ssh front-01","ssh 10.20.0.30","ssh 10.30.0.31"]
+    about: "PONG."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Open the shop"
+    command: "curl -s http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'The shop is open'
+    about: "**The shop is open.** In level 1 you sent your first ping. Today you brought back six machines after a power cut, and knew *why* at each step. That's what this was all about."

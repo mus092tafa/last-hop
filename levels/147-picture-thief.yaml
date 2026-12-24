@@ -1,0 +1,92 @@
+id: 147-picture-thief
+title: "The picture thief"
+topic: "Referer, hotlinking, what a header can prove"
+skills: [http, logs]
+proves: "Finds hotlinking in the logs and limits it with the Referer header"
+brief: >
+  Our traffic has doubled, and our sales haven't. Another website shows our lovely cake photo to its visitors, but doesn't copy it. It simply points to ours, and we pay for each view.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            location /photos/ {
+            }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/photos/cake.txt: |
+        (a wonderful photo of a cake)
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at the photo in our shop"
+    command: "curl -H 'Referer: http://shop.lab/' http://web-01/photos/cake.txt"
+    match: '^curl\b.*shop\.lab.*photos/cake'
+    expect: 'wonderful'
+    about: "The `Referer` header says: \"I come from this page.\" Browsers send it by themselves."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at it on the other site"
+    command: "curl -H 'Referer: http://cheap-cakes.lab/' http://web-01/photos/cake.txt"
+    match: '^curl\b.*cheap-cakes.*photos/cake'
+    expect: 'wonderful'
+    about: "The same photo from our server, on somebody else's page."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See it in the log"
+    command: "tail -n 5 /var/log/nginx/access.log"
+    match: '(tail|cat|grep|less)\b.*access\.log'
+    expect: 'photos/cake'
+    about: "We're looking for the guests of others. nginx can write the page they come from, right after the size."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Send the guests of others away"
+    command: "sudo sed -i 's#location /photos/ {#& if ($http_referer ~ cheap-cakes) { return 403 \"Please bake your own cakes\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Some people show a different picture instead. Be kind."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Try it on the other site"
+    command: "curl -H 'Referer: http://cheap-cakes.lab/' http://web-01/photos/cake.txt"
+    match: '^curl\b.*cheap-cakes.*photos/cake'
+    expect: 'bake your own'
+    about: "No photo."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Try it in our shop"
+    command: "curl -H 'Referer: http://shop.lab/' http://web-01/photos/cake.txt"
+    match: '^curl\b.*shop\.lab.*photos/cake'
+    expect: 'wonderful'
+    about: "Our own guests see it."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Come without saying where from"
+    command: "curl http://web-01/photos/cake.txt"
+    match: '^curl\b(?!.*Referer).*photos/cake'
+    expect: 'wonderful'
+    about: "Works, too, and has to: many browsers hide it, for privacy. And anybody can write anything into this header, as you just did. So it's good against lazy websites, but it's no lock for secrets."

@@ -1,0 +1,99 @@
+id: 73-notes-to-the-browser
+title: "Notes to the browser"
+topic: "security headers, clickjacking, nosniff"
+skills: [http]
+proves: "Sets security headers and checks that every page really sends them"
+brief: >
+  Browsers can protect your visitors from several tricks, but only if your site asks for it. It does so with headers: short notes that travel with each page. Our bank sends none.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / {
+                return 200 "<h1>Bank</h1>\n";
+            }
+            location /transfer {
+                add_header Cache-Control no-store;
+                return 200 "<h1>Send money</h1>\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the headers"
+    command: "curl -i http://web-01/"
+    match: '^curl\b.*-\w*[iI].*web-01'
+    expect: '200 OK'
+    about: "No protection here. Another site could show this page in an invisible frame, on top of a \"Win a prize\" button. You click the prize, and you really click in your bank. That's *clickjacking*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write two notes"
+    command: "sudo sed -i 's/listen 80;/listen 80; add_header X-Frame-Options DENY; add_header X-Content-Type-Options nosniff;/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`DENY`: nobody may put us in a frame. `nosniff`: believe the type we tell you, and don't guess that a picture is really a program."
+  - from: web-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the front page"
+    command: "curl -i http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'X-Frame-Options: DENY'
+    about: "Both notes are there. Most people stop here."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Check the page that matters"
+    command: "curl -i http://web-01/transfer"
+    match: '^curl\b.*web-01/transfer'
+    expect: 'no-store'
+    about: "They're missing! This `location` has an `add_header` of its own, and then nginx forgets all those from outside. One of its most famous traps."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Write them here as well"
+    command: "sudo sed -i 's/add_header Cache-Control no-store;/& add_header X-Frame-Options DENY; add_header X-Content-Type-Options nosniff;/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Repeat them inside. Big sites keep them in one file and include it everywhere."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Test and reload again"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "Once more."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check it again"
+    command: "curl -i http://web-01/transfer"
+    match: '^curl\b.*web-01/transfer'
+    expect: 'X-Frame-Options: DENY'
+    about: "Protected. Test the pages that matter, not only the first one."

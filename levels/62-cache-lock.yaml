@@ -1,0 +1,97 @@
+id: 62-cache-lock
+title: "The open safe"
+topic: "Redis without a password, secrets in a cache"
+skills: [data, firewalls]
+proves: "Secures a Redis cache with a password and limits who can reach it"
+brief: >
+  app-01 keeps the sessions of all customers in Redis on cache-01. It's fast and simple, and it has no password. Thousands of such safes stand open on the internet. Close this one.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis-server, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Save a session"
+    command: "redis-cli -h cache-01 set session:42 alex"
+    match: '^redis-cli\b.*set\s+session'
+    expect: '^OK'
+    about: "On app-01, do what the shop does when Alex logs in: remember who session 42 is."
+  - from: laptop
+    to: cache-01
+    kind: command
+    label: "Look inside from anywhere"
+    command: "redis-cli -h cache-01 keys '*'"
+    match: '^redis-cli\b.*keys'
+    expect: 'session:42'
+    about: "From your laptop, without any password: a list of everything. An attacker would now know every session."
+  - from: laptop
+    to: cache-01
+    kind: command
+    label: "Become somebody else"
+    command: "redis-cli -h cache-01 set session:42 admin"
+    match: '^redis-cli\b.*set\s+session:42\s+admin'
+    expect: '^OK'
+    about: "Reading is bad. Writing is worse: session 42 is an administrator now."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Set a password"
+    command: "redis-cli -h cache-01 config set requirepass paper-boat"
+    match: '^redis-cli\b.*config\s+set\s+requirepass'
+    expect: '^OK'
+    about: "On cache-01. It works at once. To keep it after a restart, it must also be in the settings file."
+  - from: laptop
+    to: cache-01
+    kind: command
+    label: "Try again without it"
+    command: "redis-cli -h cache-01 get session:42"
+    match: '^redis-cli\b.*get\s+session'
+    expect: 'NOAUTH'
+    about: "`NOAUTH`: first say who you are."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Give the app the password"
+    command: "redis-cli -h cache-01 -a paper-boat get session:42"
+    match: '^redis-cli\b.*-a\s*paper-boat.*get'
+    expect: 'admin'
+    about: "`-a` sends it. The warning is right: other users of this machine can see your command line. Programs read such secrets from a protected file."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Let in only the app"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 -s 10.10.0.20 -j ACCEPT"
+    match: 'iptables\s.*INPUT.*10\.10\.0\.20.*ACCEPT'
+    about: "A password can be guessed or leak. So add a second layer: only app-01 may connect at all."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Shut out the rest"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
+    match: 'iptables\s.*INPUT.*6379.*(DROP|REJECT)'
+    about: "First the exception, then the rule."
+  - from: laptop
+    to: cache-01
+    port: 6379
+    kind: timeout
+    label: "Knock from your laptop"
+    command: "nc -zv -w 3 cache-01 6379"
+    about: "You can't even ask for the password any more. Two layers: that's called defence in depth."

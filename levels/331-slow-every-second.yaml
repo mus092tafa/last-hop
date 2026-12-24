@@ -1,0 +1,107 @@
+id: 331-slow-every-second
+title: "Ticket 19: every second click takes two seconds"
+topic: "a dead server behind a proxy, hidden by retries"
+skills: [troubleshooting, scaling, firewalls]
+proves: "Finds a dead server that the proxy silently works around"
+brief: >
+  **Ticket:** "The shop's always right in the end, but sometimes it hesitates." No errors, no bad codes. Whoever only watches for errors sees a healthy shop here.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream shop {
+            server 10.20.0.31 max_fails=0;
+            server 10.20.0.32 max_fails=0;
+        }
+        
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://shop;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Shop\n"; }
+        }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Shop\n"; }
+        }
+    firewall: { drop: [80] }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Stop the time"
+    command: "curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' http://front-01/; curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' http://front-01/"
+    match: '^curl\b.*time_total.*front-01'
+    expect: '200 [2-9]\.'
+    about: "Both 200. But one takes over two seconds."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "What does the reception write?"
+    command: "sudo tail -n 1 /var/log/nginx/error.log"
+    match: 'error\.log'
+    expect: '10\.20\.0\.32'
+    about: "`timed out`, and the address: 10.20.0.32. It tries the dead one, waits, and *then* quietly asks the other. Helpful, and that's why nobody noticed."
+  - from: front-01
+    to: app-02
+    kind: command
+    label: "Check it yourself"
+    command: "nc -zv -w 2 10.20.0.32 80"
+    match: '^(nc|curl)\b.*(10\.20\.0\.32|app-02)'
+    fails: true
+    about: "Silence: a firewall."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "Open it"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    go: ["ssh front-01","ssh app-02"]
+    about: "It was half a shop, for weeks."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl -s -o /dev/null -w '%{time_total}\\n' http://front-01/; curl -s -o /dev/null -w '%{time_total}\\n' http://front-01/"
+    match: '^curl\b.*time_total.*front-01'
+    expect: '^0\.\d+\s+0\.\d+'
+    about: "Both fast. Systems that repair themselves need somebody who asks *how often* they do it."

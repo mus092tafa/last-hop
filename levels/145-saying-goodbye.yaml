@@ -1,0 +1,93 @@
+id: 145-saying-goodbye
+title: "Saying goodbye"
+topic: "API versions, deprecation, 410 Gone"
+skills: [http, logs]
+proves: "Retires an old API version step by step, without surprising its users"
+brief: >
+  Version 2 of our price list is out. Version 1 could go, and nobody would miss it. Really nobody? Whoever switches things off without looking gets angry phone calls. There's a polite way.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type application/json;
+            location /v1/prices { return 200 "{\"tea\": 4}\n"; }
+            location /v2/prices { return 200 "{\"tea\": {\"price\": 4, \"currency\": \"EUR\"}}\n"; }
+        }
+  - id: partner-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See the new version"
+    command: "curl http://web-01/v2/prices"
+    match: '^curl\b.*/v2/prices'
+    expect: 'currency'
+    about: "The price is now a small object. A program that expects a plain number would stumble. That's why it got a new address."
+  - from: partner-01
+    to: web-01
+    kind: command
+    label: "Be a forgotten partner"
+    command: "curl -A 'partner-shop/1.0' http://web-01/v1/prices"
+    match: '^curl\b.*/v1/prices'
+    expect: '"tea": 4'
+    about: "A partner built this in three years ago. The person who knew about it has left."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who still uses the old one?"
+    command: "grep '/v1/' /var/log/nginx/access.log"
+    match: 'grep\b.*v1.*access\.log'
+    expect: 'partner-shop'
+    about: "10.10.0.70, `partner-shop/1.0`. Now you know whom to call."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Announce the end"
+    command: "sudo sed -i 's#location /v1/prices {#& add_header Deprecation true; add_header Sunset \"Thu, 31 Dec 2026 23:59:59 GMT\";#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`Sunset` is a header with the last day. Good programs write a warning into their log when they see it."
+  - from: partner-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Read the announcement"
+    command: "curl -i http://web-01/v1/prices"
+    match: '^curl\b.*-\w*[iIv].*/v1/prices'
+    expect: 'Sunset: Thu, 31 Dec 2026'
+    about: "It still works, and the date comes along."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Switch it off"
+    command: "sudo sed -i '/location .v1/s#return 200 .*#return 410 \"Please use /v2/prices\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Let's say the day has come, and the log has been quiet for weeks."
+  - from: partner-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Come too late"
+    command: "curl -i http://web-01/v1/prices"
+    match: '^curl\b.*/v1/prices'
+    expect: '410[\s\S]*v2/prices'
+    about: "`410 Gone`: it was here, it's gone on purpose, and this is where to go now. A bare 404 would have cost somebody an afternoon."

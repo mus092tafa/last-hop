@@ -1,0 +1,79 @@
+id: 198-creme-brulee
+title: "CrÃ¨me brÃ»lÃ©e"
+topic: "character sets, UTF-8, Content-Type"
+skills: [http, troubleshooting]
+proves: "Fixes broken accents by declaring the right character set"
+brief: >
+  The menu says "CrÃ¨me brÃ»lÃ©e", and guests are laughing. The file is fine! Computers only send numbers. Somebody has to say which alphabet they belong to, and nobody did.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+        }
+      /var/www/shop/menu.html: |
+        <p>Crème brûlée 6</p>
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at the menu"
+    command: "curl http://web-01/menu.html"
+    match: '^curl\b.*menu\.html'
+    expect: 'Cr.+me'
+    about: "Your terminal shows it correctly, because it always assumes UTF-8. A browser is more careful, and *asks*."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "What does the server say about it?"
+    command: "curl -I http://web-01/menu.html"
+    match: '^curl\b.*-\w*[Ii].*menu\.html'
+    expect: 'Content-Type: text/html\s'
+    about: "`Content-Type: text/html`, and nothing more. The browser has to guess the alphabet, and picks an old one."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Why two strange characters?"
+    command: "printf è | wc -c"
+    match: 'printf\b.*è.*wc\s+-c'
+    expect: '^\s*2\s*$'
+    about: "2. In UTF-8, an `è` consists of *two* bytes. The old alphabet reads each byte as a character of its own: `Ã` and `¨`."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "And an ordinary e?"
+    command: "printf e | wc -c"
+    match: 'printf\s+.?e.?\s*\|\s*wc\s+-c'
+    expect: '^\s*1\s*$'
+    about: "1. That's why English pages never notice the mistake, and it always hits the others."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Say it"
+    command: "sudo sed -i 's/listen 80;/& charset utf-8;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "One line for the whole website."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Look again"
+    command: "curl -I http://web-01/menu.html"
+    match: '^curl\b.*-\w*[Ii].*menu\.html'
+    expect: 'charset=utf-8'
+    about: "`charset=utf-8`. No more guessing. If you see `Ã` anywhere, you now know at once: UTF-8 that was read with the wrong alphabet."

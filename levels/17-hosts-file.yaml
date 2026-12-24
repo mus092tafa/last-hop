@@ -1,0 +1,116 @@
+id: 17-hosts-file
+title: "The note on your desk"
+topic: /etc/hosts, getent, name lookup order
+skills: [dns, troubleshooting]
+proves: Finds and repairs a wrong entry in /etc/hosts that DNS tools do not show
+brief: >
+  Everybody else sees the new shop. You still get the old one, and DNS swears it gives you the right address. Somewhere on your own laptop, a forgotten note says otherwise.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, hosts: { shop.lab: 10.10.0.21 } }
+  - id: dns
+    kind: dns
+    user: root
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: old-web
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: old-web
+    kind: command
+    label: "See the wrong shop"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'Hello from old-web'
+    about: "The page says which machine it came from. It should be web-01."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask DNS"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.20'
+    about: "First suspect: DNS. But it gives 10.10.0.20, which is web-01. So DNS is right, and still you end up elsewhere."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Ask like a program does"
+    command: "getent hosts shop.lab"
+    match: '^getent\s+(a?hosts\w*)\s+shop\.lab'
+    expect: '10\.10\.0\.21'
+    about: "`dig` always asks a DNS server. Ordinary programs first look in a file. `getent` does it their way, and gets another answer."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read the file"
+    command: "cat /etc/hosts"
+    match: '/etc/hosts'
+    expect: '10\.10\.0\.21\s+shop\.lab'
+    about: "`/etc/hosts` is a list of names and addresses that beats DNS. Somebody added a line for testing and never took it out."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write a clean copy"
+    command: "sed '/shop.lab/d' /etc/hosts > /tmp/hosts"
+    match: '/etc/hosts.*>\s*\S+'
+    about: "Don't edit an important file blindly. `sed` prints it without the lines that contain shop.lab, and `>` saves that as a new file."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check the copy"
+    command: "cat /tmp/hosts"
+    match: '^(cat|less|grep)\b.*/tmp/'
+    expect: 'localhost'
+    about: "Make sure that only the one line is gone. `localhost` and `laptop` must still be there."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Put it in place"
+    command: "sudo cp /tmp/hosts /etc/hosts"
+    match: '(cp|tee)\b.*/etc/hosts'
+    about: "The file belongs to the administrator, so this takes `sudo`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the right shop"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: 'Hello from web-01'
+    about: "The file has no opinion about shop.lab any more, so DNS decides."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Make up a name of your own"
+    command: "echo \"10.10.0.20 myshop\" | sudo tee -a /etc/hosts"
+    match: 'myshop.*(tee\s+-a|>>)'
+    about: "The file is useful too, for example to try a new server before DNS points to it. `tee -a` adds a line at the end. Without `-a` it would wipe the file."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use your name"
+    command: "curl http://myshop/"
+    match: '^curl\b.*//myshop'
+    expect: 'Hello from web-01'
+    about: "No DNS server in the world knows this name. It only works on your laptop."

@@ -1,0 +1,105 @@
+id: 60-ssh-shortcuts
+title: "Less typing"
+topic: "~/.ssh/config, ProxyJump, scp, remote commands"
+skills: [ssh]
+proves: "Sets up SSH shortcuts through a bastion, runs remote commands and copies files"
+brief: >
+  You go to wiki-01 ten times a day, always through bastion-01, always with the same long command. Write it down once, and SSH will remember it for you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bastion-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: wiki-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /var/log/nginx/access.log: |
+        10.20.0.20 - - [12/Mar/2026:09:14:02 +0000] "GET / HTTP/1.1" 200 512 "-" "Mozilla/5.0"
+        10.20.0.20 - - [12/Mar/2026:09:14:02 +0000] "GET /recipes HTTP/1.1" 200 512 "-" "Mozilla/5.0"
+        10.20.0.20 - - [12/Mar/2026:09:14:02 +0000] "GET /secret-sauce HTTP/1.1" 403 512 "-" "Mozilla/5.0"
+      /srv/recipes.txt: |
+        Pancakes: 2 eggs, 200 g flour, 300 ml milk
+
+target_connections:
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Take the long way"
+    command: "ssh -J bastion-01 wiki-01 hostname"
+    match: '^ssh\b.*-J.*wiki-01'
+    expect: '^wiki-01$'
+    about: "`-J` jumps through bastion-01. With a command at the end, SSH runs it over there, prints the answer and comes back at once."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write it down"
+    command: "printf 'Host wiki\\n  HostName wiki-01\\n  ProxyJump bastion-01\\n' >> ~/.ssh/config"
+    match: '\.ssh/config'
+    about: "`~/.ssh/config` is your own list of shortcuts. This one is called `wiki`. `>>` adds to the file; a single `>` would erase the rest."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check what you wrote"
+    command: "cat ~/.ssh/config"
+    match: '\.ssh/config'
+    expect: 'ProxyJump bastion-01'
+    about: "The shortcut, where it goes, and what to jump through."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Use the shortcut"
+    command: "ssh wiki hostname"
+    match: '^ssh\s+wiki\s'
+    expect: '^wiki-01$'
+    about: "`wiki` is no name in DNS. Only your SSH knows it."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Ask from a distance"
+    command: "ssh wiki 'tail -n 1 /var/log/nginx/access.log'"
+    match: '^ssh\s+wiki\s.*access\.log'
+    expect: 'secret-sauce'
+    about: "For one quick look you don't need to log in. The quotes keep the command together, so all of it runs on the other side."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Bring a file home"
+    command: "scp wiki:/srv/recipes.txt /tmp/"
+    match: '^scp\b.*wiki:\S*recipes'
+    about: "`scp` copies through SSH, and it knows your shortcuts too. `wiki:` in front means: over there."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read it"
+    command: "cat /tmp/recipes.txt"
+    match: '/tmp/recipes'
+    expect: 'Pancakes'
+    about: "Enjoy."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Send one back"
+    command: "echo 'Tea: 3 minutes' > /tmp/tea.txt; scp /tmp/tea.txt wiki:/tmp/"
+    match: 'scp\b.*/tmp/\S+\s+wiki:'
+    about: "The same thing the other way round."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "See that it arrived"
+    command: "ssh wiki 'cat /tmp/tea.txt'"
+    match: '^ssh\s+wiki\s.*tea'
+    expect: '3 minutes'
+    about: "No open ports on wiki-01, no extra program, no password. Everything went through SSH."

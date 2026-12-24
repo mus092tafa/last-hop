@@ -1,0 +1,116 @@
+id: 45-slow-page
+title: "\"It feels slow\""
+topic: "response times, sorting and filtering logs"
+skills: [logs, troubleshooting, http]
+proves: "Turns a vague \"it is slow\" into a page, a time and a number from the logs"
+brief: >
+  "The site is slow today." Which page? Since when? How slow? Nobody knows, but the log does: it has the time that every answer took. Turn a feeling into a fact.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /var/log/shop/times.log: |
+        09:00:00 GET / 200 0.020
+        09:05:13 GET /cart 200 0.031
+        09:10:26 GET /search 200 0.042
+        09:15:39 GET /products 200 0.053
+        09:20:52 GET / 200 0.064
+        09:25:05 GET / 200 0.075
+        09:30:18 GET /cart 200 0.086
+        09:35:31 GET /search 200 0.097
+        09:40:44 GET /products 200 0.108
+        09:45:57 GET / 200 0.020
+        10:50:10 GET / 200 0.031
+        10:55:23 GET /cart 200 0.042
+        10:00:36 GET /search 200 0.053
+        10:05:49 GET /products 200 0.064
+        10:10:02 GET / 200 0.075
+        10:15:15 GET / 200 0.086
+        10:20:28 GET /cart 200 0.097
+        10:25:41 GET /search 200 0.108
+        10:30:54 GET /products 200 0.020
+        10:35:07 GET / 200 0.031
+        10:40:20 GET / 200 0.042
+        10:45:33 GET /cart 200 0.053
+        11:50:46 GET /search 200 2.840
+        11:55:59 GET /products 200 0.075
+        11:00:12 GET / 200 0.086
+        11:05:25 GET / 200 0.097
+        11:10:38 GET /cart 200 0.108
+        11:15:51 GET /search 200 2.840
+        11:20:04 GET /products 200 0.031
+        11:25:17 GET / 200 0.042
+        11:30:30 GET / 200 0.053
+        11:35:43 GET /cart 200 0.064
+        11:40:56 GET /search 200 2.840
+        11:45:09 GET /products 200 0.086
+        11:50:22 GET / 200 0.097
+        11:55:35 GET / 200 0.108
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Measure it yourself"
+    command: "curl -s -o /dev/null -w '%{time_total}\\n' http://web-01/"
+    match: '^curl\b.*time_total'
+    expect: '^0[.,]\d+'
+    about: "Never start with an opinion. curl can print how many seconds a request took. The front page is quick."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Learn the columns"
+    command: "head -n 3 /var/log/shop/times.log"
+    match: '^head\b.*times\.log'
+    expect: 'GET /'
+    about: "On web-01: time, method, page, status, and the seconds it took."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the slowest"
+    command: "sort -n -k 5 /var/log/shop/times.log | tail -n 3"
+    match: 'sort\b.*times\.log'
+    expect: '/search 200 [23]'
+    about: "`-k 5` sorts by the fifth column, `-n` by number. The slowest are at the end. See what they have in common?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Prove it is always that page"
+    command: "awk '$5 > 1 {print $3}' /var/log/shop/times.log | sort | uniq -c"
+    match: 'awk\b.*uniq\s+-c'
+    expect: '^\s*3 /search$'
+    about: "awk can filter: only lines where column 5 is more than one second. Print the page and count. Only the search is slow."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out since when"
+    command: "awk '$5 > 1 {print $1}' /var/log/shop/times.log | head -n 1"
+    match: 'awk\b.*print \$1\b.*'
+    expect: '^11:'
+    about: "The first slow answer came after eleven o'clock. Next question: what changed at eleven?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Compare with the hours before"
+    command: "grep /search /var/log/shop/times.log | cut -d: -f1 | uniq -c"
+    match: 'cut\b.*uniq\s+-c'
+    expect: ' 09$'
+    about: "`cut` takes the hour, `uniq -c` counts. The search was used before eleven too, and was quick then. So it isn't the page itself: something behind it changed."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Rule out a rush"
+    command: "cut -d: -f1 /var/log/shop/times.log | uniq -c"
+    match: 'cut\b.*times\.log.*uniq\s+-c'
+    expect: '14 11$'
+    about: "All requests per hour: about the same. So it's no rush of visitors. Now you can tell the team: \"/search takes over two seconds since eleven, with normal traffic.\" That can be solved."

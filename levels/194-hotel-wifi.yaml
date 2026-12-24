@@ -1,0 +1,104 @@
+id: 194-hotel-wifi
+title: "Hotel wifi"
+topic: "captive portals, DNS answers that lie, HTTPS as protection"
+skills: [dns, http, tls]
+proves: "Recognises a captive portal and explains why HTTPS cannot be redirected by it"
+brief: >
+  You're in a hotel, connected, with full bars. But every page looks the same: "Welcome to Hotel Lab. Please enter your room number." How does the hotel do that? And could it do worse things?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: portal-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80 default_server;
+            default_type text/html;
+            location / { return 302 http://portal.lab/welcome; }
+        }
+        
+        server {
+            listen 80;
+            server_name portal.lab;
+            default_type text/html;
+            location = /welcome { return 200 "<h1>Hotel Lab: your room number, please</h1>\n"; }
+        }
+  - id: news-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  portal.lab: 10.10.0.30
+  news.lab: 10.10.0.30
+  weather.lab: 10.10.0.30
+
+target_connections:
+  - from: laptop
+    to: portal-01
+    kind: command
+    label: "Read the news"
+    command: "curl -i http://news.lab/"
+    match: '^curl\b.*news\.lab'
+    expect: '302[\s\S]*portal\.lab/welcome'
+    about: "`302`: \"Please go to portal.lab.\" The news would never answer like that."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for the address"
+    command: "dig +short news.lab weather.lab"
+    match: '^dig\b.*(news|weather)\.lab'
+    expect: '10\.10\.0\.30'
+    about: "Both 10.10.0.30! The hotel's DNS server lies, and gives the same address for every name."
+  - from: laptop
+    to: portal-01
+    kind: command
+    label: "See where you end up"
+    command: "curl -L http://weather.lab/"
+    match: '^curl\b.*-\w*L.*(weather|news)\.lab'
+    expect: 'room number'
+    about: "The welcome page. This is a *captive portal*. Phones test for it: they fetch a tiny page whose content they know, and if something else comes back, they show the login window."
+  - from: laptop
+    to: portal-01
+    kind: command
+    label: "Try it with HTTPS"
+    command: "curl -m 3 https://news.lab/"
+    match: '^curl\b.*https://news\.lab'
+    fails: true
+    about: "It fails, luckily! The hotel can bend the way there, but it has no certificate for news.lab. So nobody can slip you a false page unnoticed."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Room 12 has paid"
+    command: "sudo sed -i 's/news.lab,10.10.0.30/news.lab,10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "Now the hotel tells you the truth."
+  - from: laptop
+    to: news-01
+    after: 5
+    kind: command
+    label: "Read the news"
+    command: "curl http://news.lab/"
+    match: '^curl\b.*news\.lab'
+    expect: 'Hello from news-01'
+    about: "There it is. If a portal doesn't appear, open a page with plain `http://`, because only those can be redirected. And if you get a certificate *warning* in a hotel, don't click it away."

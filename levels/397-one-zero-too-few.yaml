@@ -1,0 +1,63 @@
+id: 397-one-zero-too-few
+title: "Ticket 29: a tight firewall with one wrong number"
+topic: "default deny with a mistyped port"
+skills: [troubleshooting, firewalls, ports]
+proves: "Compares firewall rules with the ports that programs really use"
+brief: >
+  **Ticket:** "After yesterday's security work, the website is secure. So secure that nobody can get in." The firewall on web-01 looks tidy. Too tidy?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -i lo -j ACCEPT', '-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT', '-A INPUT -p tcp --dport 22 -j ACCEPT', '-A INPUT -p tcp --dport 8 -j ACCEPT', '-A INPUT -p tcp -j DROP'] }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See it for yourself"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "Silence."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Where is the program listening?"
+    command: "ss -ltn"
+    match: '^(sudo\s+)?ss\b'
+    expect: ':80\b'
+    about: "On port 80."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What does the doorman let through?"
+    command: "sudo iptables -S INPUT"
+    match: 'iptables\b.*-\w*[SL]'
+    expect: '--dport 8 '
+    about: "22 and... **8**. The zero is missing. Always put these two lists side by side: what's *listening*, and what's *allowed*?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Replace rule 4"
+    command: "sudo iptables -R INPUT 4 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s+-[RI]\s+INPUT.*80\b.*ACCEPT'
+    about: "In the same place, *before* the DROP."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Open. And who tests the website after security work? Whoever did the work, at once, from outside."

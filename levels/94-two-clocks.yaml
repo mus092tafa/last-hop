@@ -1,0 +1,109 @@
+id: 94-two-clocks
+title: "Two clocks"
+topic: "comparing logs, time zones, wrong clocks"
+skills: [logs, troubleshooting]
+proves: "Matches logs of several machines although their clocks disagree"
+brief: >
+  At seven minutes past two, the shop gave out errors. You have the logs of three machines, and they can't agree on what happened. Perhaps they can't agree on what time it is, either.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/web.log: |
+        12/Mar/2026:14:05:58 +0100 "GET /tea" 200
+        12/Mar/2026:14:06:40 +0100 network check from laptop
+        12/Mar/2026:14:07:12 +0100 "POST /order" 500
+        12/Mar/2026:14:07:15 +0100 "POST /order" 500
+        12/Mar/2026:14:09:30 +0100 "POST /order" 200
+  - id: db-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/db.log: |
+        2026-03-12T13:06:40Z network check from laptop
+        2026-03-12T13:07:11Z ERROR cannot write: no space left on device
+        2026-03-12T13:09:20Z old files deleted, writing again
+        2026-03-12T14:07:12Z nightly report ready
+  - id: cache-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.50 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/cache.log: |
+        13:09:40Z network check from laptop
+        13:10:05Z memory dump started, writes to db-01:/data
+        13:12:15Z memory dump stopped by admin
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the errors"
+    command: "grep ' 500' /srv/web.log"
+    match: 'grep\b.*500.*web\.log'
+    expect: '14:07:12'
+    about: "The first one was at 14:07:12."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Look at the same time"
+    command: "grep 14:07 /srv/db.log"
+    match: 'grep\b.*14:07.*db\.log'
+    expect: 'nightly report'
+    about: "\"nightly report ready\". Harmless. A dead end?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the small print"
+    command: "head -n 1 /srv/web.log"
+    match: '(head|cat|less|tail)\b.*web\.log'
+    expect: '\+0100'
+    about: "`+0100`: this clock is one hour ahead of world time (UTC). db-01 writes a `Z`, which means UTC. So 14:07 here is 13:07 there."
+  - from: db-01
+    to: db-01
+    kind: command
+    label: "Look one hour earlier"
+    command: "grep 13:07 /srv/db.log"
+    match: 'grep\b.*13:07.*db\.log'
+    expect: 'no space left'
+    about: "\"No space left on device\", one second before the shop's error. That's the reason. But who filled the disk?"
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Ask the third machine"
+    command: "cat /srv/cache.log"
+    match: '(cat|less|head|tail)\b.*cache\.log'
+    expect: 'memory dump started'
+    about: "A memory dump that writes to db-01! But it started at 13:10:05, *after* the error. So it can't be the reason. Or can it?"
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Compare the clocks"
+    command: "grep check /srv/cache.log"
+    match: 'grep\b.*check.*cache\.log'
+    expect: '13:09:40'
+    about: "One event is in all three logs: the network check. web-01 says 14:06:40, db-01 says 13:06:40, and here it's 13:09:40. This clock is three minutes fast!"
+  - from: db-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Tell the true story"
+    command: "grep -v report /srv/db.log"
+    match: '(grep|cat|less)\b.*db\.log'
+    expect: 'no space left[\s\S]*writing again'
+    about: "13:07:05 the dump starts (13:10:05 minus 3 minutes). 13:07:11 the disk is full. 13:07:12 the shop fails. 13:09:15 an admin stops the dump, and 13:09:20 the database works again. Now everything fits. Let all machines use UTC, and let NTP set their clocks."

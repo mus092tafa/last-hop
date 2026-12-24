@@ -1,0 +1,78 @@
+id: 258-emergency-switch
+title: "The emergency switch"
+topic: "feature flags, kill switches, gradual release"
+skills: [data, scaling]
+proves: "Switches features on and off without a new release"
+brief: >
+  The new checkout goes live today. If it's broken, how long until it's gone again? Build the old version, test it, roll it out: 40 minutes. In a factory, next to each machine, there's a red button. Let's build one.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Build the switch: off"
+    command: "redis-cli -h cache-01 set flag:new-checkout 0"
+    match: '^redis-cli\b.*set\s+flag:new-checkout\s+0'
+    expect: 'OK'
+    about: "The new program is *already* on all servers, but asleep. Before every sale it looks here: 0 means the old way."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Turn it up a little"
+    command: "redis-cli -h cache-01 set flag:new-checkout 10"
+    match: '^redis-cli\b.*set\s+flag:new-checkout\s+10\b'
+    expect: 'OK'
+    about: "Not just on and off: 10 percent. If something's wrong, it hits few."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Does customer 1207 see it?"
+    command: "echo $((1207 % 100))"
+    match: 'echo\b.*1207\s*%\s*100'
+    expect: '^7\b'
+    about: "7, and that's less than 10: yes. Tomorrow, 1207 is still 7. So nobody jumps back and forth between old and new."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "And customer 1258?"
+    command: "echo $((1258 % 100))"
+    match: 'echo\b.*1258\s*%\s*100'
+    expect: '^58\b'
+    about: "58: still the old one. Their turn comes when the dial goes above 58."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Something’s burning: press the button"
+    command: "redis-cli -h cache-01 set flag:new-checkout 0"
+    match: '^redis-cli\b.*set\s+flag:new-checkout\s+0\b'
+    expect: 'OK'
+    about: "One second, and not 40 minutes. No release, no meeting. *Then* you look for the fault, in peace."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "And if the switch itself is gone?"
+    command: "redis-cli -h cache-01 del flag:new-checkout; redis-cli -h cache-01 get flag:new-checkout"
+    match: 'redis-cli\b.*del\s+flag:new-checkout'
+    expect: 'nil'
+    about: "`(nil)`. The program must know what that means: no answer = the *old*, safe way. And throw away switches that are always on: a wall full of old buttons is dangerous as well."

@@ -1,0 +1,71 @@
+id: 399-who-asks-the-sun
+title: "Who asks the sun?"
+topic: "NTP, strata, measuring the delay to set a clock"
+skills: [packets, logs]
+proves: "Calculates the error of a clock from four time stamps"
+brief: >
+  You ask a clock on the other side of the world: "What time is it?" The answer needs a while to arrive. By then it's already wrong! And yet computers agree to within a thousandth of a second. How?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/stamps.txt: |
+        sent=1000
+        arrived_there=1550
+        left_there=1560
+        back=1110
+      /srv/servers.txt: |
+        clock-a stratum=2
+        clock-b stratum=1
+        clock-c stratum=4
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Four times were written down"
+    command: "cat /srv/stamps.txt"
+    match: 'stamps\.txt'
+    expect: 'arrived_there=1550'
+    about: "Two by *your* clock (sent, back), two by *theirs*."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "How long was the journey?"
+    command: "echo $(((1110 - 1000) - (1560 - 1550))) ms"
+    match: 'echo\b.*1110\s*-\s*1000.*1560\s*-\s*1550'
+    expect: '^100'
+    about: "110 in all, minus 10 for thinking: 100 for there *and* back. So 50 each way."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "So how wrong is your clock?"
+    command: "echo $((1550 - (1000 + 50))) ms slow"
+    match: 'echo\b.*1550\s*-'
+    expect: '^500'
+    about: "The question left at 1000 and arrived 50 later, so at 1050. Over there it was 1550. You're 500 behind."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Whom should you ask?"
+    command: "grep stratum=1 /srv/servers.txt"
+    match: 'servers\.txt'
+    expect: '^clock-b'
+    about: "*Stratum 1* is connected directly to an atomic clock or a satellite. 2 asks a 1, and 3 asks a 2. The larger the number, the more hands the time has passed through."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Put it right, but gently"
+    command: "echo 'run a little faster for a while, do not jump' | tee /tmp/gently.txt"
+    match: '(echo|printf|tee)\b.*jump'
+    expect: 'jump'
+    about: "If the clock *jumped*, some minutes would happen twice, or never. And ask several clocks: with only one, you'll never notice that it's wrong."

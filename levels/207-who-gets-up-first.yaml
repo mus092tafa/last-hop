@@ -1,0 +1,109 @@
+id: 207-who-gets-up-first
+title: "Who gets up first?"
+topic: "dependencies, start order, cold start"
+skills: [troubleshooting, data, http]
+proves: "Starts a system after a complete power cut in the right order, and checks each step"
+brief: >
+  The power was off, all night, everywhere. Now it's back, and nothing runs. If you press all the buttons at once, everything complains about everything. Somebody has to get up first. Who doesn't need anybody else?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+      /srv/needs.txt: |
+        front-01 needs app-01
+        app-01 needs cache-01
+        cache-01 needs nobody
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379, running: false }
+
+target_connections:
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Who needs whom?"
+    command: "cat /srv/needs.txt"
+    match: '(cat|less)\b.*needs\.txt'
+    expect: 'cache-01 needs nobody'
+    about: "Read it from the bottom: the one that needs *nobody* comes first. Write such a list on a good day, and print it out, because in a power cut your wiki is off, too."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Do it wrong once"
+    command: "sudo systemctl start nginx; curl -s -m 5 http://localhost/"
+    match: 'curl\b.*localhost'
+    expect: '502'
+    about: "The front runs, but says 502: nobody is behind it. If customers come now, they only see errors."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "First the cache"
+    command: "sudo systemctl start redis"
+    match: 'systemctl\s+(re)?start\s+redis'
+    go: ["ssh front-01","ssh cache-01"]
+    about: "At the very bottom."
+  - from: front-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Is it really awake?"
+    command: "redis-cli -h 10.20.0.40 ping"
+    match: '^redis-cli\b.*ping'
+    expect: 'PONG'
+    about: "`PONG`. \"Started\" doesn't mean \"ready\". Check each step before the next."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Then the app"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Now it finds its cache."
+  - from: front-01
+    to: app-01
+    after: 5
+    kind: command
+    label: "Check it, from the front"
+    command: "curl -s http://10.20.0.31/"
+    match: '^curl\b.*10\.20\.0\.31'
+    expect: 'app-01'
+    about: "It answers."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Open the shop"
+    command: "curl http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'app-01'
+    about: "All the way through. Real programs should be able to wait by themselves (\"no cache yet, I'll try again in 2 seconds\"). Then the order doesn't matter any more, and nobody has to get up at night."

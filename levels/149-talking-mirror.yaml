@@ -1,0 +1,86 @@
+id: 149-talking-mirror
+title: "The talking mirror"
+topic: "cross-site scripting (XSS), content security policy"
+skills: [http]
+proves: "Explains cross-site scripting and limits it with escaping and a content security policy"
+brief: >
+  The search page repeats what you typed: "You searched for: tea". How nice. A mirror repeats everything, though. What if what you typed isn't a word, but a program?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location = /search { return 200 "<p>You searched for: $arg_q</p>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Search for tea"
+    command: "curl 'http://web-01/search?q=tea'"
+    match: '^curl\b.*search\?q=tea'
+    expect: 'searched for: tea'
+    about: "Your word lands in the middle of the page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Search for a program"
+    command: "curl 'http://web-01/search?q=<script>steal(document.cookie)</script>'"
+    match: '^curl\b.*search\?q=.*script'
+    expect: '<p>You searched for: <script>'
+    about: "The page now contains a `<script>`, and a browser would *run* it, on our site and with our cookies. An attacker only has to send people this link. That's *XSS*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Turn suspicious searches away"
+    command: "sudo sed -i 's#location = /search {#& if ($arg_q ~ [<>]) { return 400 \"Please search for words\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "nginx can only refuse. The real cure is in the program: write `<` as `&lt;` whenever you print something that came from a visitor."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Search for a program again"
+    command: "curl 'http://web-01/search?q=<script>steal(document.cookie)</script>'"
+    match: '^curl\b.*search\?q=.*script'
+    expect: 'search for words'
+    about: "Refused."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Be a bit more clever"
+    command: "curl 'http://web-01/search?q=%3Cscript%3E'"
+    match: '^curl\b.*%3C'
+    expect: '%3Cscript'
+    about: "`%3C` is `<` in another spelling, and it slips through the filter! It's harmless here only because nginx doesn't translate it back. Lists of bad things are never complete."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Add a second wall"
+    command: "sudo sed -i 's#default_type text/html;#& add_header Content-Security-Policy \"script-src https:\" always;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "\"Dear browser, only run programs that come as files over https, and none that stand in the page itself.\" Now even a script that slips in stays silent."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the second wall"
+    command: "curl -i 'http://web-01/search?q=tea'"
+    match: '^curl\b.*-\w*[iIv].*search'
+    expect: 'Content-Security-Policy: script-src https:'
+    about: "A mistake in one place, and a net below it."

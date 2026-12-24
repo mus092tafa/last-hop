@@ -1,0 +1,69 @@
+id: 391-who-knew-what
+title: "Who knew what?"
+topic: "vector clocks, concurrent changes"
+skills: [data]
+proves: "Tells an update from a conflict without using clocks"
+brief: >
+  Two copies of a shopping list, both changed. Which one is newer? Clocks lie. A better question is: "Did the one *know about* the other's change when they made theirs?" For that, each one just counts.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: sync-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/one.txt: |
+        kim=2 sam=1 bread milk
+      /srv/two.txt: |
+        kim=2 sam=2 bread milk tea
+      /srv/three.txt: |
+        kim=3 sam=1 bread cake
+
+target_connections:
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "Compare the first two"
+    command: "cat /srv/one.txt /srv/two.txt"
+    match: 'one\.txt.*two\.txt'
+    expect: 'sam=1[\s\S]*sam=2'
+    about: "`kim=2 sam=1` and `kim=2 sam=2`. The second one knows everything the first does, *plus* one change by Sam. So it's simply newer. Take it."
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "Now two and three"
+    command: "cat /srv/two.txt /srv/three.txt"
+    match: 'two\.txt.*three\.txt'
+    expect: 'kim=2 sam=2[\s\S]*kim=3 sam=1'
+    about: "`kim=2 sam=2` against `kim=3 sam=1`. Each one has something the other doesn't know. Nobody's *newer*. That's a real conflict."
+  - from: sync-01
+    to: sync-01
+    after: 2
+    kind: command
+    label: "The lazy solution"
+    command: "tail -n 1 /srv/three.txt"
+    match: '^(tail|head|cat)\b.*\s/srv/three\.txt\s*$'
+    expect: '^kim=3'
+    about: "\"Whoever saved last wins.\" Then Sam's tea is gone, and nobody tells Sam."
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "The kind solution"
+    command: "echo 'kim=3 sam=2 bread milk tea cake' | sudo tee /srv/four.txt"
+    match: '(echo|printf|tee)\b.*four\.txt'
+    expect: 'kim=3 sam=2.*tea.*cake'
+    about: "Put both together, and take the *larger* number from each. This version knows everything."
+  - from: sync-01
+    to: sync-01
+    kind: command
+    label: "When can’t a computer do that?"
+    command: "echo 'price 5 or price 7: ask a human' | tee /tmp/ask.txt"
+    match: '(echo|printf|tee)\b.*ask'
+    expect: 'human'
+    about: "A list can be put together. Two prices can't. But the computer can *notice* the conflict and ask, instead of silently throwing one away."

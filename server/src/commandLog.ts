@@ -32,16 +32,17 @@ const OPTS_WITH_VALUE: Record<string, string> = {
   curl: 'AbCcDdEeFHhKmoPQrTtUuwXxYyz',
   wget: 'OoPaeTtUw',
   nc: 'IOPpqsTVwXx',
-  ping: 'cIiltswWQ',
+  ping: 'cIiltswWQMmpS',
   telnet: 'elnbS',
   psql: 'cdfhpUvL',
+  pg_dump: 'dfhpUtFn',
   mysql: 'hPpuDe',
   'redis-cli': 'hpanu',
   dig: 'xtpbck',
 };
 
 /** Long options whose value is the next word (curl). */
-const LONG_WITH_VALUE = new Set(['cacert', 'capath', 'cert', 'key', 'max-time', 'connect-timeout', 'resolve', 'connect-to', 'request', 'header', 'data', 'output', 'user', 'write-out', 'user-agent', 'proxy']);
+const LONG_WITH_VALUE = new Set(['cacert', 'capath', 'cert', 'key', 'max-time', 'connect-timeout', 'resolve', 'connect-to', 'request', 'header', 'data', 'output', 'user', 'write-out', 'user-agent', 'proxy', 'socks5', 'socks5-hostname', 'etag-save', 'etag-compare', 'max-redirs', 'cookie', 'cookie-jar', 'range', 'tls-max']);
 
 function positional(args: string[], tool: string): { pos: string[]; flags: Map<string, string> } {
   const withValue = OPTS_WITH_VALUE[tool] ?? '';
@@ -122,6 +123,10 @@ export function parseCommand(line: string): ParsedCommand | null {
       if (!pos[0]) return null;
       return { tool, host: pos[0], oneShot: true };
     }
+    case 'pg_dump': {
+      const from = flags.get('h');
+      return from ? { tool: 'psql', host: from, port: Number(flags.get('p') || 5432), oneShot: true } : null;
+    }
     case 'psql':
     case 'mysql':
     case 'redis-cli': {
@@ -130,12 +135,12 @@ export function parseCommand(line: string): ParsedCommand | null {
       const defPort = tool === 'psql' ? 5432 : tool === 'mysql' ? 3306 : 6379;
       const portFlag = tool === 'mysql' ? flags.get('P') : flags.get('p');
       // With a query on the command line the client connects, runs it and disconnects at once.
-      const oneShot = tool === 'psql' ? flags.has('c') : tool === 'mysql' ? flags.has('e') : pos.length > 0;
+      const oneShot = tool === 'psql' ? flags.has('c') || flags.has('f') : tool === 'mysql' ? flags.has('e') : pos.length > 0;
       return { tool, host, port: Number(portFlag || defPort), oneShot };
     }
     case 'dig': {
       const server = pos.find((p) => p.startsWith('@'))?.slice(1);
-      const types = /^(A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|ANY|IN)$/i;
+      const types = /^(A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|CAA|SRV|ANY|IN)$/i;
       const host = flags.get('x') ?? pos.find((p) => !/^[@+]/.test(p) && !types.test(p));
       return host ? { tool, host, server, oneShot: true } : null;
     }
@@ -150,7 +155,7 @@ export function parseCommand(line: string): ParsedCommand | null {
 /** Figures out why a connection command failed from its output. null = it didn't fail. */
 export function failureReason(output: string, exitCode: number): FailReason | null {
   const o = output.toLowerCase();
-  if (/could not resolve|name or service not known|unknown host|temporary failure in name resolution|bad address|could not translate host name|nodename nor servname|not known/.test(o))
+  if (/could not resolve|resolving timed out|name or service not known|unknown host|temporary failure in name resolution|bad address|could not translate host name|nodename nor servname|not known/.test(o))
     return 'unknown-host';
   // curl ≤7.x says "Couldn't connect to server" (exit 7) when the port is closed.
   if (/connection refused|refused|couldn't connect to server/.test(o)) return 'refused';

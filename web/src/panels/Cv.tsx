@@ -9,6 +9,9 @@ const FIELDS: { key: keyof Profile; label: string; hint: string; max: number }[]
   { key: 'about', label: 'About you', hint: 'Two or three sentences', max: 1000 },
 ];
 
+/** How many results of one stage are written out. */
+const PER_AREA = 3;
+
 /** A CV made from the player's results: skills with a rating, what they have shown, and the tools they used. */
 export function Cv({ roadmap, progress, onSave, onRoadmap, onClose }: {
   roadmap: Roadmap;
@@ -24,6 +27,10 @@ export function Cv({ roadmap, progress, onSave, onRoadmap, onClose }: {
   const shown = skills.filter((s) => s.score > 0).sort((a, b) => b.score - a.score);
   const missing = skills.filter((s) => !s.score);
   const finished = allLevels(roadmap).filter((l) => progress.levels[l.id]?.finishedAt);
+  /** With many levels, a CV shows the best few of each area. */
+  const areas = roadmap.stages
+    .map((s) => ({ ...s, finished: s.levels.filter((l) => progress.levels[l.id]?.finishedAt).sort((a, b) => progress.levels[b.id].best - progress.levels[a.id].best) }))
+    .filter((s) => s.finished.length);
   const tools = [...new Set(finished.flatMap((l) => l.tools))].sort();
   const date = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
 
@@ -85,14 +92,20 @@ export function Cv({ roadmap, progress, onSave, onRoadmap, onClose }: {
           {finished.length > 0 && (
             <>
               <h2>Practical experience</h2>
-              <ul className="cv-proof">
-                {finished.map((l) => (
-                  <li key={l.id}>
-                    <span>{l.proves}.</span>
-                    <span className="cv-meta">{l.title} · {progress.levels[l.id].best}/100 · {date(progress.levels[l.id].finishedAt!)}</span>
-                  </li>
-                ))}
-              </ul>
+              {areas.map((s) => (
+                <section key={s.id} className="cv-area">
+                  <h3>{s.title} <span className="cv-meta">{s.finished.length} of {s.levels.length} levels</span></h3>
+                  <ul className="cv-proof">
+                    {s.finished.slice(0, PER_AREA).map((l) => (
+                      <li key={l.id}>
+                        <span>{l.proves}.</span>
+                        <span className="cv-meta">{l.title} · {progress.levels[l.id].best}/100 · {date(progress.levels[l.id].finishedAt!)}</span>
+                      </li>
+                    ))}
+                    {s.finished.length > PER_AREA && <li className="cv-meta">and {s.finished.length - PER_AREA} more: {s.finished.slice(PER_AREA).map((l) => l.title).join(', ')}</li>}
+                  </ul>
+                </section>
+              ))}
               <h2>Command-line tools</h2>
               <p className="cv-tools">{tools.map((t) => <code key={t}>{t}</code>)}</p>
             </>

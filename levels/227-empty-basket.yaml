@@ -1,0 +1,114 @@
+id: 227-empty-basket
+title: "The empty basket"
+topic: "name, firewall, read-only replica and expiry in one chain"
+skills: [data, dns, firewalls, troubleshooting]
+proves: "Repairs a cache behind four faults: name, firewall, role and expiry"
+brief: >
+  Customers put cake into the basket, and it's empty a moment later. The baskets are in Redis, under the name cache.lab. Somebody moved it in the night. You know all the pieces. Go from the outside to the inside.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+    firewall: { drop: [6379] }
+  - id: cache-02
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+dns_records:
+  cache.lab: 10.10.0.14
+
+target_connections:
+  - from: app-01
+    to: dns
+    kind: command
+    label: "Where does the name lead?"
+    command: "dig +short cache.lab"
+    match: '^dig\b.*cache\.lab'
+    expect: '10\.10\.0\.14'
+    about: "10.10.0.14. Nobody lives there. The cache has .41: two digits swapped. **Fault 1.**"
+  - from: dns
+    to: dns
+    kind: command
+    label: "Correct the name"
+    command: "sudo sed -i 's/cache.lab,10.10.0.14/cache.lab,10.10.0.41/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "Next, please."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Is the door open?"
+    command: "nc -zv -w 3 10.10.0.41 6379"
+    match: '^nc\b.*(10\.10\.0\.41|cache)\S*\s+6379'
+    fails: true
+    about: "Silence. The new machine came with a strict firewall. **Fault 2.**"
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Let app-01 in"
+    command: "sudo iptables -I INPUT -p tcp --dport 6379 -s 10.10.0.31 -j ACCEPT"
+    match: 'iptables\b.*(6379|-F|-D)'
+    about: "Only app-01. Not \"everybody, just quickly\"."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "Put cake into the basket"
+    command: "redis-cli -h 10.10.0.41 replicaof 10.10.0.42 6379; sleep 2; redis-cli -h 10.10.0.41 set basket:1 cake"
+    match: 'redis-cli\b.*set\s+basket'
+    expect: 'READONLY'
+    about: "(The first command replays what happened in the night.) `READONLY`: this Redis is a *copy* of cache-02, and mustn't be written to. **Fault 3.**"
+  - from: app-01
+    to: cache-01
+    after: 5
+    kind: command
+    label: "Make it the master"
+    command: "redis-cli -h 10.10.0.41 replicaof no one"
+    match: '^redis-cli\b.*replicaof\s+no\s+one'
+    expect: 'OK'
+    about: "It now stands on its own feet."
+  - from: app-01
+    to: cache-01
+    after: 6
+    kind: command
+    label: "Put cake in, as the program does"
+    command: "redis-cli -h 10.10.0.41 set basket:1 cake ex 1; sleep 2; redis-cli -h 10.10.0.41 get basket:1"
+    match: 'redis-cli\b.*set\s+basket.*ex\s+1\b'
+    expect: 'nil'
+    about: "`(nil)`! The program writes `ex 1`: one *second*. Somebody meant an hour. **Fault 4.**"
+  - from: app-01
+    to: cache-01
+    after: 7
+    kind: command
+    label: "Do it right"
+    command: "redis-cli -h 10.10.0.41 set basket:1 cake ex 3600; sleep 2; redis-cli -h 10.10.0.41 get basket:1"
+    match: 'redis-cli\b.*set\s+basket.*ex\s+\d{3,}'
+    expect: 'cake'
+    about: "Cake! Name, door, role, time: four different faults, and for the customer they all looked the same."

@@ -1,0 +1,116 @@
+id: 109-yesterdays-paper
+title: "Yesterday's paper"
+topic: "proxy cache, stale answers during a failure"
+skills: [scaling, http]
+proves: "Uses a proxy cache to take load off a server, and to survive its failure"
+brief: >
+  The news site has one slow program, and thousands of people read the same front page. front-01 could keep a copy. And if the program dies, isn't yesterday's paper better than none?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        proxy_cache_path /var/lib/nginx/news keys_zone=news:1m;
+        
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>The daily news</h1>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Read the paper three times"
+    command: "curl -s 'http://front-01/?reader=1' 'http://front-01/?reader=1' 'http://front-01/?reader=1'"
+    match: '^curl\b.*front-01'
+    expect: 'daily news'
+    about: "Three readers, the same page."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "See who had the work"
+    command: "grep -c GET /var/log/nginx/access.log"
+    match: 'grep\b.*access\.log'
+    expect: '^([3-9]|\d\d+)\s*$'
+    go: ["ssh front-01","ssh app-01"]
+    about: "The program made the same page anew for each reader."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Keep copies"
+    command: "sudo sed -i 's#location / {#& proxy_cache news; proxy_cache_valid 200 2s; proxy_cache_use_stale error timeout;#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Keep good answers (200) for 2 seconds. For a thousand readers per second, that's one question instead of two thousand. `use_stale`: if the program is down, an old copy will do."
+  - from: front-01
+    to: front-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "The first line of the file, `proxy_cache_path`, had already prepared the place on the disk."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Read it once"
+    command: "sleep 1; curl -s http://front-01/"
+    match: 'curl\b.*front-01'
+    expect: 'daily news'
+    about: "front-01 now has a copy."
+  - from: app-01
+    to: app-01
+    after: 5
+    kind: command
+    label: "The program dies"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "At the worst moment, as always."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Read the old paper"
+    command: "curl -s http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'daily news'
+    about: "The copy is older than 2 seconds, but better than an error. Most readers will never know."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Ask for something new"
+    command: "curl -s http://front-01/sports"
+    match: '^curl\b.*front-01/\w'
+    expect: '502'
+    about: "`502`: nobody had read this page before, so there's no copy. A cache helps with what is popular. And never cache pages that belong to one person: the next reader would get them."

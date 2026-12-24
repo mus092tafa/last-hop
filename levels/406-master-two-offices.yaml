@@ -1,0 +1,117 @@
+id: 406-master-two-offices
+title: "Masterpiece: two offices, one company"
+topic: "joining two sites: routes, names, firewall, one shared store"
+skills: [routing, dns, firewalls, data]
+proves: "Connects two sites and allows only what is needed"
+brief: >
+  Our company has bought a bakery. The office (10.10.0.0/24) and the bakery (10.30.0.0/24) are to work together. The line between them (10.20.0.0/24) was laid yesterday: gw-01 on our side, gw-02 over there. But nobody has told either of them where the other one lives.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: line, name: line, subnet: 10.20.0.0/24 }
+  - { id: bakery, name: bakery, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.30.0.0/24: 10.10.0.20 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, line: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { default: none }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { line: 10.20.0.30, bakery: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { default: none }
+  - id: oven-01
+    kind: database
+    user: dev
+    networks: { bakery: 10.30.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+    routes: { 10.10.0.0/24: 10.30.0.30, 10.20.0.0/24: 10.30.0.30 }
+
+dns_records:
+  gw-01.lab: 10.10.0.20
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Our side learns the way over"
+    command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.30\.0\.0/24\s+via\s+10\.20\.0\.30'
+    about: "To the bakery: by way of gw-02."
+  - from: gw-02
+    to: gw-02
+    kind: command
+    label: "Their side learns the way back"
+    command: "sudo ip route add 10.10.0.0/24 via 10.20.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.0/24\s+via\s+10\.20\.0\.20'
+    go: ["ssh 10.10.0.20","ssh 10.20.0.30"]
+    about: "A road is only a road if you can go both ways."
+  - from: laptop
+    to: oven-01
+    after: 2
+    kind: command
+    label: "Hello over there!"
+    command: "ping -c 1 10.30.0.41"
+    match: '^ping\b.*10\.30\.0\.41'
+    expect: '1 received'
+    about: "An answer, across two routers."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Give the oven a name"
+    command: "echo 'host-record=oven.lab,10.30.0.41' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "Nobody should have to remember 10.30.0.41."
+  - from: laptop
+    to: oven-01
+    after: 4
+    kind: command
+    label: "Order something"
+    command: "redis-cli -h oven.lab set bread 40"
+    match: 'redis-cli\b.*oven\.lab\s+set'
+    expect: 'OK'
+    about: "By name, across the line, straight into the bakery."
+  - from: gw-02
+    to: gw-02
+    after: 5
+    kind: command
+    label: "Only what’s needed"
+    command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; sudo iptables -A FORWARD -s 10.10.0.0/24 -p tcp --dport 6379 -j ACCEPT; sudo iptables -P FORWARD DROP"
+    match: 'iptables\b.*-P\s+FORWARD\s+DROP|iptables\b.*FORWARD.*DROP'
+    go: ["ssh 10.10.0.20","ssh 10.20.0.30"]
+    about: "From the office to the store: yes. Everything else: no. A burglary in one house shouldn't be one in both."
+  - from: laptop
+    to: oven-01
+    after: 6
+    kind: command
+    label: "Prove what’s allowed"
+    command: "redis-cli -h oven.lab get bread"
+    match: 'redis-cli\b.*oven\.lab\s+get'
+    expect: '40'
+    about: "40."
+  - from: laptop
+    to: oven-01
+    after: 6
+    kind: command
+    label: "And what isn’t"
+    command: "nc -zv -w 3 10.30.0.41 22"
+    match: '^(nc|ssh)\b.*10\.30\.0\.41'
+    fails: true
+    about: "Silence. Two companies, one line, one clear agreement. Masterpiece passed."

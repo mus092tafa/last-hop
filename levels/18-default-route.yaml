@@ -1,0 +1,99 @@
+id: 18-default-route
+title: "Three networks deep"
+topic: default gateway, several routers, reading a path
+skills: [routing]
+proves: Repairs a path over several routers, hop by hop, in both directions
+brief: >
+  The archive is two routers away. One route is missing on your laptop, one on the first router and one on the second. traceroute shows how far you get each time.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: middle, name: middle, subnet: 10.20.0.0/24 }
+  - { id: archive, name: archive, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, middle: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { middle: 10.20.0.30, archive: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { archive: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Try the archive"
+    command: "curl -m 3 http://10.30.0.30/"
+    match: '^curl\b.*10\.30\.0\.30'
+    fails: true
+    about: "files-01 is 10.30.0.30, two networks away. Nothing comes back."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Change your way out"
+    command: "sudo ip route replace default via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(replace|add|change)\s+default\s+via\s+10\.10\.0\.20'
+    about: "Last time you added a route for one network. This time make gw-01 your *default* gateway: it gets everything that isn't local. `replace` swaps the old one."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Check the decision"
+    command: "ip route get 10.30.0.30"
+    match: '^ip\s+r\w*\s+g\w*\s+10\.30'
+    expect: 'via 10\.10\.0\.20'
+    about: "No packet is sent. Linux only tells you which way it would take."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "See how far you get"
+    command: "traceroute -n -w 1 -m 4 10.30.0.30"
+    match: '^traceroute\b.*10\.30'
+    expect: '^\s*1\s+10\.10\.0\.20'
+    about: "gw-01 answers, then silence. It got your packet and had no idea where 10.30.0.0/24 is."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Teach the first router"
+    command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.30\.0\.0/24\s+via\s+10\.20\.0\.30'
+    about: "Routers only know the networks they stand in, and what you tell them. The next router is gw-02. Use its address in the middle network."
+  - from: gw-02
+    to: gw-02
+    kind: command
+    label: "Teach the second router the way back"
+    command: "sudo ip route add 10.10.0.0/24 via 10.20.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.0/24\s+via\s+10\.20\.0\.20'
+    go: ["ssh gw-01","ssh gw-02"]
+    about: "Your packets arrive now, but gw-02 doesn't know the office network, so the answers die there. Every router on the way needs a route in both directions."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Open the archive"
+    command: "curl -m 3 http://10.30.0.30/"
+    match: '^curl\b.*10\.30\.0\.30'
+    expect: 'Hello from files-01'
+    about: "files-01 needed no change: its default gateway is gw-02 already."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Admire the whole path"
+    command: "traceroute -n -w 1 -m 4 10.30.0.30"
+    match: '^traceroute\b.*10\.30'
+    expect: '^\s*3\s+10\.30\.0\.30'
+    about: "Three hops. Big networks don't type these routes by hand: routers tell each other, with protocols such as OSPF and BGP."

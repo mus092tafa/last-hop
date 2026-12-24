@@ -1,0 +1,100 @@
+id: 237-exam-names
+title: "Exam: names"
+topic: "three DNS faults without hints"
+skills: [dns, troubleshooting]
+proves: "Finds and repairs DNS faults without help"
+brief: >
+  Exams have no explanations beforehand. You get a complaint, and you find out the rest. **The complaint:** "The wiki leads to the wrong place, `www` leads nowhere, and our mails don't arrive." The correct addresses: wiki 10.10.0.20, mail 10.10.0.25.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: old-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+
+dns_records:
+  wiki.lab: 10.10.0.21
+  www.wiki.lab: wikki.lab
+  wikki.lab: 10.10.0.200
+  mail.wiki.lab: 10.10.0.25
+dns_extra:
+  - { name: wiki.lab, type: MX, value: "10 mial.wiki.lab" }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Prove that the wiki’s name is wrong"
+    command: "dig +short wiki.lab"
+    match: '^(dig|nslookup|host|getent)\b.*\swiki\.lab'
+    expect: '10\.10\.0\.21'
+    about: "Which address does the DNS give, and which would be right?"
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Prove that www leads nowhere"
+    command: "dig www.wiki.lab"
+    match: '^dig\b.*www\.wiki\.lab'
+    expect: 'wikki'
+    about: "Read the answer to the end. Where does the alias point?"
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Find out what’s wrong with the mail"
+    command: "dig +short MX wiki.lab"
+    match: '^dig\b.*MX'
+    expect: 'mial\.wiki\.lab'
+    about: "Compare it, letter by letter."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Repair all three"
+    command: "sudo sed -i -e 's/wiki.lab,10.10.0.21/wiki.lab,10.10.0.20/' -e 's/www.wiki.lab,wikki.lab/www.wiki.lab,wiki.lab/' -e 's/mial.wiki/mail.wiki/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "One file. Don't forget that the server has to read it again."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Show that the wiki is back"
+    command: "curl http://www.wiki.lab/"
+    match: '^curl\b.*www\.wiki\.lab'
+    expect: 'Hello from web-01'
+    about: "With one request, you can prove two of the three repairs."
+  - from: laptop
+    to: dns
+    after: 4
+    kind: command
+    label: "Show that the mail finds its way"
+    command: "dig +short MX wiki.lab; dig +short mail.wiki.lab"
+    match: 'dig\b.*mail\.wiki\.lab|dig\b.*MX'
+    expect: 'mail\.wiki\.lab'
+    about: "An MX is only good if its name has an address, too. Passed!"

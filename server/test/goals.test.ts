@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
-import { goalsIn } from '../../shared/goals.ts';
+import { goalsIn, unlocked } from '../../shared/goals.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import { Engine } from '../src/engine.ts';
 import { composeFor } from '../src/compose.ts';
@@ -33,7 +33,7 @@ describe('command help', () => {
   });
 
   it('returns nothing for tools it does not know', () => {
-    expect(explainCommand('ls -la')).toBeNull();
+    expect(explainCommand('vim notes')).toBeNull();
     expect(explainCommand('')).toBeNull();
   });
 
@@ -47,7 +47,7 @@ describe.each(levels.map((l) => [l.id, l] as const))('level %s', (_id, lvl) => {
     const targets = lvl.target_connections!;
     const reached = new Set<number>();
     const engine = new Engine(lvl, new SimSource(lvl), (m) => {
-      goalsIn(targets, m).forEach((i) => reached.add(i));
+      unlocked(targets, goalsIn(targets, m), [...reached]).forEach((i) => reached.add(i));
     });
     await engine.poll();
     expect([...reached], 'nothing is done at the start').toEqual([]);

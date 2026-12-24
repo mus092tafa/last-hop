@@ -1,0 +1,96 @@
+id: 43-ping-lies
+title: "Ping is not the truth"
+topic: "ICMP, TCP checks, false alarms"
+skills: [troubleshooting, ports]
+proves: "Checks services on their own port instead of trusting ping"
+brief: >
+  The monitoring screen shows web-01 red and web-02 green. Customers say the opposite. The screen uses ping. Find out what ping really tells you.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -p icmp -j DROP'] }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ping the red one"
+    command: "ping -c 2 -W 1 web-01"
+    match: '^ping\b.*web-01'
+    expect: '100% packet loss'
+    fails: true
+    about: "100% packet loss. Dead?"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use the red one"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Alive and well! Many networks block ping. No answer to a ping proves nothing."
+  - from: laptop
+    to: web-02
+    kind: ping
+    label: "Ping the green one"
+    command: "ping -c 2 web-02"
+    about: "It answers. But the answer comes from the *operating system*, not from the website."
+  - from: laptop
+    to: web-02
+    port: 80
+    kind: refused
+    label: "Use the green one"
+    command: "curl -m 3 http://web-02/"
+    about: "Refused. The machine is fine and the web server is off. Ping can't see the difference."
+  - from: web-02
+    to: web-02
+    port: 80
+    kind: service
+    label: "Start the web server"
+    command: "sudo systemctl start nginx"
+    about: "The real problem, on the machine that looked healthy."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out why the other is silent"
+    command: "sudo iptables -L INPUT -n"
+    match: 'iptables\s.*-[LS]'
+    expect: 'DROP\s+(icmp|1)\b|icmp.*DROP'
+    about: "On web-01, a rule drops ICMP, the protocol of ping. Somebody once thought it makes the machine invisible."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Let ping in"
+    command: "sudo iptables -D INPUT -p icmp -j DROP"
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
+    about: "It hides nothing, since port 80 is open anyway. And blocked ICMP also hides useful messages, such as \"packet too big\"."
+  - from: laptop
+    to: web-01
+    kind: ping
+    label: "Ping it again"
+    command: "ping -c 2 web-01"
+    about: "Both answer now."
+  - from: laptop
+    to: web-02
+    kind: command
+    label: "Build an honest check"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-02/"
+    match: '^curl\b.*http_code.*web-0'
+    expect: '^200'
+    about: "Ask what the customer asks, and look at the status code. This is what the monitoring screen should do."

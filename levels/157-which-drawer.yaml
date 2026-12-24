@@ -1,0 +1,111 @@
+id: 157-which-drawer
+title: "Which drawer?"
+topic: "sharding, modulo, slots"
+skills: [data, scaling]
+proves: "Spreads data over several servers, and explains why adding one is hard"
+brief: >
+  All baskets no longer fit into one server. You buy three. But where's the basket of customer 17? Searching all three would be silly. There's a way to *calculate* the drawer, until you buy a fourth.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/slots.txt: |
+        slots 00-33 cache-01
+        slots 34-66 cache-02
+        slots 67-99 cache-03
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-02
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-03
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.43 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Calculate the drawer"
+    command: "echo $((17 % 3))"
+    match: 'echo\b.*17\s*%\s*3'
+    expect: '^2\b'
+    about: "`%` is the rest after dividing: 17 = 5 × 3 + 2. Rest 0 means cache-01, 1 means cache-02, and 2 means cache-03."
+  - from: app-01
+    to: cache-03
+    kind: command
+    label: "Put the basket there"
+    command: "redis-cli -h cache-03 set basket:17 cake"
+    match: '^redis-cli\b.*cache-03.*set\s+basket:17'
+    expect: 'OK'
+    about: "No list, no searching."
+  - from: app-01
+    to: cache-03
+    kind: command
+    label: "Find it again"
+    command: "redis-cli -h cache-03 get basket:17"
+    match: '^redis-cli\b.*cache-03.*get\s+basket:17'
+    expect: 'cake'
+    about: "Every app server calculates the same drawer, without talking to the others."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Buy a fourth"
+    command: "echo $((17 % 4))"
+    match: 'echo\b.*17\s*%\s*4'
+    expect: '^1\b'
+    about: "1. Now customer 17 belongs to cache-02."
+  - from: app-01
+    to: cache-02
+    kind: command
+    label: "Look there"
+    command: "redis-cli -h cache-02 get basket:17"
+    match: '^redis-cli\b.*cache-02.*get\s+basket:17'
+    expect: 'nil'
+    about: "`(nil)`. The basket is gone, or rather, everybody looks in the wrong place. This happens to three out of four customers at once."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Read a better plan"
+    command: "cat /srv/slots.txt"
+    match: '(cat|less|grep)\b.*slots\.txt'
+    expect: 'cache-01'
+    about: "First calculate one of 100 small *slots*, which never changes: 17 % 100 = 17. Then a list says which server has which slots."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Move to slot 17"
+    command: "redis-cli -h cache-01 set basket:17 cake"
+    match: '^redis-cli\b.*cache-01.*set\s+basket:17'
+    expect: 'OK'
+    about: "Slot 17 lies between 00 and 33."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Plan the fourth server"
+    command: "sudo sed -i 's/slots 00-33 cache-01/slots 00-24 cache-01\\nslots 25-33 cache-04/' /srv/slots.txt"
+    match: '(sed|nano|vim?)\b.*slots\.txt'
+    about: "Only slots 25 to 33 move, and everybody else stays where they are, customer 17 included. Redis Cluster does just this, with 16384 slots."

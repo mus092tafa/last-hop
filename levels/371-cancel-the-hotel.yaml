@@ -1,0 +1,69 @@
+id: 371-cancel-the-hotel
+title: "Then cancel the hotel, too"
+topic: "sagas, compensating steps across services"
+skills: [data, scaling]
+proves: "Undoes a half-finished job across several services"
+brief: >
+  Book a flight, a hotel and a car: three different firms with three different databases. No transaction in the world can span them all. Flight ok, hotel ok, car... none left. And now?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Two went well"
+    command: "redis-cli -h cache-01 set flight booked; redis-cli -h cache-01 set hotel booked"
+    match: 'redis-cli\b.*set\s+flight\s+booked.*set\s+hotel\s+booked'
+    about: "Both are paid for."
+  - from: app-01
+    to: cache-01
+    after: 1
+    kind: command
+    label: "The third didn’t"
+    command: "redis-cli -h cache-01 get car"
+    match: 'redis-cli\b.*get\s+car'
+    about: "Nothing. You can't simply say ROLLBACK: the hotel has long since got its money."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Go backwards: the hotel first"
+    command: "redis-cli -h cache-01 set hotel cancelled"
+    match: 'redis-cli\b.*set\s+hotel\s+cancelled'
+    about: "For each step there's a *counter-step*. Not \"it never happened\", but \"it was cancelled\". That's an honest difference: the guest might get two mails."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Then the flight"
+    command: "redis-cli -h cache-01 set flight cancelled"
+    match: 'redis-cli\b.*set\s+flight\s+cancelled'
+    about: "In the reverse order, like undressing."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "Check that nothing’s left over"
+    command: "redis-cli -h cache-01 get flight; redis-cli -h cache-01 get hotel"
+    match: 'redis-cli\b.*get\s+flight.*get\s+hotel'
+    expect: 'cancelled"?\s+"?cancelled'
+    about: "cancelled, cancelled. This is called a *saga*. Tip: do whatever is hardest to undo *last*. And cancelling must be allowed to happen twice."

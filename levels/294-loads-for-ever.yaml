@@ -1,0 +1,89 @@
+id: 294-loads-for-ever
+title: "Ticket 13: the secure page loads for ever"
+topic: "redirects to a closed port"
+skills: [troubleshooting, tls, firewalls]
+proves: "Follows a redirect step by step to the part that is blocked"
+brief: >
+  **Ticket:** "shop.lab loads and loads. No error message at all." You try http://shop.lab, and get an answer at once. The colleague tries it in the browser, and it hangs. The difference: your curl stops after the first step.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            return 301 https://shop.lab$request_uri;
+        }
+        
+        server {
+            listen 443 ssl;
+            ssl_certificate /etc/netgame/shop.crt;
+            ssl_certificate_key /etc/netgame/shop.key;
+            default_type text/plain;
+            location / { return 200 "The shop\n"; }
+        }
+    firewall: { drop: [443] }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Only the first step"
+    command: "curl -i -m 3 http://shop.lab/"
+    match: '^curl\b(?!.*-\w*L).*http://shop\.lab'
+    expect: 'Location: https://shop\.lab'
+    about: "An answer at once: 301, \"go to https://\". So far everything's fine."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Both steps, as a browser"
+    command: "curl -L -m 3 http://shop.lab/"
+    match: '^curl\b.*-\w*L.*shop\.lab'
+    fails: true
+    about: "There it hangs. The second step goes to a *different port*."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Compare the two ports"
+    command: "nmap -p 80,443 shop.lab"
+    match: '^nmap\b.*shop\.lab'
+    expect: '443/tcp\s+filtered'
+    about: "80 `open`, 443 `filtered`: silence. Not nginx, but the firewall."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open it"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    about: "Whoever switched on HTTPS only thought of nginx."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl -k -L -m 3 http://shop.lab/"
+    match: '^curl\b.*-\w*L.*shop\.lab'
+    expect: 'The shop'
+    about: "(`-k`, because this lab makes its own certificates.) If something \"hangs\", take the steps one by one."

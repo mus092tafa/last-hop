@@ -1,0 +1,148 @@
+id: 89-pack-it-small
+title: "Pack it small"
+topic: "gzip compression, Accept-Encoding"
+skills: [http]
+proves: "Makes pages smaller with compression, and measures the effect"
+brief: >
+  On a train, the price list takes ages. The server is fast, but the list is long, and it's full of repeated words. The browser offers to unpack things. Nobody takes the offer.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/prices.json: |
+        [
+          {"name": "tea number 1", "price": 3, "in_stock": true},
+          {"name": "tea number 2", "price": 4, "in_stock": true},
+          {"name": "tea number 3", "price": 5, "in_stock": true},
+          {"name": "tea number 4", "price": 6, "in_stock": true},
+          {"name": "tea number 5", "price": 7, "in_stock": true},
+          {"name": "tea number 6", "price": 3, "in_stock": true},
+          {"name": "tea number 7", "price": 4, "in_stock": true},
+          {"name": "tea number 8", "price": 5, "in_stock": true},
+          {"name": "tea number 9", "price": 6, "in_stock": true},
+          {"name": "tea number 10", "price": 7, "in_stock": true},
+          {"name": "tea number 11", "price": 3, "in_stock": true},
+          {"name": "tea number 12", "price": 4, "in_stock": true},
+          {"name": "tea number 13", "price": 5, "in_stock": true},
+          {"name": "tea number 14", "price": 6, "in_stock": true},
+          {"name": "tea number 15", "price": 7, "in_stock": true},
+          {"name": "tea number 16", "price": 3, "in_stock": true},
+          {"name": "tea number 17", "price": 4, "in_stock": true},
+          {"name": "tea number 18", "price": 5, "in_stock": true},
+          {"name": "tea number 19", "price": 6, "in_stock": true},
+          {"name": "tea number 20", "price": 7, "in_stock": true},
+          {"name": "tea number 21", "price": 3, "in_stock": true},
+          {"name": "tea number 22", "price": 4, "in_stock": true},
+          {"name": "tea number 23", "price": 5, "in_stock": true},
+          {"name": "tea number 24", "price": 6, "in_stock": true},
+          {"name": "tea number 25", "price": 7, "in_stock": true},
+          {"name": "tea number 26", "price": 3, "in_stock": true},
+          {"name": "tea number 27", "price": 4, "in_stock": true},
+          {"name": "tea number 28", "price": 5, "in_stock": true},
+          {"name": "tea number 29", "price": 6, "in_stock": true},
+          {"name": "tea number 30", "price": 7, "in_stock": true},
+          {"name": "tea number 31", "price": 3, "in_stock": true},
+          {"name": "tea number 32", "price": 4, "in_stock": true},
+          {"name": "tea number 33", "price": 5, "in_stock": true},
+          {"name": "tea number 34", "price": 6, "in_stock": true},
+          {"name": "tea number 35", "price": 7, "in_stock": true},
+          {"name": "tea number 36", "price": 3, "in_stock": true},
+          {"name": "tea number 37", "price": 4, "in_stock": true},
+          {"name": "tea number 38", "price": 5, "in_stock": true},
+          {"name": "tea number 39", "price": 6, "in_stock": true},
+          {"name": "tea number 40", "price": 7, "in_stock": true},
+          {"name": "tea number 41", "price": 3, "in_stock": true},
+          {"name": "tea number 42", "price": 4, "in_stock": true},
+          {"name": "tea number 43", "price": 5, "in_stock": true},
+          {"name": "tea number 44", "price": 6, "in_stock": true},
+          {"name": "tea number 45", "price": 7, "in_stock": true},
+          {"name": "tea number 46", "price": 3, "in_stock": true},
+          {"name": "tea number 47", "price": 4, "in_stock": true},
+          {"name": "tea number 48", "price": 5, "in_stock": true},
+          {"name": "tea number 49", "price": 6, "in_stock": true},
+          {"name": "tea number 50", "price": 7, "in_stock": true},
+          {"name": "tea number 51", "price": 3, "in_stock": true},
+          {"name": "tea number 52", "price": 4, "in_stock": true},
+          {"name": "tea number 53", "price": 5, "in_stock": true},
+          {"name": "tea number 54", "price": 6, "in_stock": true},
+          {"name": "tea number 55", "price": 7, "in_stock": true},
+          {"name": "tea number 56", "price": 3, "in_stock": true},
+          {"name": "tea number 57", "price": 4, "in_stock": true},
+          {"name": "tea number 58", "price": 5, "in_stock": true},
+          {"name": "tea number 59", "price": 6, "in_stock": true},
+          {"name": "tea number 60", "price": 7, "in_stock": true}
+        ]
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at the list"
+    command: "curl http://web-01/prices.json"
+    match: '^curl\b.*prices\.json'
+    expect: 'tea number 60'
+    about: "The same words again and again."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Weigh it"
+    command: "curl -s -o /dev/null -w '%{size_download}\\n' http://web-01/prices.json"
+    match: '^curl\b.*size_download.*prices\.json'
+    expect: '^3\d{3}\s*$'
+    about: "About 3,500 bytes, one for each letter."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Offer to unpack it"
+    command: "curl -sI -H 'Accept-Encoding: gzip' http://web-01/prices.json"
+    match: '^curl\b.*Accept-Encoding.*prices\.json'
+    expect: '200 OK'
+    about: "Browsers send this line with every request: \"I can unpack gzip.\" The answer has no `Content-Encoding`, so the server didn't care."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Switch on packing"
+    command: "sudo sed -i 's#listen 80;#listen 80; gzip on; gzip_types application/json;#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "By itself nginx packs only HTML, so name the other types. Leave out pictures and films: they're packed already."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Weigh it again"
+    command: "curl -s -o /dev/null -w '%{size_download}\\n' -H 'Accept-Encoding: gzip' http://web-01/prices.json"
+    match: '^curl\b.*size_download.*prices\.json'
+    expect: '^[2-7]\d\d\s*$'
+    about: "Less than a tenth! The same list, and the train is no problem any more."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come without the offer"
+    command: "curl -s http://web-01/prices.json | tail -n 2"
+    match: '^curl\b.*prices\.json.*(tail|head|grep)'
+    expect: 'tea number 60'
+    about: "A client that doesn't offer gzip gets the plain list. Nobody is locked out."

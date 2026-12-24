@@ -1,0 +1,69 @@
+id: 245-false-door-plate
+title: "The false door plate"
+topic: "port numbers are only a habit, checking what really answers"
+skills: [ports, troubleshooting]
+proves: "Finds out what really runs behind a port, instead of trusting its number"
+brief: >
+  The scan says: `5432/tcp open postgresql`. So there's a database on box-01. Is there? A port number is like a plate on a door. It says what *usually* lives there. Nobody checks whether it's true.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: box-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 5432 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 5432;
+            default_type text/plain;
+            location / { return 200 "I am a web page\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: box-01
+    kind: command
+    label: "Scan it"
+    command: "nmap -p 22,80,5432 box-01"
+    match: '^nmap\b.*box-01'
+    expect: '5432/tcp\s+open\s+postgresql'
+    about: "\"postgresql\". nmap has looked this up in a list: 5432 *usually* is PostgreSQL. It hasn't spoken a word with it."
+  - from: laptop
+    to: box-01
+    kind: command
+    label: "Speak to it as a browser would"
+    command: "curl http://box-01:5432/"
+    match: '^curl\b.*box-01:5432'
+    expect: 'I am a web page'
+    about: "\"I am a web page\"! No database far and wide."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Look from the inside"
+    command: "sudo ss -tlnp"
+    match: '\bss\b.*-\w*p'
+    expect: '5432[\s\S]*nginx'
+    about: "From inside, you see the *program* behind the door: nginx. This is the only list that doesn't guess."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Why would anybody do that?"
+    command: "sudo sed -i 's/listen 5432;/listen 80;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Sometimes to get through a firewall that only looks at numbers, and sometimes because 80 was taken. Here it was a joke by the last trainee. Put it back."
+  - from: laptop
+    to: box-01
+    after: 4
+    kind: command
+    label: "Scan it again"
+    command: "nmap -p 22,80,5432 box-01"
+    match: '^nmap\b.*box-01'
+    expect: '80/tcp\s+open\s+http'
+    about: "80 is http, and this time it's true. A firewall rule \"5432 only for databases\" doesn't mean that only databases use it."

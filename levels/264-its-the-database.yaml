@@ -1,0 +1,97 @@
+id: 264-its-the-database
+title: "Ticket 5: “It’s the database”"
+topic: "testing a claim before acting on it"
+skills: [troubleshooting, data, http]
+proves: "Tests somebody else’s diagnosis instead of believing it"
+brief: >
+  **Ticket, urgent:** "The shop shows 502. It's the database again, please restart it!" If you do, you throw out everybody who's working with it right now. So let's take one minute first.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_connect_timeout 2s;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See the fault"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: '502'
+    about: "502: \"the one behind me doesn't answer properly\". It doesn't say *who* that is."
+  - from: web-01
+    to: db-01
+    kind: command
+    label: "Ask the accused"
+    command: "psql -h db-01 -U app -c \"SELECT 1\""
+    match: '^psql\b.*db-01.*SELECT'
+    expect: '1 row'
+    about: "It answers at once. Not guilty! A restart would have helped nobody, and harmed many."
+  - from: web-01
+    to: web-01
+    after: 1
+    kind: command
+    label: "Ask the witness"
+    command: "sudo tail -n 2 /var/log/nginx/error.log"
+    match: '(tail|cat|grep|less)\b.*error\.log'
+    expect: '10\.20\.0\.31'
+    about: "nginx writes down whom it couldn't reach: **10.20.0.31**, port 80, *refused*. That's app-01, and not the database."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Look at the real one"
+    command: "systemctl status nginx"
+    match: 'systemctl\s+(status|is-active)\s+nginx'
+    fails: true
+    go: ["ssh web-01","ssh app-01"]
+    about: "Not running."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Start it"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh web-01","ssh app-01"]
+    about: "The right machine, the right program."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from app-01'
+    about: "Tickets contain *observations* (\"502\") and *guesses* (\"database\"). Take the first seriously, and check the second."

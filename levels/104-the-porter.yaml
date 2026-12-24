@@ -1,0 +1,85 @@
+id: 104-the-porter
+title: "The porter"
+topic: "privileged ports, REDIRECT"
+skills: [ports, firewalls]
+proves: "Lets a program without special rights serve port 80, with a redirect in the firewall"
+brief: >
+  The shop's program listens on port 8080, because Linux gives the ports below 1024 only to the administrator. Customers don't type :8080. You could run the program as administrator, and every mistake in it would then have all rights. Hire a porter instead.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 8080 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 8080;
+            default_type text/html;
+            location / { return 200 "<h1>Shop, from port $server_port</h1>\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come as a customer"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    fails: true
+    about: "Refused: nobody listens on port 80."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come as an insider"
+    command: "curl -m 3 http://web-01:8080/"
+    match: '^curl\b.*web-01:8080'
+    expect: 'port 8080'
+    about: "The program is well."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Hire the porter"
+    command: "sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8080"
+    match: 'iptables\b.*PREROUTING.*80.*REDIRECT.*8080'
+    about: "Whoever knocks at 80 is led to 8080. PREROUTING happens right when a packet arrives, before Linux looks for a listening program."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come as a customer again"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'port 8080'
+    about: "The page says port 8080. You asked for 80, and never noticed the change."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Look for the listener"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '^(?![\s\S]*:80\s)[\s\S]*:8080'
+    about: "Still nobody on port 80! If you ever see a port that works without a listener, think of the porter."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the porter"
+    command: "sudo iptables -t nat -L PREROUTING -n"
+    match: 'iptables\b.*-t\s+nat.*-\w*[LS]'
+    expect: 'REDIRECT.*8080'
+    about: "Here is the reason. `-t nat` matters: the normal list doesn't show it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Try it from the inside"
+    command: "curl -m 3 http://localhost/"
+    match: '^curl\b.*(localhost|127\.0\.0\.1)/?(\s|$)'
+    fails: true
+    about: "Refused! The porter stands at the front door, and you're already in the house: your own packets don't pass PREROUTING. Good to know when a test on the server says \"broken\" and customers say \"fine\"."

@@ -1,0 +1,77 @@
+id: 293-wrong-exit
+title: "Ticket 12: the internet is gone, the printer works"
+topic: "wrong default gateway"
+skills: [troubleshooting, routing]
+proves: "Recognises a wrong default gateway from what still works"
+brief: >
+  **Ticket:** "Since the new desk, I've got no internet. But I can print." That second sentence is worth gold. The internet, in our case, is world-01 at 10.30.0.80.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: internet, name: internet, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.60 } }
+  - id: printer-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, internet: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: world-01
+    kind: server
+    user: dev
+    networks: { internet: 10.30.0.80 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.30.0.20 }
+
+target_connections:
+  - from: laptop
+    to: world-01
+    kind: command
+    label: "No internet?"
+    command: "curl -m 3 http://10.30.0.80/"
+    match: '^(curl|ping)\b.*10\.30\.0\.80'
+    fails: true
+    about: "Right, nothing."
+  - from: laptop
+    to: printer-01
+    kind: command
+    label: "But the printer?"
+    command: "curl -m 3 http://10.10.0.60/"
+    match: '^(curl|ping)\b.*(10\.10\.0\.60|printer-01)'
+    expect: 'Hello|1 received'
+    about: "Works. So cable, address and network are all right. Things *inside* the network work, and things *outside* don't. What's needed only for outside?"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look at the way out"
+    command: "ip route"
+    match: '^ip\s+r\w*\s*(show|list|ls)?\s*$'
+    expect: 'default via 10\.10\.0\.60'
+    about: "`default via 10.10.0.60`: everything for the world is handed to... the *printer*. It's surprised, and throws it away."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Show it the right door"
+    command: "sudo ip route replace default via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(replace|add|change)\s+(default|10\.30\.0\.\S+)\s+via\s+10\.10\.0\.20'
+    about: "gw-01 is the exit."
+  - from: laptop
+    to: world-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://10.30.0.80/"
+    match: '^curl\b.*10\.30\.0\.80'
+    expect: 'Hello from world-01'
+    about: "Always ask what *still* works. It's often more useful than knowing what doesn't."

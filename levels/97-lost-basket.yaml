@@ -1,0 +1,100 @@
+id: 97-lost-basket
+title: "The lost basket"
+topic: "sticky sessions, balance source, shared state"
+skills: [scaling, data]
+proves: "Knows why sessions get lost behind a load balancer, and two ways to keep them"
+brief: >
+  "My basket is empty after every click!" It started on the day you added a second web server. Each server keeps the baskets in its own memory. The load balancer sends every click somewhere else.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: loadbalancer
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+    backends: [web-01, web-02]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Click four times"
+    command: "curl -s 'http://lb-01/?click=[1-4]'"
+    match: '^curl\b.*lb-01.*\[1-\d\]'
+    expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
+    about: "web-01, web-02, web-01, web-02. Every second click meets a server that has never seen you."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Find the reason"
+    command: "grep balance /etc/haproxy/haproxy.cfg"
+    match: '(grep|cat|less)\b.*haproxy\.cfg'
+    expect: 'balance roundrobin'
+    about: "`roundrobin`: one after the other."
+  - from: lb-01
+    to: lb-01
+    kind: command
+    label: "Make it remember faces"
+    command: "sudo sed -i 's/balance roundrobin/balance source/' /etc/haproxy/haproxy.cfg"
+    match: '(sed|nano|vim?)\b.*haproxy\.cfg'
+    about: "`source`: calculate the server from the visitor's address. The same visitor always gets the same server. This is called *sticky*."
+  - from: lb-01
+    to: lb-01
+    after: 3
+    kind: command
+    label: "Restart it"
+    command: "sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl restart haproxy"
+    match: 'systemctl\s+re(start|load)\s+haproxy'
+    about: "Check first, then restart."
+  - from: laptop
+    to: lb-01
+    after: 4
+    kind: command
+    label: "Click four times again"
+    command: "curl -s 'http://lb-01/?click=[1-4]'"
+    match: '^curl\b.*lb-01.*\[1-\d\]'
+    expect: '^(?![\s\S]*web-01[\s\S]*web-02)(?![\s\S]*web-02[\s\S]*web-01)[\s\S]*Hello from'
+    about: "Always the same server. The basket survives."
+  - from: laptop
+    to: cache-01
+    kind: command
+    label: "Keep the basket elsewhere"
+    command: "redis-cli -h cache-01 set basket:alex tea"
+    match: '^redis-cli\b.*set\s+basket'
+    expect: 'OK'
+    about: "But what if this server fails? Then its baskets are gone. And a whole office behind one address lands on one server. The better way: no server keeps baskets. They all use one shared place."
+  - from: web-02
+    to: cache-01
+    kind: command
+    label: "Read it from any server"
+    command: "redis-cli -h cache-01 get basket:alex"
+    match: '^redis-cli\b.*get\s+basket'
+    expect: 'tea'
+    about: "web-02 never met Alex, and still knows the basket. Now every server can answer every click, and you can go back to `roundrobin`. Servers without a memory of their own are called *stateless*."

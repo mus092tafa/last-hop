@@ -1,0 +1,75 @@
+id: 26-reverse-tunnel
+title: "The door that opens outwards"
+topic: ssh -R, reverse tunnels, loopback services
+skills: [ssh]
+proves: Publishes a local service on a remote machine through a reverse SSH tunnel
+brief: >
+  You built a page on your laptop, and it only listens to your laptop itself. A colleague on relay-01 wants to see it. Nobody can connect *to* you, but you can connect to relay-01. That's enough.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, services: [{ name: nginx, port: 3000, bind: 127.0.0.1 }] }
+  - id: relay-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look at your page"
+    command: "curl http://localhost:3000/"
+    match: '^curl\b.*(localhost|127\.0\.0\.1):3000'
+    expect: 'Hello from laptop'
+    about: "The page runs on port 3000 of your own laptop."
+  - from: relay-01
+    to: laptop
+    port: 3000
+    kind: refused
+    label: "Try it as your colleague"
+    command: "curl -m 3 http://laptop:3000/"
+    about: "From relay-01 it's refused. The program listens on 127.0.0.1, so it only hears the laptop itself."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Dig the tunnel backwards"
+    command: "ssh -f -N -R 9000:localhost:3000 relay-01"
+    match: '^ssh\b.*-\w*R\s*9000:(localhost|127\.0\.0\.1):3000'
+    about: "`-L` brings a remote port to you. `-R` does the reverse: port 9000 on relay-01 leads back to port 3000 on your laptop. You make the connection, so no door on your side has to open."
+  - from: relay-01
+    to: relay-01
+    kind: command
+    label: "Find the new port"
+    command: "ss -tln"
+    match: '^(sudo\s+)?ss\b.*l'
+    expect: '127\.0\.0\.1:9000'
+    about: "relay-01 now listens on port 9000, though no web server runs there. The SSH server holds that port for you."
+  - from: relay-01
+    to: relay-01
+    kind: command
+    label: "Show the page to your colleague"
+    command: "curl http://localhost:9000/"
+    match: '^curl\b.*(localhost|127\.0\.0\.1):9000'
+    expect: 'Hello from laptop'
+    about: "The request goes into port 9000, back through your SSH connection, and comes out on your laptop."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Close the tunnel"
+    command: "pkill -f 9000:localhost"
+    match: '^(sudo\s+)?(pkill|kill|killall)\b'
+    about: "The tunnel lives as long as the ssh program in the background. Stop it when you're done. Companies watch for forgotten tunnels, since they lead past the firewall."
+  - from: relay-01
+    to: relay-01
+    after: 6
+    kind: command
+    label: "Check that it is gone"
+    command: "curl -m 3 http://localhost:9000/"
+    match: '^curl\b.*(localhost|127\.0\.0\.1):9000'
+    fails: true
+    about: "No tunnel, no port."

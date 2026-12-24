@@ -1,0 +1,97 @@
+id: 263-one-way-road
+title: "Ticket 4: my question arrives, but no answer"
+topic: "missing return routes"
+skills: [troubleshooting, routing, packets]
+proves: "Tells a missing way there from a missing way back"
+brief: >
+  **Ticket:** "New server report-01 (10.20.0.50) can't be reached from the office. The neighbour next to it, 10.20.0.40, works." Same network, same router. What do the two have that isn't the same?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: old-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.20.0.20 }
+  - id: report-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.50 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: none }
+
+target_connections:
+  - from: laptop
+    to: report-01
+    kind: command
+    label: "Confirm it"
+    command: "curl -m 3 http://10.20.0.50/"
+    match: '^(curl|ping)\b.*10\.20\.0\.50'
+    fails: true
+    about: "Silence."
+  - from: laptop
+    to: old-01
+    kind: command
+    label: "Confirm the other half"
+    command: "curl -m 3 http://10.20.0.40/"
+    match: '^(curl|ping)\b.*10\.20\.0\.40'
+    expect: 'Hello|1 received'
+    about: "Works. So your route is right, and the router passes things on."
+  - from: gw-01
+    to: report-01
+    kind: command
+    label: "Ask from next door"
+    command: "curl -m 3 http://10.20.0.50/"
+    match: '^curl\b.*(10\.20\.0\.50|report-01)'
+    expect: 'Hello from report-01'
+    about: "From the router, it answers! The website is running. It can talk to its neighbours, but not to you."
+  - from: old-01
+    to: old-01
+    kind: command
+    label: "How does the working one do it?"
+    command: "ip route"
+    match: '^ip\s+r'
+    expect: '10\.10\.0\.0/24 via 10\.20\.0\.20'
+    go: ["ssh gw-01","ssh 10.20.0.40"]
+    about: "It has a line for 10.10.0.0/24: \"to the office, by way of 10.20.0.20\"."
+  - from: report-01
+    to: report-01
+    kind: command
+    label: "And the broken one?"
+    command: "ip route"
+    match: '^ip\s+r\w*\s*(show|list|ls)?\s*$'
+    expect: '10\.20\.0\.0/24'
+    go: ["ssh gw-01","ssh 10.20.0.50"]
+    about: "That line is missing. It *gets* your question, and has no idea where to send the answer."
+  - from: report-01
+    to: report-01
+    kind: command
+    label: "Give it the way back"
+    command: "sudo ip route add 10.10.0.0/24 via 10.20.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+(10\.10\.0\.\S+|default)\s+via\s+10\.20\.0\.20'
+    go: ["ssh gw-01","ssh 10.20.0.50"]
+    about: "Comparing with one that works is the fastest trick there is."
+  - from: laptop
+    to: report-01
+    after: 6
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://10.20.0.50/"
+    match: '^curl\b.*10\.20\.0\.50'
+    expect: 'Hello from report-01'
+    about: "Done."

@@ -1,0 +1,132 @@
+id: 16-access-log
+title: "Read the diary"
+topic: access logs, grep, awk, counting
+skills: [logs, http]
+proves: Finds a scanner in a web server log with grep, awk, sort and uniq
+brief: >
+  web-01 writes down every request it gets. Somebody has been trying door after door this morning. The log knows who it was, what they tried, and the one thing they found.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /var/log/nginx/access.log: |
+        10.10.0.10 - - [12/Mar/2026:09:10:03 +0000] "GET / HTTP/1.1" 200 512 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:11:03 +0000] "GET /prices HTTP/1.1" 200 549 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:12:03 +0000] "GET /contact HTTP/1.1" 200 586 "-" "Mozilla/5.0"
+        10.10.0.10 - - [12/Mar/2026:09:13:03 +0000] "GET /style.css HTTP/1.1" 200 623 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:14:03 +0000] "GET /logo.png HTTP/1.1" 200 660 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:14:30 +0000] "GET /admin HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:14:31 +0000] "GET /wp-login.php HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.42 - - [12/Mar/2026:09:15:03 +0000] "GET /prices HTTP/1.1" 200 697 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:15:20 +0000] "GET /pricse HTTP/1.1" 404 153 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:15:30 +0000] "GET /phpmyadmin HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:15:31 +0000] "GET /backup.zip HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.10 - - [12/Mar/2026:09:16:03 +0000] "GET / HTTP/1.1" 200 734 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:16:30 +0000] "GET /.git/config HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:16:31 +0000] "GET /.env HTTP/1.1" 200 87 "-" "zgrab/0.x"
+        10.10.0.31 - - [12/Mar/2026:09:17:03 +0000] "GET /news HTTP/1.1" 200 771 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:17:30 +0000] "GET /login.php HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:17:31 +0000] "GET /shell.php HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.42 - - [12/Mar/2026:09:18:03 +0000] "GET / HTTP/1.1" 200 808 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:18:30 +0000] "GET /config.bak HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:18:31 +0000] "GET /db.sql HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.10 - - [12/Mar/2026:09:19:03 +0000] "GET /prices HTTP/1.1" 200 845 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:19:30 +0000] "GET /old HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:19:31 +0000] "GET /test HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.31 - - [12/Mar/2026:09:20:03 +0000] "GET /contact HTTP/1.1" 200 882 "-" "Mozilla/5.0"
+        10.10.0.66 - - [12/Mar/2026:09:20:30 +0000] "GET /cgi-bin/status HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.66 - - [12/Mar/2026:09:20:31 +0000] "GET /console HTTP/1.1" 404 153 "-" "zgrab/0.x"
+        10.10.0.42 - - [12/Mar/2026:09:21:03 +0000] "GET /style.css HTTP/1.1" 200 919 "-" "Mozilla/5.0"
+        10.10.0.10 - - [12/Mar/2026:09:22:03 +0000] "GET /logo.png HTTP/1.1" 200 956 "-" "Mozilla/5.0"
+        10.10.0.31 - - [12/Mar/2026:09:23:03 +0000] "GET /prices HTTP/1.1" 200 993 "-" "Mozilla/5.0"
+        10.10.0.42 - - [12/Mar/2026:09:24:03 +0000] "GET / HTTP/1.1" 200 1030 "-" "Mozilla/5.0"
+        10.10.0.10 - - [12/Mar/2026:09:25:03 +0000] "GET /news HTTP/1.1" 200 1067 "-" "Mozilla/5.0"
+  - id: stranger
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the log"
+    command: "ls /var/log/nginx"
+    match: '^ls\b.*nginx'
+    expect: 'access\.log'
+    about: "Log in to web-01. On Linux, programs keep their logs under `/var/log`. nginx has a folder of its own there."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See what happened last"
+    command: "tail -n 5 /var/log/nginx/access.log"
+    match: '^tail\b.*access\.log'
+    expect: 'HTTP/1\.1'
+    about: "New lines are added at the end, so start with the `tail`. Each line has the visitor's address, the time, the request, the status code and the size."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the missing pages"
+    command: "grep -c ' 404 ' /var/log/nginx/access.log"
+    match: '^grep\b.*404'
+    expect: '^14$'
+    about: "A few 404s are normal: people mistype. Count them. `grep` finds lines with a text, and `-c` counts them."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Rank the visitors"
+    command: "awk '{print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -n"
+    match: 'uniq\s+-c'
+    expect: '^\s*14 10\.10\.0\.66'
+    about: "Take the first column (the address), sort it so equal ones are together, count the groups, and sort by the count. You will use this line for the rest of your life."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Follow one visitor"
+    command: "grep 10.10.0.66 /var/log/nginx/access.log"
+    match: '^grep\b.*10\.10\.0\.66'
+    expect: 'wp-login'
+    about: "Read what this visitor asked for. Nobody types `/wp-login.php` and `/phpmyadmin` by accident: it's a program looking for weak spots."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out what they got"
+    command: "grep 10.10.0.66 /var/log/nginx/access.log | grep ' 200 '"
+    match: 'grep\b.*\|\s*grep\b.*200'
+    expect: '/\.env'
+    about: "Thirteen tries failed. One didn't. Search the result once more, for status 200. Files called `.env` usually hold passwords, so those must be changed now."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Leave a trace yourself"
+    command: "curl http://web-01/hello-log"
+    match: '^curl\b.*web-01/hello-log'
+    expect: 'Hello'
+    about: "Back on the laptop, ask for a page with a name you will recognise."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find your own line"
+    command: "grep hello-log /var/log/nginx/access.log"
+    match: '^(grep|tail|cat)\b.*access\.log'
+    expect: 'hello-log.*curl'
+    about: "There you are, with your address, the time and the program you used. Every website you visit has a line like this about you."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Shut the scanner out"
+    command: "sudo iptables -A INPUT -s 10.10.0.66 -j DROP"
+    match: 'iptables\s.*INPUT.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "Block the address. It helps today, but scanners change addresses. Taking `.env` off the web server is the real repair."

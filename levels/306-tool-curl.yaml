@@ -1,0 +1,92 @@
+id: 306-tool-curl
+title: "Toolbox: the pocket knife for the web"
+topic: "the ten most important options of curl"
+skills: [http]
+proves: "Uses the most important options of curl"
+brief: >
+  `curl` is a browser without pictures. It has over 250 options, and you need about ten. Here they are, one by one, on shop-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /old { return 301 /cakes; }
+            location = /cakes { return 200 "plum\n"; }
+            location = /order {
+                if ($request_method != POST) { return 405 "please send an order\n"; }
+                return 201 "thank you\n";
+            }
+            location = /who { return 200 "you are $http_user_agent\n"; }
+            location / { return 404 "not here\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Just fetch it"
+    command: "curl http://shop-01/cakes"
+    match: '^curl\s+http://shop-01/cakes'
+    expect: '^plum'
+    about: "Only the content."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "With everything around it"
+    command: "curl -i http://shop-01/cakes"
+    match: '^curl\b.*-i.*shop-01/cakes'
+    expect: '200 OK[\s\S]*plum'
+    about: "`-i` (*include*) also shows the status and headers. If something's wrong, always start here."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Follow the signs"
+    command: "curl -L http://shop-01/old"
+    match: '^curl\b.*-L.*shop-01/old'
+    expect: 'plum'
+    about: "Without `-L` (*location*), curl stops at the first redirect, and you'd only see \"301\"."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Only the number"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://shop-01/nothing"
+    match: '^curl\b.*-w.*shop-01/nothing'
+    expect: '^404'
+    about: "`-s` is quiet, `-o /dev/null` throws away the content, and `-w` (*write*) prints what you want to know. Ideal for scripts."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Send something"
+    command: "curl -d 'cake=plum' http://shop-01/order"
+    match: '^curl\b.*-d.*shop-01/order'
+    expect: 'thank you'
+    about: "`-d` (*data*) sends a form, and automatically turns it into a POST. With `-X` you can name the verb yourself."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Change your clothes"
+    command: "curl -A 'Robot 7' http://shop-01/who"
+    match: '^curl\b.*(-A|-H).*shop-01/who'
+    expect: 'you are Robot 7'
+    about: "`-A` (*agent*) says who you are. With `-H 'Name: value'` you can send any header at all."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Don’t wait for ever"
+    command: "curl -m 2 http://10.10.0.99/"
+    match: '^curl\b.*-m\s*\d+.*10\.10\.0\.99'
+    fails: true
+    about: "`-m` (*max time*): give up after 2 seconds. Nobody lives there. In a script *without* `-m`, you'll one day find a curl that has been waiting since spring."

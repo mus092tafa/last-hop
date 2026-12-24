@@ -1,0 +1,77 @@
+id: 141-bits-and-bytes
+title: "Bits and bytes"
+topic: "bandwidth, megabit and megabyte, latency"
+skills: [packets, troubleshooting]
+proves: "Calculates how long a transfer takes, and tells bandwidth from latency"
+brief: >
+  "We pay for a 200 megabit line, and it only gives us 25! We've been cheated!" The boss is on the phone with the provider already. Quick, get a calculator. The shell has one built in: `$(( ))`.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/downloads.txt: |
+        monday 1500 60
+        tuesday 1500 61
+        wednesday 1500 60
+        thursday 1500 240
+        friday 1500 60
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See the measurements"
+    command: "cat /srv/downloads.txt"
+    match: '(cat|less|head)\b.*downloads\.txt'
+    expect: 'monday 1500 60'
+    about: "The same file each day: 1500 megabytes, and the seconds it took."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Calculate the speed"
+    command: "echo $((1500 / 60)) megabytes per second"
+    match: 'echo\b.*1500\s*/\s*60'
+    expect: '^25\b'
+    about: "25, as the boss says."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Calculate in bits"
+    command: "echo $((25 * 8)) megabits per second"
+    match: 'echo\b.*25\s*\*\s*8'
+    expect: '^200\b'
+    about: "200! A byte is 8 bits. Lines are sold in mega*bits* (Mb), and files are measured in mega*bytes* (MB). One small letter. Quick, take the phone away from the boss."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the strange day"
+    command: "awk '$3 > 100 {print $1, $3}' /srv/downloads.txt"
+    match: '(awk|grep|sort)\b.*downloads\.txt'
+    expect: '^thursday'
+    about: "Thursday took four times as long. *That* would be worth a call."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Plan the big move"
+    command: "echo $((9000000 / 25 / 3600)) hours"
+    match: 'echo\b.*9000000\s*/\s*25\s*/\s*3600'
+    expect: '^100\b'
+    about: "All our data: 9 million megabytes. 100 hours, more than four days! A car full of disks is faster. Some providers really do send a truck."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Measure the other number"
+    command: "ping -c 3 web-01"
+    match: '^ping\b.*web-01'
+    expect: 'time='
+    about: "`time=` is the latency: how long one packet travels. A truck has huge bandwidth and terrible latency. For phone calls and games the latency counts, and for films the bandwidth."

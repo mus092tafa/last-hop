@@ -1,0 +1,81 @@
+id: 169-how-many-waiters
+title: "How many waiters?"
+topic: "capacity, Little’s law, headroom"
+skills: [scaling]
+proves: "Estimates how many servers are needed from the number of visitors and the time per request"
+brief: >
+  On Friday, a film star will mention our shop. The boss asks: "How many servers do we need?" Most people guess. You can calculate it with one multiplication, which was invented for shops with real queues.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/load.txt: |
+        requests per second on a normal day: 40
+        expected on friday: 600
+        milliseconds per request: 250
+        requests that one server can do at the same time: 30
+      /srv/friday.txt: |
+        18:00 420
+        19:00 655
+        20:00 910
+        21:00 380
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Collect the facts"
+    command: "cat /srv/load.txt"
+    match: '(cat|less)\b.*load\.txt'
+    expect: '600'
+    about: "Four numbers are enough."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How many are in the shop at once?"
+    command: "echo $((600 * 250 / 1000))"
+    match: 'echo\b.*600\s*\*\s*250\s*/\s*1000'
+    expect: '^150\b'
+    about: "600 come in every second, and each stays for a quarter of a second: 150 at the same time. *Visitors at once = arrivals × time.* It works for restaurants and motorways, too."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How many servers is that?"
+    command: "echo $((150 / 30))"
+    match: 'echo\b.*150\s*/\s*30'
+    expect: '^5\b'
+    about: "Five. On the edge, without one spare place."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add some air"
+    command: "echo $((5 * 3 / 2 + 1))"
+    match: 'echo\b.*5\s*\*\s*3\s*/\s*2'
+    expect: '^8\b'
+    about: "8. A server that is 100 % busy makes everybody wait. Plan for about 60 to 70 %, and for one of them to die."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Or be faster"
+    command: "echo $((600 * 100 / 1000 / 30))"
+    match: 'echo\b.*600\s*\*\s*100'
+    expect: '^2\b'
+    about: "If a request takes 100 ms instead of 250, *two* servers would do. A cache is often cheaper than five machines."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "After Friday: how was it?"
+    command: "sort -rn -k 2 /srv/friday.txt | head -n 1"
+    match: '(sort|awk|grep)\b.*friday\.txt'
+    expect: '^20:00 910'
+    about: "910 at eight o'clock, and we'd expected 600. Thanks to the air it worked out: 910 × 0.25 / 8 = 28 of 30 places. Guesses are always wrong. That's what the air is for."

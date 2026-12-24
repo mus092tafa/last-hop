@@ -1,0 +1,108 @@
+id: 292-yesterdays-price
+title: "Ticket 11: I changed the price, but nobody sees it"
+topic: "finding out which layer gives an old answer"
+skills: [troubleshooting, http]
+proves: "Finds the cache that holds on to an old answer"
+brief: >
+  **Ticket:** "I've changed the price on app-01 from 5 to 7. On app-01 it says 7. On the website it still says 5!" The website is front-01. Something in between has a very good memory.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        proxy_cache_path /var/lib/nginx/shop keys_zone=shop:1m;
+        
+        server {
+            listen 80;
+            location / {
+                proxy_cache shop;
+                proxy_cache_valid 200 60m;
+                add_header X-Cache $upstream_cache_status;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "cake 5\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Visit the website"
+    command: "curl -s http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'cake 5'
+    about: "5. That's how it was this morning."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Change the price, as in the ticket"
+    command: "sudo sed -i 's/cake 5/cake 7/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Correct, no mistake."
+  - from: front-01
+    to: app-01
+    after: 2
+    kind: command
+    label: "Ask app-01 directly"
+    command: "curl -s http://10.20.0.31/"
+    match: '^curl\b.*(10\.20\.0\.31|app-01)'
+    expect: 'cake 7'
+    about: "7. The source is right."
+  - from: laptop
+    to: front-01
+    after: 2
+    kind: command
+    label: "Ask the front"
+    command: "curl -i http://front-01/"
+    match: '^curl\b.*-\w*[iIv].*front-01'
+    expect: 'X-Cache: HIT[\s\S]*cake 5'
+    about: "5, and there's the explanation: `X-Cache: HIT`. front-01 didn't even ask."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "How long would it take by itself?"
+    command: "grep cache_valid /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: '60m'
+    about: "60 minutes. Fine for pictures, but not for prices."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Prices only for a moment"
+    command: "sudo sed -i 's/200 60m/200 1s/; s#keys_zone=shop:1m#keys_zone=prices:1m#; s/proxy_cache shop/proxy_cache prices/; s#nginx/shop#nginx/prices#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "A new shelf, so the old answers are gone as well, and from now on they're thrown away after one second."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Close the ticket"
+    command: "curl -i http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'cake 7'
+    about: "7. With \"I see something old\", go from the source to the visitor, one layer after the other, until the answer changes. The culprit is *between* those two."

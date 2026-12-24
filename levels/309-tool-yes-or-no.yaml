@@ -1,0 +1,66 @@
+id: 309-tool-yes-or-no
+title: "Toolbox: did it work?"
+topic: "exit codes, && and ||"
+skills: [troubleshooting]
+proves: "Uses exit codes to chain commands safely"
+brief: >
+  Each command says at the end, quietly, whether it worked. You don't see it, but the shell knows. With that you can build sentences: "do this, *and if* it worked, that, *or else* this."
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/list.txt: |
+        plum
+        tea
+
+target_connections:
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "And if it worked"
+    command: "grep plum /srv/list.txt && echo found"
+    match: 'grep\s+plum\b.*&&'
+    expect: 'plum\s+found'
+    about: "`&&`: the second one only runs if the first one was a success."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "If it didn’t"
+    command: "grep cherry /srv/list.txt && echo found"
+    match: 'grep\s+cherry\b.*&&\s*echo\s+found\s*$'
+    fails: true
+    about: "Nothing at all. `grep` found nothing, that's a \"no\", and so there's no `echo`. (The number behind it: 0 means *yes*, everything else means no.)"
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Or else"
+    command: "grep cherry /srv/list.txt || echo 'no cherry'"
+    match: 'grep\s+cherry\b.*\|\|'
+    expect: '^no cherry'
+    about: "`||`: only if the first one *failed*."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "In any case"
+    command: "grep cherry /srv/list.txt; echo done"
+    match: 'grep\s+cherry\b.*;\s*echo'
+    expect: '^done'
+    about: "`;` doesn't care: first the one, and then the other."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Where this saves lives"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'nginx\s+-t\s*&&.*reload\s+nginx'
+    expect: 'successful'
+    about: "First check the settings, and load them *only if they're good*. With a `;` in the middle, a typo would take down your website. You've used this a hundred times in this game. Now you know what it says."

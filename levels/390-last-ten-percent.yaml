@@ -1,0 +1,68 @@
+id: 390-last-ten-percent
+title: "The last ten percent"
+topic: "utilisation and waiting time, why 95 percent is too full"
+skills: [scaling]
+proves: "Explains why waiting times explode when a server is nearly full"
+brief: >
+  "The server's only 90% busy, so there's still 10% free!" At the till, you know better: when it's nearly always busy, there's nearly always a queue. And it doesn't grow evenly. It explodes.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: plan-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/busy.txt: |
+        mon 50
+        tue 60
+        wed 80
+        thu 90
+        fri 95
+
+target_connections:
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "Half full"
+    command: "echo $((10 * 100 / (100 - 50))) ms"
+    match: 'echo\b.*100\s*-\s*50'
+    expect: '^20'
+    about: "One answer takes 10 ms of work. With half of the time taken, a visitor waits about 20 in all. Quite all right."
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "80 percent"
+    command: "echo $((10 * 100 / (100 - 80))) ms"
+    match: 'echo\b.*100\s*-\s*80'
+    expect: '^50'
+    about: "50."
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "90, and then 95"
+    command: "echo $((10 * 100 / (100 - 90))) and $((10 * 100 / (100 - 95))) ms"
+    match: 'echo\b.*100\s*-\s*90.*100\s*-\s*95'
+    expect: '^100 and 200'
+    about: "100, and 200! From 90 to 95 is only a small step for the work, and *double* for the waiting."
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "Which days are too full?"
+    command: "awk '$2 > 75 {print $1}' /srv/busy.txt"
+    match: 'busy\.txt'
+    expect: '^wed\s+thu\s+fri\s*$'
+    about: "Wednesday to Friday."
+  - from: plan-01
+    to: plan-01
+    kind: command
+    label: "A second server on Friday"
+    command: "echo $((10 * 1000 / (1000 - 475))) ms"
+    match: 'echo\b.*1000\s*-\s*475'
+    expect: '^19'
+    about: "Each at 47.5 percent: 19 instead of 200. Empty space isn't waste, it's what keeps the queue short."

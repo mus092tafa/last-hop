@@ -1,0 +1,119 @@
+id: 51-one-semicolon
+title: "One missing character"
+topic: "nginx -t, reading error messages"
+skills: [troubleshooting, http]
+proves: "Finds a mistake in server settings from the error message and tests before restarting"
+brief: >
+  Somebody changed the settings of web-01 "just a little" and went home. nginx doesn't start any more. The error message tells you exactly where to look, if you read it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name shop.lab;
+            default_type text/html
+        
+            location / {
+                return 200 "<h1>Welcome to the shop</h1>\n";
+            }
+        
+            location /news {
+                retrun 200 "<h1>News</h1>\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 80
+    kind: refused
+    label: "See the damage"
+    command: "curl -m 3 http://web-01/"
+    about: "Nobody listens on port 80."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Try the obvious"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    expect: 'emerg'
+    fails: true
+    about: "It refuses. Don't try again and hope: read. `emerg` means it can't go on at all."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Let nginx check its settings"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'emerg.*site\.conf:\d+'
+    fails: true
+    about: "`-t` tests the settings without starting. The message ends with the file and the line number."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the lines around it"
+    command: "head -n 7 /etc/nginx/conf.d/site.conf"
+    match: 'site\.conf'
+    expect: 'default_type text/html\s*$'
+    about: "Often the mistake is one line *before* the place where the program got confused. Every setting ends with a semicolon. One doesn't."
+  - from: web-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "Add the semicolon"
+    command: "sudo sed -i 's/default_type text.html$/&;/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`$` means the end of the line, and `&` the text that was found."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Test again"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'unknown directive "retrun"'
+    fails: true
+    about: "A new message is progress! This time it's a word that nginx doesn't know."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Correct the spelling"
+    command: "sudo sed -i 's/retrun/return/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Programs report only the first mistake they find. So repair, test, repeat."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Test until it is quiet"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'test is successful'
+    about: "`test is successful`. Make it a habit: always test before you restart."
+  - from: web-01
+    to: web-01
+    after: 8
+    kind: command
+    label: "Start it"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "No message is a good message."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the news"
+    command: "curl http://web-01/news"
+    match: '^curl\b.*web-01/news'
+    expect: 'News'
+    about: "Everything works again, the news page included."

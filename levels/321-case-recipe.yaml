@@ -1,0 +1,87 @@
+id: 321-case-recipe
+title: "Case 1: the stolen recipe"
+topic: "following a trail across three machines"
+skills: [logs, troubleshooting]
+proves: "Follows a trail of evidence across several machines"
+brief: >
+  The secret plum cake recipe is in the newspaper. It was only on store-01. Each clue leads to the next machine: read, think, move on. The files are in /srv on each machine. **Start on store-01.**
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/reads.log: |
+        09:02 kim read prices.txt from 10.10.0.31
+        11:40 alex read recipe.txt from 10.10.0.31
+        14:17 alex read recipe.txt from 10.10.0.77
+        15:20 sam read prices.txt from 10.10.0.31
+  - id: gate-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.77 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/logins.log: |
+        13:50 sam from 10.10.0.42
+        14:12 alex from 10.10.0.99
+        14:30 kim from 10.10.0.31
+  - id: visitor-pc
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/notes.txt: |
+        login alex password on yellow note
+        send cake to daily-news.lab
+
+target_connections:
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Who read the recipe?"
+    command: "grep recipe /srv/reads.log"
+    match: 'reads\.log'
+    expect: '14:17 alex read recipe\.txt from 10\.10\.0\.77'
+    about: "Alex, twice. At 11:40 from the office, as every day. At 14:17 from **10.10.0.77**. Alex says: \"At two I was at the dentist's!\""
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "10.10.0.77 is gate-01. Who was there?"
+    command: "grep alex /srv/logins.log"
+    match: 'logins\.log'
+    expect: '14:12 alex from 10\.10\.0\.99'
+    about: "gate-01 is only the entrance. At 14:12, *somebody* logged in there as Alex, from **10.10.0.99**."
+  - from: visitor-pc
+    to: visitor-pc
+    kind: command
+    label: "10.10.0.99 is the computer in the waiting room"
+    command: "cat /srv/notes.txt"
+    match: 'notes\.txt'
+    expect: 'daily-news'
+    about: "Alex's password was on a yellow note on the screen. A visitor read it, and used it. Alex really was at the dentist's."
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "Lock this way"
+    command: "sudo iptables -A INPUT -s 10.10.0.99 -p tcp --dport 22 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.10\.0\.99.*(DROP|REJECT)'
+    about: "A computer for guests has no business at the entrance for staff."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write the report"
+    command: "echo '14:12 visitor-pc, 14:17 store-01, password from a note, not alex' | tee /tmp/case1.txt"
+    match: '(echo|printf|tee)\b.*(note|visitor)'
+    expect: '14:1'
+    about: "A log names an *account*, not a *person*. Whoever doesn't know the difference would have dismissed Alex today."

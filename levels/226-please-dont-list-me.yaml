@@ -1,0 +1,82 @@
+id: 226-please-dont-list-me
+title: "Please don't list me"
+topic: "robots.txt, noindex, X-Robots-Tag"
+skills: [http]
+proves: "Keeps a page out of search engines, and knows why robots.txt alone does not do it"
+brief: >
+  The draft of the price list appeared in a search engine. "Impossible, it's forbidden in robots.txt!" It is. And still it's on the list. What does this file really forbid?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+            location /draft { return 200 "prices, not final\n"; }
+        }
+      /var/www/shop/robots.txt: |
+        User-agent: *
+        Disallow: /draft
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read what robots read first"
+    command: "curl http://web-01/robots.txt"
+    match: '^curl\b.*robots\.txt'
+    expect: 'Disallow: /draft'
+    about: "\"Don't *fetch* /draft.\" It says nothing about listing it. If another website links to it, the search engine knows the address, and lists it without a description."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be a robot without manners"
+    command: "curl http://web-01/draft"
+    match: '^curl\b.*web-01/draft'
+    expect: 'not final'
+    about: "And it's only a request. Whoever doesn't care just goes in."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Say the right thing"
+    command: "sudo sed -i 's#location /draft {#& add_header X-Robots-Tag noindex;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`noindex` means: \"Don't put me on the list.\" It comes with the page itself."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Check it"
+    command: "curl -i http://web-01/draft"
+    match: '^curl\b.*-\w*[iI].*web-01/draft'
+    expect: 'X-Robots-Tag: noindex'
+    about: "There it is."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Now the surprising part"
+    command: "sudo sed -i '/Disallow/d' /var/www/shop/robots.txt; cat /var/www/shop/robots.txt"
+    match: '(sed|nano|vim?|tee)\b.*robots\.txt'
+    expect: '^(?![\s\S]*Disallow)'
+    about: "You have to *allow* the visit! As long as robots.txt forbids it, the robot never opens the page, and never sees the `noindex`. Many people get this wrong for years."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Be the polite robot"
+    command: "curl -s http://web-01/robots.txt; curl -i http://web-01/draft"
+    match: '^curl\b.*robots\.txt.*web-01/draft'
+    expect: 'noindex'
+    about: "Allowed, looked, understood: not on the list. And if really *nobody* should see it? Then it needs a login, and not a request."

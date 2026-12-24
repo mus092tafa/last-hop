@@ -1,0 +1,97 @@
+id: 134-short-life
+title: "A short life"
+topic: "TTL, hop counts, how traceroute works"
+skills: [routing, packets]
+proves: "Explains the TTL of a packet and uses it to count routers"
+brief: >
+  Every packet is born with a number, and every router takes one away. At zero, the packet is thrown into the bin, and the router sends a note: "It died here." This sounds sad, but it saves the internet, and you can do tricks with it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: middle, name: middle, subnet: 10.20.0.0/24 }
+  - { id: archive, name: archive, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, middle: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { 10.30.0.0/24: 10.20.0.30 }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { middle: 10.20.0.30, archive: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { 10.10.0.0/24: 10.20.0.20 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { archive: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+
+target_connections:
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Ping your neighbour"
+    command: "ping -c 1 10.10.0.20"
+    match: '^ping\b.*10\.10\.0\.20'
+    expect: 'ttl=64'
+    about: "Look at `ttl=64`. The answer was born with 64, and no router was in between."
+  - from: laptop
+    to: gw-02
+    kind: command
+    label: "Ping one house further"
+    command: "ping -c 1 10.20.0.30"
+    match: '^ping\b.*10\.20\.0\.30'
+    expect: 'ttl=63'
+    about: "`ttl=63`: one router took one away."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Ping the archive"
+    command: "ping -c 1 10.30.0.30"
+    match: '^ping\b.*10\.30\.0\.30'
+    expect: 'ttl=62'
+    about: "62. So files-01 is two routers away, and you know it without a map."
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Send a packet with one life"
+    command: "ping -c 1 -t 1 10.30.0.30"
+    match: '^ping\b.*-t\s*1\b.*10\.30\.0\.30'
+    expect: '10\.10\.0\.20.*(exceeded|Time)'
+    fails: true
+    about: "`Time to live exceeded`, says 10.10.0.20. That's the first router, and it told you its address."
+  - from: laptop
+    to: gw-02
+    kind: command
+    label: "Give it two"
+    command: "ping -c 1 -t 2 10.30.0.30"
+    match: '^ping\b.*-t\s*2\b.*10\.30\.0\.30'
+    expect: '10\.20\.0\.30.*(exceeded|Time)'
+    fails: true
+    about: "It dies at the second router, 10.20.0.30."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Give it three"
+    command: "ping -c 1 -t 3 10.30.0.30"
+    match: '^ping\b.*-t\s*3\b.*10\.30\.0\.30'
+    expect: 'bytes from 10\.30\.0\.30'
+    about: "It arrives, just in time."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Let a program do it"
+    command: "traceroute -n 10.30.0.30"
+    match: '^traceroute\b.*10\.30\.0\.30'
+    expect: '10\.10\.0\.20[\s\S]*10\.20\.0\.30[\s\S]*10\.30\.0\.30'
+    about: "One life, two lives, three lives: `traceroute` does exactly what you just did by hand."

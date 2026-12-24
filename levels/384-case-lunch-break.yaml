@@ -1,0 +1,72 @@
+id: 384-case-lunch-break
+title: "Case 8: the lunch-break thief"
+topic: "combining three logs to find a stolen session"
+skills: [logs, http, troubleshooting]
+proves: "Proves the theft of a session from three logs"
+brief: >
+  Kim swears: "I didn't order 40 cakes!" The shop says: "It was your login." Both are telling the truth. How is that possible? **Everything's on log-01**, in /srv.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: log-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/orders.log: |
+        12:05 kim session=s7 from=10.10.0.31 cakes=1
+        12:31 kim session=s7 from=10.10.0.66 cakes=40
+      /srv/logins.log: |
+        08:58 kim session=s7 from=10.10.0.31 password=ok
+      /srv/wifi.log: |
+        12:20 10.10.0.31 left
+        12:22 10.10.0.66 guest-wifi joined
+        12:25 10.10.0.66 read http://shop.lab without tls
+        12:50 10.10.0.31 back
+
+target_connections:
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Look at both orders"
+    command: "grep kim /srv/orders.log"
+    match: 'orders\.log'
+    expect: '10\.10\.0\.31[\s\S]*10\.10\.0\.66'
+    about: "The same session, s7, but two *addresses*: .31 and .66."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Did .66 ever log in?"
+    command: "grep -c 10.10.0.66 /srv/logins.log || echo never"
+    match: 'logins\.log'
+    expect: 'never'
+    about: "Never. No password was stolen. Somebody had the *cookie*."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Where was Kim?"
+    command: "grep 10.10.0.31 /srv/wifi.log"
+    match: 'grep\b.*10\.10\.0\.31.*wifi\.log'
+    expect: 'left[\s\S]*back'
+    about: "At lunch, from 12:20 to 12:50. Kim has an alibi."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "And what was .66 up to?"
+    command: "grep 10.10.0.66 /srv/wifi.log"
+    match: 'grep\b.*10\.10\.0\.66.*wifi\.log'
+    expect: 'without tls'
+    about: "Joined the guest wifi, and read along: shop.lab was still available *without* TLS. The cookie was lying there in the open."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Close the case"
+    command: "printf '1 end session s7 now\\n2 https only, cookie with Secure\\n3 new address in the middle: ask for the password again\\n' | tee /tmp/case.txt"
+    match: '(printf|echo|tee)\b.*session'
+    expect: 'Secure'
+    about: "First stop it, then close the hole, then make it hard for the next one. And Kim gets an apology, and a cake."

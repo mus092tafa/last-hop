@@ -1,0 +1,110 @@
+id: 33-own-dns
+title: "Keeper of the names"
+topic: dnsmasq settings, new records, wildcards
+skills: [dns]
+proves: Adds host and wildcard records to a DNS server and checks them
+brief: >
+  Up to now you asked the DNS server. Today you run it. The new wiki has an address but no name, and the developers want names for apps that don't exist yet.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: wiki-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for the wiki"
+    command: "dig wiki.lab"
+    match: '^dig\b.*wiki\.lab'
+    expect: 'NXDOMAIN'
+    about: "`NXDOMAIN`: this name doesn't exist. That's a real answer from a working server, not an error on the way."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Read the list of names"
+    command: "cat /etc/dnsmasq.conf"
+    match: 'dnsmasq\.conf'
+    expect: 'host-record=shop\.lab'
+    about: "Log in to the DNS machine. Its program is dnsmasq, and this is its whole list. One `host-record` line per name."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Add the wiki"
+    command: "echo \"host-record=wiki.lab,10.10.0.30\" | sudo tee -a /etc/dnsmasq.conf"
+    match: 'wiki\.lab,10\.10\.0\.30'
+    about: "Add a line of the same kind. `-a` means append; without it, all other names would be gone."
+  - from: dns
+    to: dns
+    after: 3
+    kind: command
+    label: "Make it count"
+    command: "sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "The program must read its file again."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask again"
+    command: "dig +short wiki.lab"
+    match: '^dig\b.*wiki\.lab'
+    expect: '10\.10\.0\.30'
+    about: "The name exists now, for everybody who uses this DNS server."
+  - from: laptop
+    to: wiki-01
+    kind: command
+    label: "Open the wiki"
+    command: "curl http://wiki.lab/"
+    match: '^curl\b.*wiki\.lab'
+    expect: 'Hello from wiki-01'
+    about: "No program had to be told anything new."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Name things in advance"
+    command: "echo \"address=/apps.lab/10.10.0.20\" | sudo tee -a /etc/dnsmasq.conf"
+    match: 'address=/apps\.lab/10\.10\.0\.20'
+    about: "This is a wildcard: *every* name that ends in apps.lab gets this address, also names nobody has thought of yet."
+  - from: dns
+    to: dns
+    after: 7
+    kind: command
+    label: "Make that count too"
+    command: "sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "Once more."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Invent a name"
+    command: "curl http://anything.apps.lab/"
+    match: '^curl\b.*\.apps\.lab'
+    expect: 'Hello from web-01'
+    about: "Pick any word. Hosting companies use this to give each customer a name at once."

@@ -1,0 +1,74 @@
+id: 310-tool-ssh
+title: "Toolbox: the long arm"
+topic: "ssh and scp: working on other machines"
+skills: [ssh]
+proves: "Runs commands and copies files on other machines"
+brief: >
+  With `ssh` you sit at a computer that may be on another continent. You don't always need to walk in, though. Often it's enough to call something through the door.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/list.txt: |
+        plum
+        tea
+
+target_connections:
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Call through the door"
+    command: "ssh shop-01 hostname"
+    match: '^ssh\s+(\w+@)?shop-01\s+hostname'
+    expect: 'shop-01'
+    about: "A command after the name runs *there*, you see the answer *here*, and you're straight back."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Look at a file"
+    command: "ssh shop-01 cat /srv/list.txt"
+    match: '^ssh\s+(\w+@)?shop-01\s+.*cat\b.*list'
+    expect: 'plum\s+tea'
+    about: "No walking in, no `exit` to forget."
+  - from: laptop
+    to: shop-01
+    kind: command
+    label: "Fetch a file"
+    command: "scp shop-01:/srv/list.txt /tmp/"
+    match: '^scp\s+(\w+@)?shop-01:.*list\.txt'
+    about: "*Secure copy*: from, to. The `:` says that this side is on another machine. Forget the colon, and you get a local file with a funny name."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Change it here"
+    command: "echo lemon >> /tmp/list.txt; cat /tmp/list.txt"
+    match: '/tmp/list\.txt'
+    expect: 'plum\s+tea\s+lemon'
+    about: "Your copy. The original doesn't know about it."
+  - from: laptop
+    to: shop-01
+    after: 4
+    kind: command
+    label: "Take it back"
+    command: "scp /tmp/list.txt shop-01:/tmp/"
+    match: '^scp\b.*list\.txt\s+(\w+@)?shop-01:'
+    about: "The other way round."
+  - from: laptop
+    to: shop-01
+    after: 5
+    kind: command
+    label: "Check over there"
+    command: "ssh shop-01 \"cat /tmp/list.txt | wc -l\""
+    match: '^ssh\s+(\w+@)?shop-01\b.*list\.txt'
+    expect: '^\s*3\s*$'
+    about: "3. The quotes make sure that the *whole* line runs over there, including the pipe."

@@ -1,0 +1,69 @@
+id: 376-hello-everybody
+title: "Hello everybody!"
+topic: "unicast, broadcast and multicast"
+skills: [addressing, packets]
+proves: "Distinguishes unicast, broadcast and multicast addresses"
+brief: >
+  Until now, you've always spoken to *one* machine. But how does a new laptop find the DHCP server if it doesn't know anybody? It shouts into the room. There's an address for that, and it's the last one in the network.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/seen.txt: |
+        10.10.0.31 one
+        10.10.0.255 everybody
+        224.0.0.251 subscribers
+        10.10.0.31 one
+        10.10.0.255 everybody
+        10.10.0.255 everybody
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Find the address for shouting"
+    command: "ip addr"
+    match: '^ip\s+(a|addr)'
+    expect: '10\.10\.0\.20/24'
+    about: "Next to `inet` stands `brd 10.10.0.255`: *broadcast*. It belongs to nobody, and everybody listens to it."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Why 255?"
+    command: "echo $((256 - 1)) is the last one in a /24"
+    match: 'echo\b.*256\s*-\s*1'
+    expect: '^255'
+    about: "The first one (0) is the name of the street, and the last one is \"to all households\". That's why a /24 has only 254 places for machines."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Who’s talking to whom here?"
+    command: "cut -d \" \" -f 2 /srv/seen.txt | sort | uniq -c | sort -rn"
+    match: 'seen\.txt.*uniq'
+    expect: '3 everybody[\s\S]*2 one'
+    about: "Half of it is shouting. *Every* machine has to listen each time, even if it isn't interested."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And if 500 machines shout?"
+    command: "echo $((500 * 500)) ears a round"
+    match: 'echo\b.*500\s*\*\s*500'
+    expect: '^250000'
+    about: "250,000. That's why you divide big networks up: shouts stop at the router."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The middle way"
+    command: "grep subscribers /srv/seen.txt"
+    match: 'grep\b.*seen\.txt'
+    expect: '224\.0\.0\.251'
+    about: "224.0.0.251 is *multicast*: only those who've subscribed listen. That's how your phone finds the printer. IPv6 has done away with shouting altogether, and only does it this way."

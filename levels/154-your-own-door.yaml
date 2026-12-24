@@ -1,0 +1,86 @@
+id: 154-your-own-door
+title: "The number on your own door"
+topic: "source ports, what makes a connection unique"
+skills: [ports, packets]
+proves: "Explains source ports, and how a server tells many connections apart"
+brief: >
+  The website has port 80. Everybody knows that. But when it answers, *where* does it send the page? Your laptop has five tabs open. The answer needs a door number, too.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "You are $remote_addr, door $remote_port\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask what the server sees"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: '10\.10\.0\.10, door \d{5}'
+    about: "Your address, and a *source port*. Your system picked it for this one visit."
+  - from: laptop
+    to: web-01
+    after: 1
+    kind: command
+    label: "Ask three times"
+    command: "curl http://web-01/; curl http://web-01/; curl http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'door \d+'
+    about: "Another door each time. That's how the laptop knows which answer belongs to which tab."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "See where the numbers come from"
+    command: "cat /proc/sys/net/ipv4/ip_local_port_range"
+    match: '(cat|sysctl)\b.*ip_local_port_range'
+    expect: '32768\s+60999'
+    about: "From 32768 to 60999. Below that live the well-known ones, such as 22, 80 and 443."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Count them"
+    command: "echo $((60999 - 32768 + 1))"
+    match: 'echo\b.*60999\s*-\s*32768'
+    expect: '^2823[12]\b'
+    about: "28,232 connections at the same time from one address *to the same door* of the same server. A busy load balancer can really run out of them."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at your own connection"
+    command: "ss -tn"
+    match: '^(sudo\s+)?ss\b'
+    expect: ':22\s+\S*10\.10\.0\.10\S*:\d{5}'
+    about: "Your SSH connection: port 22 on this side, and a high number on yours. Four things make a connection unique: two addresses and two ports."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Block by the wrong number"
+    command: "sudo iptables -A INPUT -p tcp --sport 80 -j DROP"
+    match: 'iptables\b.*--sport\s+80.*(DROP|REJECT)'
+    about: "A classic mistake: `--sport` is the visitor's door, and theirs is never 80."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Come in anyway"
+    command: "curl -m 3 http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'door \d+'
+    about: "The rule does nothing. To close *our* door, it would have to be `--dport 80`."

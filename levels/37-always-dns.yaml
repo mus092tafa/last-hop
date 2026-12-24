@@ -1,0 +1,119 @@
+id: 37-always-dns
+title: "It's always DNS"
+topic: hosts file, firewall and records, all at once
+skills: [troubleshooting, dns, firewalls]
+proves: Untangles three DNS faults on one path without guessing
+brief: >
+  "The intranet is down." The web server says it's fine. An old joke among administrators says: it's not DNS, there's no way it's DNS, it was DNS. This time it was DNS three times. Hints are short.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, hosts: { intranet.lab: 10.10.0.99 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+    firewall: { rules: ['-A INPUT -p udp --dport 53 -j DROP'] }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: old-web
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+
+dns_records:
+  intranet.lab: 10.10.0.21
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Confirm the complaint"
+    command: "curl -m 3 http://intranet.lab/"
+    match: '^curl\b.*intranet\.lab'
+    fails: true
+    about: "See what everyone sees."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Clear the web server"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'Hello from web-01'
+    about: "Skip the name and ask web-01 by its address. If that works, the name is the problem."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Ask like a program does"
+    command: "getent hosts intranet.lab"
+    match: '^getent\b.*intranet\.lab'
+    expect: '10\.10\.0\.99'
+    about: "No machine has this address. Where does your laptop get it from, before it asks DNS?"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Remove the local fault"
+    command: "sed '/intranet/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts"
+    match: '(cp|tee)\b.*/etc/hosts'
+    about: "Two steps in one line: `;` separates commands."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask DNS itself"
+    command: "dig @10.10.0.53 +time=1 +tries=1 intranet.lab"
+    match: '^dig\b.*@10\.10\.0\.53'
+    expect: 'timed out|no servers could be reached'
+    about: "Silence."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Remove the second fault"
+    command: "sudo iptables -D INPUT -p udp --dport 53 -j DROP"
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
+    about: "You know what silence means."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Read the answer carefully"
+    command: "dig +short intranet.lab"
+    match: '^dig\b.*intranet\.lab'
+    expect: '10\.10\.0\.21'
+    about: "DNS answers. Compare the address with the one that worked."
+  - from: dns
+    to: dns
+    after: 7
+    kind: command
+    label: "Correct the record"
+    command: "sudo sed -i 's/intranet.lab,10.10.0.21/intranet.lab,10.10.0.20/' /etc/dnsmasq.conf"
+    match: 'dnsmasq\.conf'
+    about: "The third fault is in the list of names on the DNS machine."
+  - from: dns
+    to: dns
+    after: 8
+    kind: command
+    label: "Make it count"
+    command: "sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "Settings are read at the start."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Close the ticket"
+    command: "curl -m 3 http://intranet.lab/"
+    match: '^curl\b.*intranet\.lab'
+    expect: 'Hello from web-01'
+    about: "One name, three faults: your laptop, a firewall, and the record."

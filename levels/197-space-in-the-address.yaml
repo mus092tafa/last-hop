@@ -1,0 +1,77 @@
+id: 197-space-in-the-address
+title: "A space in the address"
+topic: "URL encoding, special characters, query strings"
+skills: [http, troubleshooting]
+proves: "Encodes special characters in web addresses correctly"
+brief: >
+  Search for "tea": works. Search for "tea & cake": finds only tea. The `&` has a job in web addresses, and so do `?`, `#`, `%` and the space. If you mean the *character* and not its job, you have to disguise it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /search { return 200 "searching for [$arg_q] on page [$arg_page]\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Search for tea"
+    command: "curl 'http://web-01/search?q=tea&page=2'"
+    match: '^curl\b.*search\?q=tea'
+    expect: '\[tea\] on page \[2\]'
+    about: "After `?` come pairs, with `&` between them."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Search for tea&cake"
+    command: "curl 'http://web-01/search?q=tea&cake&page=2'"
+    match: '^curl\b.*q=tea&cake'
+    expect: '\[tea\]'
+    about: "Only `tea`. The server believes that `cake` is the next pair."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find the number of the character"
+    command: "printf '&' | od -An -tx1"
+    match: 'printf\b.*&.*od\b'
+    expect: '26'
+    about: "Every character has a number. For `&` it's 26 (hexadecimal). `%26` means: \"the character number 26, and nothing else\"."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Search in disguise"
+    command: "curl 'http://web-01/search?q=tea%26cake&page=2'"
+    match: '^curl\b.*q=tea%26cake'
+    expect: '\[tea%26cake\] on page \[2\]'
+    about: "Now it arrives in one piece. nginx shows it as it was sent, and a program would turn `%26` back into `&`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "And a space?"
+    command: "curl 'http://web-01/search?q=tea%20pot'"
+    match: '^curl\b.*q=tea(%20|\+)pot'
+    expect: '\[tea(%20|\+)pot\]'
+    about: "A space is number 20. In forms you sometimes see `+` instead, an old custom."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "What is 100%?"
+    command: "curl 'http://web-01/search?q=100%25'"
+    match: '^curl\b.*q=100%25'
+    expect: '\[100%25\]'
+    about: "The percent sign itself needs a disguise: `%25`. If you see `%2520` somewhere, something was encoded *twice*. Never build this by hand in a program, there's a ready-made function in every language."

@@ -1,0 +1,83 @@
+id: 429-quiet-please
+title: "Quiet, please"
+topic: "blocking adverts for a whole home with DNS"
+skills: [dns]
+proves: "Blocks unwanted names for a whole network with DNS"
+brief: >
+  Adverts on the phone, on the tablet, and even on the TV. You could install something on every device. Or you tell the *one* machine that they all ask for directions: "I don't know anybody called ads.lab."
+
+networks:
+  - { id: office, name: home, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: ads-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: news-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  news.lab: 10.10.0.20
+  ads.lab: 10.10.0.66
+
+target_connections:
+  - from: laptop
+    to: ads-01
+    kind: command
+    label: "The advert comes"
+    command: "curl -m 3 http://ads.lab/"
+    match: '^curl\b.*ads\.lab'
+    expect: 'Hello from ads-01'
+    about: "There it is, uninvited."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Send it nowhere"
+    command: "sudo sed -i '/ads.lab/d' /etc/dnsmasq.conf; echo 'address=/ads.lab/0.0.0.0' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "`0.0.0.0` is nobody. `address=/ads.lab/` also covers everything *under* it, such as big.ads.lab."
+  - from: laptop
+    to: dns
+    after: 2
+    kind: command
+    label: "Ask for directions"
+    command: "dig +short ads.lab; dig +short big.ads.lab"
+    match: '^dig\b.*ads\.lab'
+    expect: '0\.0\.0\.0\s+0\.0\.0\.0'
+    about: "0.0.0.0, both times."
+  - from: laptop
+    to: news-01
+    after: 2
+    kind: command
+    label: "And the news?"
+    command: "curl http://news.lab/"
+    match: '^curl\b.*news\.lab'
+    expect: 'Hello from news-01'
+    about: "Still there, only quieter. All devices at once, even the TV."
+  - from: laptop
+    to: ads-01
+    after: 2
+    kind: command
+    label: "Can it be got round?"
+    command: "curl -m 3 http://10.10.0.66/"
+    match: '^curl\b.*10\.10\.0\.66'
+    expect: 'Hello from ads-01'
+    about: "Yes: whoever has the *number* doesn't need directions. And if the adverts come from the same name as the news, this doesn't help either. A good filter, but not a wall."

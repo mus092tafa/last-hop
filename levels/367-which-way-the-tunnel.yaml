@@ -1,0 +1,68 @@
+id: 367-which-way-the-tunnel
+title: "What belongs in the tunnel?"
+topic: "VPN, full tunnel and split tunnel"
+skills: [routing, tls]
+proves: "Decides which traffic goes through a VPN"
+brief: >
+  A VPN is a cable that doesn't exist: you wrap your packets in encrypted letters and send them to the office. But which ones? *All* of them, or only those for the office? A tiny list decides, and today it's wrong.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: home-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/tunnel.txt: |
+        through_tunnel=0.0.0.0/0
+      /srv/traffic.txt: |
+        films 9200
+        office 300
+        news 500
+
+target_connections:
+  - from: home-01
+    to: home-01
+    kind: command
+    label: "What goes through?"
+    command: "cat /srv/tunnel.txt"
+    match: 'tunnel\.txt'
+    expect: '0\.0\.0\.0/0'
+    about: "`0.0.0.0/0` means *everything*. So your films travel to the office first, and then to you."
+  - from: home-01
+    to: home-01
+    kind: command
+    label: "How much is that?"
+    command: "awk '{sum += $2} END {print sum}' /srv/traffic.txt"
+    match: 'traffic\.txt'
+    expect: '^10000\s*$'
+    about: "10,000 megabytes an evening, per person."
+  - from: home-01
+    to: home-01
+    kind: command
+    label: "With 40 colleagues"
+    command: "echo $((10000 * 40)) MB, needed: $((300 * 40))"
+    match: 'echo\b.*10000\s*\*\s*40'
+    expect: '^400000'
+    about: "400,000 instead of 12,000. That's why the office line is so slow in the evening."
+  - from: home-01
+    to: home-01
+    kind: command
+    label: "Only the office, please"
+    command: "sudo sed -i 's#0.0.0.0/0#10.10.0.0/16#' /srv/tunnel.txt; cat /srv/tunnel.txt"
+    match: '(sed|nano|vim?|tee)\b.*tunnel\.txt'
+    expect: '10\.10\.0\.0/16'
+    about: "A *split tunnel*. Whatever starts with 10.10 goes into the tunnel, and the rest goes directly."
+  - from: home-01
+    to: home-01
+    kind: command
+    label: "And in a café?"
+    command: "echo 'strange wifi: everything through the tunnel, home: only the office' | tee /tmp/rule.txt"
+    match: '(echo|printf|tee)\b.*(tunnel|office)'
+    expect: 'everything'
+    about: "With \"everything\", the café sees nothing but one encrypted cable. There's no right or wrong here, only a decision. But somebody should *make* it."

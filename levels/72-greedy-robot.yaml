@@ -1,0 +1,121 @@
+id: 72-greedy-robot
+title: "The greedy robot"
+topic: "user agents, robots, 403"
+skills: [logs, http, firewalls]
+proves: "Finds unwanted robots in the logs and turns them away without hurting visitors"
+brief: >
+  The site is slow, and it isn't because of customers. Half of the internet's traffic comes from programs. Some are welcome, such as search engines. One of them is eating everything. Yesterday's log is in /srv/yesterday.log.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/yesterday.log: |
+        10.10.0.31 - - [12/Mar/2026:09:10:07 +0000] "GET / HTTP/1.1" 200 612 "-" "Mozilla/5.0"
+        10.10.0.77 - - [12/Mar/2026:09:10:14 +0000] "GET /tea?page=1 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.78 - - [12/Mar/2026:09:10:21 +0000] "GET /tea?page=2 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.40 - - [12/Mar/2026:09:10:28 +0000] "GET / HTTP/1.1" 200 612 "-" "FriendlySearch/1.0"
+        10.10.0.31 - - [12/Mar/2026:09:11:35 +0000] "GET /tea HTTP/1.1" 200 612 "-" "Mozilla/5.0"
+        10.10.0.77 - - [12/Mar/2026:09:11:42 +0000] "GET /tea?page=3 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.78 - - [12/Mar/2026:09:11:49 +0000] "GET /tea?page=4 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.31 - - [12/Mar/2026:09:11:56 +0000] "GET /cake HTTP/1.1" 200 612 "-" "Mozilla/5.0"
+        10.10.0.77 - - [12/Mar/2026:09:12:03 +0000] "GET /tea?page=5 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.78 - - [12/Mar/2026:09:12:10 +0000] "GET /tea?page=6 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.31 - - [12/Mar/2026:09:12:17 +0000] "GET / HTTP/1.1" 200 612 "-" "Mozilla/5.0"
+        10.10.0.77 - - [12/Mar/2026:09:12:24 +0000] "GET /tea?page=7 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.78 - - [12/Mar/2026:09:13:31 +0000] "GET /tea?page=8 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.40 - - [12/Mar/2026:09:13:38 +0000] "GET / HTTP/1.1" 200 612 "-" "FriendlySearch/1.0"
+        10.10.0.31 - - [12/Mar/2026:09:13:45 +0000] "GET /tea HTTP/1.1" 200 612 "-" "Mozilla/5.0"
+        10.10.0.77 - - [12/Mar/2026:09:13:52 +0000] "GET /tea?page=9 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.78 - - [12/Mar/2026:09:14:59 +0000] "GET /tea?page=10 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.31 - - [12/Mar/2026:09:14:06 +0000] "GET /cake HTTP/1.1" 200 612 "-" "Mozilla/5.0"
+        10.10.0.77 - - [12/Mar/2026:09:14:13 +0000] "GET /tea?page=11 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+        10.10.0.78 - - [12/Mar/2026:09:14:20 +0000] "GET /tea?page=12 HTTP/1.1" 200 612 "-" "GreedyBot/2.1"
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Tea and cake</h1>\n"; }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read one line"
+    command: "head -n 2 /srv/yesterday.log"
+    match: '(head|cat|less|tail)\b.*yesterday\.log'
+    expect: 'GreedyBot'
+    about: "The last part in quotes is the *user agent*: the program introduces itself. Browsers say Mozilla/5.0, for reasons from the 1990s."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the visitors by address"
+    command: "awk '{print $1}' /srv/yesterday.log | sort | uniq -c | sort -rn"
+    match: 'yesterday\.log.*uniq\s+-c'
+    expect: '6 10\.10\.0\.77'
+    about: "Nobody stands out: 6, 6, 6 and 2. The robot uses several addresses, so counting addresses doesn't show it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count them by program"
+    command: "cut -d'\"' -f6 /srv/yesterday.log | sort | uniq -c | sort -rn"
+    match: 'yesterday\.log.*uniq\s+-c'
+    expect: '12 GreedyBot'
+    about: "Cut the line at the quotes and take part 6. Now you see it: 12 for GreedyBot."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Pretend to be the robot"
+    command: "curl -A GreedyBot/2.1 http://web-01/"
+    match: '^curl\b.*GreedyBot'
+    expect: 'Tea and cake'
+    about: "`-A` sets the user agent. It's welcome so far."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Turn it away"
+    command: "sudo sed -i 's/listen 80;/listen 80; if ($http_user_agent ~* greedybot) { return 403; }/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`~*` means: contains, and capital letters don't matter. The answer 403 is tiny, so it costs you almost nothing."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock as the robot again"
+    command: "curl -A GreedyBot/2.1 http://web-01/"
+    match: '^curl\b.*GreedyBot'
+    expect: '403'
+    about: "`403 Forbidden`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock as the search engine"
+    command: "curl -A FriendlySearch/1.0 http://web-01/"
+    match: '^curl\b.*FriendlySearch'
+    expect: 'Tea and cake'
+    about: "Still welcome. If you block search engines, customers can't find you."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Lie about your name"
+    command: "curl -A Mozilla/5.0 http://web-01/"
+    match: '^curl\b.*Mozilla'
+    expect: 'Tea and cake'
+    about: "The user agent is only what a program *says*. This stops lazy robots. Against liars you need limits per visitor."

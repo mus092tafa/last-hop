@@ -1,0 +1,90 @@
+id: 378-everybody-looks-the-same
+title: "Ticket 27: everybody looks the same"
+topic: "access rules behind a proxy, where to check the visitor"
+skills: [troubleshooting, http]
+proves: "Moves an access rule to the place where the visitor is known"
+brief: >
+  **Ticket:** "Only I may open /office, from my laptop, 10.10.0.10. That always worked. Since there's a reception in front of it, I'm locked out as well!"
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / { proxy_pass http://10.20.0.31; }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / {
+                root /var/www/none;
+                allow 10.10.0.10;
+                deny all;
+            }
+        }
+      /var/www/none/office: the plans
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Try it"
+    command: "curl -i http://front-01/office"
+    match: '^curl\b.*front-01/office'
+    expect: '403'
+    about: "403, though your address is on the list."
+  - from: app-01
+    to: app-01
+    after: 1
+    kind: command
+    label: "Who does the app think you are?"
+    command: "tail -n 1 /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: '^10\.20\.0\.20'
+    go: ["ssh front-01","ssh app-01"]
+    about: "10.20.0.20: the *reception*. To the app, all the visitors in the world now look the same."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Check where the visitor is known"
+    command: "sudo sed -i 's#location / {#location /office { allow 10.10.0.10; deny all; proxy_pass http://10.20.0.31; }\\n    &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The reception still sees the real address. So the check belongs *here*."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "And the app trusts only the reception"
+    command: "sudo sed -i 's/allow 10.10.0.10;/allow 10.20.0.20;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Nobody else may come straight to the app, or else the check at the front would be worth nothing."
+  - from: laptop
+    to: front-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://front-01/office"
+    match: '^curl\b.*front-01/office'
+    expect: 'the plans'
+    about: "The plans. (Alternatively, the reception could pass on the real address in a header. But then the app has to be sure who wrote it.)"

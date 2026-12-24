@@ -52,3 +52,7 @@ export function goalsIn(targets: TargetConnection[], m: ServerMsg): number[] {
     default: return [];
   }
 }
+
+/** Leaves out goals that must wait for another task. */
+export const unlocked = (targets: TargetConnection[], hits: number[], done: { includes(i: number): boolean }): number[] =>
+  hits.filter((i) => targets[i].after == null || done.includes(targets[i].after! - 1));

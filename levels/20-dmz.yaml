@@ -1,0 +1,117 @@
+id: 20-dmz
+title: "The front yard"
+topic: network zones, FORWARD rules, DMZ
+skills: [firewalls, routing]
+proves: Separates office, web and database networks with a routing firewall
+brief: >
+  Three networks meet at fw-01: the office, a front yard for the web server (a DMZ), and the inside where the database lives. At the moment, everybody can go everywhere. Only two paths should stay.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: dmz, name: dmz, subnet: 10.20.0.0/24 }
+  - { id: inside, name: inside, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: fw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, dmz: 10.20.0.20, inside: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { dmz: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.20.0.20 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { inside: 10.30.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+    routes: { default: 10.30.0.20 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit the web server"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from web-01'
+    about: "web-01 is in another network, so fw-01 passes your packets on. This path is allowed to stay."
+  - from: laptop
+    to: db-01
+    kind: command
+    label: "Reach what you should not"
+    command: "nc -zv -w 3 10.30.0.30 5432"
+    match: '^nc\b.*10\.30\.0\.30\s+5432'
+    expect: 'succeeded'
+    about: "The database answers a laptop in the office. If that laptop catches a virus, the virus can talk to the database too."
+  - from: fw-01
+    to: fw-01
+    kind: command
+    label: "Accept answers"
+    command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+    match: 'iptables\s.*FORWARD.*ESTABLISHED.*ACCEPT'
+    about: "On a router, packets that pass through go to the `FORWARD` chain, not `INPUT`. Start with answers of existing connections, as always."
+  - from: fw-01
+    to: fw-01
+    kind: command
+    label: "Path one: office to web"
+    command: "sudo iptables -A FORWARD -s 10.10.0.0/24 -d 10.20.0.30 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\s.*FORWARD.*10\.10\.0\.0/24.*10\.20\.0\.30.*80.*ACCEPT'
+    about: "Be exact: from the whole office network, to this one server, on this one port."
+  - from: fw-01
+    to: fw-01
+    kind: command
+    label: "Path two: web to database"
+    command: "sudo iptables -A FORWARD -s 10.20.0.30 -d 10.30.0.30 -p tcp --dport 5432 -j ACCEPT"
+    match: 'iptables\s.*FORWARD.*10\.20\.0\.30.*10\.30\.0\.30.*5432.*ACCEPT'
+    about: "Only the web server needs the database, and only its PostgreSQL port."
+  - from: fw-01
+    to: fw-01
+    kind: command
+    label: "Close all other paths"
+    command: "sudo iptables -P FORWARD DROP"
+    match: 'iptables\s.*-P\s+FORWARD\s+DROP'
+    about: "The policy for everything you didn't list. fw-01 now decides who talks to whom."
+  - from: laptop
+    to: db-01
+    kind: command
+    label: "Try the database again"
+    command: "nc -zv -w 3 10.30.0.30 5432"
+    match: '^nc\b.*10\.30\.0\.30\s+5432'
+    fails: true
+    about: "Silence. The database didn't change at all: the packets no longer get there."
+  - from: laptop
+    to: web-01
+    kind: command
+    after: 6
+    label: "Make sure visitors get in"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from web-01'
+    about: "Path one works."
+  - from: web-01
+    to: db-01
+    kind: command
+    label: "Make sure the site has its data"
+    command: "psql -h 10.30.0.30 -U app -c 'SELECT 1'"
+    match: '^psql\b.*10\.30\.0\.30'
+    expect: '1 row'
+    go: ["ssh fw-01","ssh web-01"]
+    about: "Path two, tested from the machine that uses it. If web-01 is broken into one day, this is all the attacker can reach."
+  - from: fw-01
+    to: fw-01
+    kind: command
+    label: "Read the finished plan"
+    command: "sudo iptables -L FORWARD -n"
+    match: 'iptables\s.*-[LS]'
+    expect: 'policy DROP|-P FORWARD DROP'
+    about: "Three rules and a policy. Anyone can read from this list what is allowed."

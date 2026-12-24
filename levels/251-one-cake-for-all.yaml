@@ -1,0 +1,96 @@
+id: 251-one-cake-for-all
+title: "The cake that everybody wants"
+topic: "hot keys, uneven load, copies of one entry"
+skills: [data, scaling]
+proves: "Recognises a hot key and spreads it over several servers"
+brief: >
+  Three cache servers, and the customers are spread out neatly. Then a film star posts a picture of *one* cake. Now cache-02 is glowing, and the other two are bored. Buying a fourth doesn't help at all. Why not?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/asks.txt: |
+        cache-01 300
+        cache-02 48000
+        cache-03 350
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-02
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-03
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.43 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Who has how much to do?"
+    command: "cat /srv/asks.txt"
+    match: '(cat|less|sort)\b.*asks\.txt'
+    expect: 'cache-02 48000'
+    about: "48,000 against 300 questions per second."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "In which drawer is cake 7?"
+    command: "echo $((7 % 3 + 1))"
+    match: 'echo\b.*7\s*%\s*3\s*\+\s*1'
+    expect: '^2\b'
+    about: "cache-02. *All* 48,000 want this one entry, and an entry lies in exactly one drawer. More drawers wouldn't make it lie in two."
+  - from: app-01
+    to: cache-02
+    kind: command
+    label: "Look at it"
+    command: "redis-cli -h cache-02 set cake:7 cherry; redis-cli -h cache-02 get cake:7"
+    match: 'redis-cli\b.*cache-02.*cake:7'
+    expect: 'cherry'
+    about: "A tiny text. It isn't about size, but about how often."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Put a copy into each drawer"
+    command: "redis-cli -h cache-01 set cake:7:a cherry; redis-cli -h cache-02 set cake:7:b cherry; redis-cli -h cache-03 set cake:7:c cherry"
+    match: 'redis-cli\b.*cake:7:[abc]'
+    expect: 'OK'
+    about: "Three names for the same cake. Each app server rolls the dice: a, b or c."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "How much is it now?"
+    command: "echo $((48000 / 3)) for each"
+    match: 'echo\b.*48000\s*/\s*3'
+    expect: '^16000\b'
+    about: "16,000 instead of 48,000. All three can manage that."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "The price changes"
+    command: "redis-cli -h cache-01 set cake:7:a plum; redis-cli -h cache-02 get cake:7:b"
+    match: 'redis-cli\b.*cake:7:a\s+plum'
+    expect: 'cherry'
+    about: "Changed in one, and old in the other! That's the price of copies: every change has to go everywhere. So do this only for the few hot ones, never for all of them."

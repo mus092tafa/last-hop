@@ -1,0 +1,80 @@
+id: 301-tool-needle
+title: "Toolbox: the needle"
+topic: "grep: finding lines"
+skills: [logs]
+proves: "Finds the right lines in a file with grep"
+brief: >
+  Files on servers can have a million lines. Nobody reads them. You *ask* them. The most important word for that is `grep`: "Show me all lines that contain this." The bakery's diary is /srv/diary.log on bakery-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bakery-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/diary.log: |
+        08:00 INFO door opened
+        08:05 ERROR oven too hot
+        08:10 INFO cake sold
+        08:12 Warning milk is low
+        08:20 ERROR oven too hot
+        08:31 INFO cake sold
+        08:40 warning flour is low
+        08:55 ERROR till is stuck
+        09:00 INFO cake sold
+
+target_connections:
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Find the faults"
+    command: "grep ERROR /srv/diary.log"
+    match: '^grep\s+ERROR\s.*diary\.log'
+    expect: 'oven too hot[\s\S]*till is stuck'
+    about: "`grep`, what, where. Three lines out of nine."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Only count them"
+    command: "grep -c ERROR /srv/diary.log"
+    match: '^grep\b.*-c.*diary\.log'
+    expect: '^3\s*$'
+    about: "`-c` for *count*."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Big or small letters"
+    command: "grep -i warning /srv/diary.log"
+    match: '^grep\b.*-i.*diary\.log'
+    expect: 'milk[\s\S]*flour'
+    about: "One says \"Warning\" and the other \"warning\". `-i` *ignores* the difference. Without it, you'd only find one."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Everything except"
+    command: "grep -v INFO /srv/diary.log"
+    match: '^grep\b.*-v.*diary\.log'
+    expect: '^08:05'
+    about: "`-v` turns it round: all lines *without* the word. Very useful when there's a lot of noise."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "This or that"
+    command: "grep -E 'oven|till' /srv/diary.log"
+    match: '^grep\b.*-E.*\|.*diary\.log'
+    expect: 'oven[\s\S]*till'
+    about: "`-E` understands patterns, and `|` means \"or\". Quotes around it, or else the shell thinks it's a pipe."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Only at the beginning"
+    command: "grep '^09' /srv/diary.log"
+    match: '^grep\b.*\^09.*diary\.log'
+    expect: '^09:00 INFO cake sold\s*$'
+    about: "`^` is the start of the line, and `$` would be its end. So you find everything since nine o'clock, and not a \"09\" somewhere in the middle."

@@ -1,0 +1,103 @@
+id: 88-night-watch
+title: "The night watch"
+topic: "monitoring, exit codes, checks that lie"
+skills: [troubleshooting, http, scaling]
+proves: "Writes monitoring checks that notice errors, slowness and wrong content"
+brief: >
+  The shop was down all night, and the monitoring was green. Its check was a single line. Build a better one. Every program ends with a number: 0 for "went well", anything else for "didn't". `||` means: if that didn't go well, do this.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Tea shop</h1> 12 kinds of tea\n"; }
+            location /pay { return 500 "database is gone\n"; }
+            location /list { return 200 "<h1>Tea shop</h1> 0 kinds of tea\n"; }
+        }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { drop: [80] }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Write the simplest check"
+    command: "curl -s http://web-01/ || echo ALARM"
+    match: '^curl\b.*web-01/?\s*\|\|.*ALARM'
+    expect: 'Tea shop'
+    about: "The page comes, so there's no alarm."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check a dead door"
+    command: "curl -s http://web-01:81/ || echo ALARM"
+    match: '^curl\b.*web-01:81/?\s*\|\|.*ALARM'
+    expect: 'ALARM'
+    about: "Nobody listens on port 81, curl fails, and you get the alarm. So far, so good."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the broken page"
+    command: "curl -s http://web-01/pay || echo ALARM"
+    match: '^curl\b(?!.*\s-\w*f).*web-01/pay\s*\|\|'
+    expect: '^(?![\s\S]*ALARM)[\s\S]*database is gone'
+    about: "\"database is gone\", and no alarm! For curl everything went well: it asked and got an answer. This was the check of that night."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Take errors seriously"
+    command: "curl -sf http://web-01/pay || echo ALARM"
+    match: '^curl\b.*\s-\w*f.*web-01/pay.*\|\|'
+    expect: 'ALARM'
+    about: "`-f`: treat the statuses 400 and up as failures."
+  - from: laptop
+    to: web-02
+    kind: command
+    label: "Have no endless patience"
+    command: "curl -sf -m 2 http://web-02/ || echo ALARM"
+    match: '^curl\b.*-m\s*\d.*web-02.*\|\|'
+    expect: 'ALARM'
+    about: "web-02 doesn't answer at all. Without `-m 2` your check would hang for minutes, and a check that hangs raises no alarm."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check an empty shop"
+    command: "curl -sf -m 2 http://web-01/list || echo ALARM"
+    match: '^curl\b.*web-01/list\s*\|\|'
+    expect: '0 kinds of tea'
+    about: "Status 200, and quick. But read it: 0 kinds of tea. No customer can buy anything."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the page, too"
+    command: "curl -sf -m 2 http://web-01/list | grep -q '[1-9][0-9]* kinds' || echo ALARM"
+    match: '^curl\b.*web-01/list.*grep.*\|\|'
+    expect: 'ALARM'
+    about: "`grep -q` prints nothing and only answers yes or no. Now an empty shop rings the bell."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Check the healthy shop with it"
+    command: "curl -sf -m 2 http://web-01/ | grep -q '[1-9][0-9]* kinds' && echo fine || echo ALARM"
+    match: '^curl\b.*web-01/.*grep.*fine'
+    expect: 'fine'
+    about: "A check that always shouts is as useless as one that never does. This one knows the difference."

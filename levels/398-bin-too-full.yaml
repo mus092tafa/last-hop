@@ -1,0 +1,71 @@
+id: 398-bin-too-full
+title: "The diary that never ends"
+topic: "log rotation, keeping disks from filling up"
+skills: [logs]
+proves: "Sets up log rotation with a limit that fits the disk"
+brief: >
+  Every visit writes a line, day and night. Nobody ever throws one away. At some point the disk is full, and then *everything* stops, because of a diary nobody reads.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: log-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/diary.log: |
+        mon visit
+        tue visit
+        wed visit
+      /srv/facts.txt: |
+        mb_per_day=400
+        disk_mb=20000
+        used_mb=8000
+
+target_connections:
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "When’s it full?"
+    command: "echo in $(((20000 - 8000) / 400)) days"
+    match: 'echo\b.*20000\s*-\s*8000'
+    expect: 'in 30 days'
+    about: "30 days. A date you can put in your calendar."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Begin a new book"
+    command: "sudo cp /srv/diary.log /srv/diary.1; echo -n | sudo tee /srv/diary.log; wc -l /srv/diary.1"
+    match: '(cp|mv)\b.*diary\.log'
+    expect: '^3'
+    about: "The old one gets a number, and the new one starts empty. That's *rotating*."
+  - from: log-01
+    to: log-01
+    after: 2
+    kind: command
+    label: "Life goes on"
+    command: "echo 'thu visit' | sudo tee -a /srv/diary.log; cat /srv/diary.log"
+    match: '(echo|printf|tee)\b.*diary\.log'
+    expect: '^thu visit\s+thu visit'
+    about: "Real programs keep the old book open and go on writing in it, until you tell them: \"There's a new one!\" (nginx: `reload`.) Many a disk has stayed full because of that."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "How many may stay?"
+    command: "echo $((14 * 400)) MB for two weeks"
+    match: 'echo\b.*14\s*\*\s*400'
+    expect: '^5600'
+    about: "5600. After that the oldest goes, by itself, every night. (Compressed, it's only about a tenth.)"
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "And a warning"
+    command: "echo 'warn at 80 percent: 16000 MB' | tee /tmp/warn.txt"
+    match: '(echo|printf|tee)\b.*(80|warn)'
+    expect: '16000'
+    about: "A full disk is the most boring of all outages, and one of the most frequent. Two lines protect you from it."

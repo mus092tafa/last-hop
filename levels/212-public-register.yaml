@@ -1,0 +1,72 @@
+id: 212-public-register
+title: "The public register"
+topic: "certificate transparency, unexpected certificates"
+skills: [tls, logs]
+proves: "Watches the public certificate logs for certificates nobody ordered"
+brief: >
+  Every certificate in the world is entered into a public register, or browsers won't accept it. Anybody can read along. That includes burglars, but it also includes *you*. Here are this year's entries for shop.lab.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: logs-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/register.txt: |
+        2026-01-04 shop.lab issuer=good-ca
+        2026-02-11 www.shop.lab issuer=good-ca
+        2026-03-02 secret-project.shop.lab issuer=good-ca
+        2026-03-09 login.shop.lab issuer=cheap-ca
+        2026-04-04 shop.lab issuer=good-ca
+      /srv/ours.txt: |
+        shop.lab
+        www.shop.lab
+        secret-project.shop.lab
+
+target_connections:
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Read the register"
+    command: "cat /srv/register.txt"
+    match: '(cat|less)\b.*register\.txt'
+    expect: 'login\.shop\.lab'
+    about: "Five certificates in four months."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Is there one from a strange authority?"
+    command: "grep -v good-ca /srv/register.txt"
+    match: 'grep\b.*register\.txt'
+    expect: '^2026-03-09 login\.shop\.lab issuer=cheap-ca\s*$'
+    about: "login.shop.lab, from `cheap-ca`. We've never bought anything there!"
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Does the name even belong to us?"
+    command: "grep -c login /srv/ours.txt"
+    match: 'grep\b.*login.*ours\.txt'
+    expect: '^0\s*$'
+    about: "0. Either a colleague did it without telling anybody (that happens most often), or somebody is preparing a very convincing false login page. Find out *today*, and have it revoked."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "What else does the register tell?"
+    command: "grep secret /srv/register.txt"
+    match: 'grep\b.*secret.*register\.txt'
+    expect: 'secret-project'
+    about: "\"secret-project\". Not very secret any more. Whoever wants to attack us reads all our names here. Use a wildcard for internal names, or your own authority."
+  - from: logs-01
+    to: logs-01
+    kind: command
+    label: "Make a watchdog of it"
+    command: "grep -v good-ca /srv/register.txt > /tmp/alarm.txt; wc -l /tmp/alarm.txt"
+    match: 'grep\b.*register\.txt.*alarm'
+    expect: '^1\b'
+    about: "If this isn't 0, somebody should get a message. There are services that do it for free."

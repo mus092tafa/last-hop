@@ -1,0 +1,66 @@
+id: 408-exam-locksmith
+title: "Exam: the locksmith"
+topic: "four tasks with openssl without hints"
+skills: [tls]
+proves: "Handles keys, certificates and encrypted files without help"
+brief: >
+  You're on box-01. In /srv there's a letter. Four jobs for the locksmith, with nothing but `openssl`. You may look things up in the toolbox. Professionals do, too.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: box-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/letter.txt: |
+        The recipe is in the clock
+
+target_connections:
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "A random secret of 16 bytes, in hexadecimal"
+    command: "openssl rand -hex 16"
+    match: 'openssl\s+rand'
+    expect: '[0-9a-f]{32}'
+    about: "32 characters."
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "Lock up the letter with the password \"oak\", as /tmp/letter.enc"
+    command: "openssl enc -aes-256-cbc -pbkdf2 -pass pass:oak -in /srv/letter.txt -out /tmp/letter.enc; ls /tmp"
+    match: 'openssl\s+enc\b(?!.*\s-d\b).*oak'
+    expect: 'letter\.enc'
+    about: "Unreadable."
+  - from: box-01
+    to: box-01
+    after: 2
+    kind: command
+    label: "And open it again"
+    command: "openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:oak -in /tmp/letter.enc"
+    match: 'openssl\s+enc\b.*\s-d\b.*oak'
+    expect: 'in the clock'
+    about: "In the clock!"
+  - from: box-01
+    to: box-01
+    kind: command
+    label: "A certificate for clock.lab, 90 days, signed by itself: /tmp/clock.crt"
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=clock.lab -addext subjectAltName=DNS:clock.lab -keyout /tmp/clock.key -out /tmp/clock.crt; ls /tmp"
+    match: 'openssl\s+req\b.*clock\.lab'
+    expect: 'clock\.crt'
+    about: "Key and certificate, in one go."
+  - from: box-01
+    to: box-01
+    after: 4
+    kind: command
+    label: "Who is it for, and until when?"
+    command: "openssl x509 -noout -subject -dates -in /tmp/clock.crt"
+    match: 'openssl\s+x509\b.*clock\.crt'
+    expect: 'clock\.lab[\s\S]*notAfter'
+    about: "clock.lab, and `notAfter`. Passed!"

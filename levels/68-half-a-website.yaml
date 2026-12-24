@@ -1,0 +1,115 @@
+id: 68-half-a-website
+title: "Half a website"
+topic: "IPv6 troubleshooting, listening on both"
+skills: [troubleshooting, dns, http]
+proves: "Finds faults that only affect visitors with IPv6"
+brief: >
+  "The site is slow, and sometimes it doesn't open", say some customers. You see nothing wrong. They have one thing in common: their provider gives them IPv6. Test it like they do.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    networks6: { office: "fd00:10::20" }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Welcome</h1>\n"; }
+        }
+
+dns_records:
+  site.lab: 10.10.0.20
+
+dns_extra:
+  - { name: site.lab, type: AAAA, value: "fd00:10::2" }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit it like you always do"
+    command: "curl -4 http://site.lab/"
+    match: '^curl\b.*site\.lab'
+    expect: 'Welcome'
+    about: "Fine, as you said. You used IPv4."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit it like they do"
+    command: "curl -6 -m 5 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    fails: true
+    about: "Broken. Many programs try IPv6 first and change to IPv4 after a while. That's the \"slow\"."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look at the address"
+    command: "dig +short AAAA site.lab"
+    match: '^dig\b.*AAAA'
+    expect: 'fd00:10::2$'
+    about: "`fd00:10::2`. Is that web-01?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Ask web-01 itself"
+    command: "ip -6 addr"
+    match: '^ip\b.*(-6|\ba)'
+    expect: 'fd00:10::20/64'
+    about: "Its address is `fd00:10::20`. Somebody lost a zero, and in IPv6 that's hard to see."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Correct the record"
+    command: "sudo sed -i 's/fd00:10::2$/fd00:10::20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "`$` is the end of the line, so only this address changes."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Try again"
+    command: "curl -6 -m 5 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    fails: true
+    about: "A different message: refused, at once. You reach the machine now, but nobody listens on this side."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Listen on both"
+    command: "sudo sed -i 's/listen 80;/listen 80; listen [::]:80;/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "`listen 80` means IPv4 only. `[::]` is IPv6's word for \"every address\", like 0.0.0.0."
+  - from: web-01
+    to: web-01
+    after: 7
+    kind: command
+    label: "Test and restart"
+    command: "sudo nginx -t && sudo systemctl restart nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "A new address needs a restart."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be the happy customer"
+    command: "curl -6 -m 5 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    expect: 'Welcome'
+    about: "Both halves work. Put both in your monitoring, or you will hear about the next fault from customers again."

@@ -1,0 +1,66 @@
+id: 428-say-what-you-saw
+title: "428: first tell me what you saw"
+topic: "required preconditions against lost updates"
+skills: [http, data]
+proves: "Protects shared data by demanding a precondition"
+brief: >
+  You've met 412: "Somebody has changed it in the meantime." That only works if people *say* which version they've seen. And whoever forgets just overwrites everything. So a careful server demands it: 428.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /recipe {
+                if ($request_method = GET) { return 200 "version 7: 3 eggs\n"; }
+                if ($http_if_match = "") { return 428 "which version did you see?\n"; }
+                if ($http_if_match != "v7") { return 412 "it is version 7 now\n"; }
+                return 201 "saved as version 8\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the recipe"
+    command: "curl http://web-01/recipe"
+    match: '^curl\b(?!.*-X).*web-01/recipe'
+    expect: 'version 7'
+    about: "Version 7."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Simply overwrite it"
+    command: "curl -i -X PUT -d '4 eggs' http://web-01/recipe"
+    match: '^curl\b(?!.*If-Match).*PUT.*recipe'
+    expect: '428'
+    about: "428. The server doesn't say no, it asks a question."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "With an old version"
+    command: "curl -i -X PUT -H 'If-Match: v6' -d '4 eggs' http://web-01/recipe"
+    match: '^curl\b.*If-Match: v[1-6]\b.*recipe'
+    expect: '412'
+    about: "412: you were looking at an old one. Read it again, and then decide."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "With the right one"
+    command: "curl -X PUT -H 'If-Match: v7' -d '4 eggs' http://web-01/recipe"
+    match: '^curl\b.*If-Match: v7.*recipe'
+    expect: 'version 8'
+    about: "Saved. A rule you can *forget* isn't a protection. So build it in such a way that forgetting gets noticed."

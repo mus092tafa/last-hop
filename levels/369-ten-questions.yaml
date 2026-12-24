@@ -1,0 +1,80 @@
+id: 369-ten-questions
+title: "A thousand suspects, ten questions"
+topic: "binary search in troubleshooting, bisecting changes"
+skills: [troubleshooting]
+proves: "Finds the faulty change by halving instead of trying one by one"
+brief: >
+  It worked in version 1, and it's broken in version 8. In between, somebody changed something. You could look at all of them, one after the other. Or you play "higher or lower".
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/v1.txt: |
+        ok
+      /srv/v2.txt: |
+        ok
+      /srv/v3.txt: |
+        ok
+      /srv/v4.txt: |
+        ok
+      /srv/v5.txt: |
+        ok
+      /srv/v6.txt: |
+        broken
+      /srv/v7.txt: |
+        broken
+      /srv/v8.txt: |
+        broken
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Begin in the middle"
+    command: "cat /srv/v4.txt"
+    match: 'v4\.txt'
+    expect: '^ok'
+    about: "ok. So 1 to 4 are innocent, all four at one stroke."
+  - from: desk-01
+    to: desk-01
+    after: 1
+    kind: command
+    label: "The middle of the rest"
+    command: "cat /srv/v6.txt"
+    match: 'v6\.txt'
+    expect: '^broken'
+    about: "broken. So it's 5 or 6."
+  - from: desk-01
+    to: desk-01
+    after: 2
+    kind: command
+    label: "One question left"
+    command: "cat /srv/v5.txt"
+    match: 'v5\.txt'
+    expect: '^ok'
+    about: "ok! So it was version **6**. Three questions instead of eight."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "And with a thousand?"
+    command: "echo $((2*2*2*2*2*2*2*2*2*2))"
+    match: 'echo\b.*2\s*\*\s*2'
+    expect: '^1024'
+    about: "Ten questions are enough for 1024 suspects, and twenty for a million. Git has this built in: `git bisect`."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "It works with cables, too"
+    command: "echo 'ten machines in a row: test the fifth first' | tee /tmp/middle.txt"
+    match: '(echo|printf|tee)\b.*(middle|fifth)'
+    expect: 'fifth|middle'
+    about: "Don't start at your end or at the other end. The middle gets rid of half of the world with every question."

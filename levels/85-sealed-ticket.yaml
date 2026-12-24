@@ -1,0 +1,98 @@
+id: 85-sealed-ticket
+title: "The sealed ticket"
+topic: "signed tokens, JWT, HMAC"
+skills: [http, tls]
+proves: "Explains how signed tokens work: anyone can read them, only the key holder can make them"
+brief: >
+  After login, many sites hand you a ticket and forget you. You show it with every request. The best known kind is called JWT. What stops you from writing a better ticket yourself? Look inside one. The files are on web-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /me {
+                if ($http_authorization != "Bearer eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJndWVzdCJ9.660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738") { return 401 "bad ticket\n"; }
+                return 200 "Hello alex, you are a guest\n";
+            }
+        }
+      /srv/ticket.txt: |
+        eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJndWVzdCJ9.660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Come without a ticket"
+    command: "curl -i http://web-01/me"
+    match: '^curl\b.*web-01/me'
+    expect: '\b401\b'
+    about: "`401`: who are you?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at your ticket"
+    command: "cat /srv/ticket.txt"
+    match: '(cat|less|head)\b.*ticket\.txt'
+    expect: '\.[0-9a-f]{64}'
+    about: "Two parts with a dot between them. The first is the text, the second is the seal."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the first part"
+    command: "cut -d. -f1 /srv/ticket.txt | base64 -d"
+    match: 'ticket\.txt.*base64\s+(-d|--decode)'
+    expect: '"role":"guest"'
+    about: "It isn't encrypted! Base64 is only a way to write things down, and everybody can read it. Never put secrets into such a ticket."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make the seal yourself"
+    command: "cut -d. -f1 /srv/ticket.txt | tr -d '\\n' | openssl dgst -sha256 -hmac paper-boat"
+    match: 'openssl\s+dgst.*-hmac\s+\S*paper-boat'
+    expect: '660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738'
+    about: "The server knows a secret key: paper-boat. Text plus key gives this number. Compare it with the second part of the ticket: they're the same."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Write a better ticket"
+    command: "printf '{\"user\":\"alex\",\"role\":\"admin\"}' | base64"
+    match: 'role.*admin.*base64'
+    expect: 'eyJ1c2VyIjoiYWxleCIs'
+    about: "You are an admin now, in your own words. This text needs a seal of its own."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Guess the key"
+    command: "printf eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJhZG1pbiJ9 | openssl dgst -sha256 -hmac secret123"
+    match: 'openssl\s+dgst.*-hmac\s+(?!\S*paper-boat)'
+    expect: '[0-9a-f]{64}'
+    about: "Without the right key you get a wrong seal. There are more possible keys than atoms on earth, if the key is long and random. Words like \"secret\" are guessed in seconds."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Show the forged ticket"
+    command: "curl -i -H 'Authorization: Bearer eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJhZG1pbiJ9.660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738' http://web-01/me"
+    match: '^curl\b.*Bearer.*web-01/me'
+    expect: '\b401\b'
+    about: "The new text with the old seal: `401`. The seal fits only the text it was made for."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Show the real one"
+    command: "curl -H 'Authorization: Bearer eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJndWVzdCJ9.660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738' http://web-01/me"
+    match: '^curl\b.*Bearer.*web-01/me'
+    expect: 'Hello alex'
+    about: "Welcome. The server didn't look anything up: it only checked the seal. That's fast, but a stolen ticket works as well. So good tickets also say until when they are valid."

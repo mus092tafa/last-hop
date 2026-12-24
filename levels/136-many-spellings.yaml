@@ -1,0 +1,85 @@
+id: 136-many-spellings
+title: "Many spellings"
+topic: "writing IPv6 addresses, shortening, zeros"
+skills: [addressing]
+proves: "Shortens and expands IPv6 addresses and recognises two spellings of the same one"
+brief: >
+  Two colleagues argue: "The server is fd00:10::20!" "No, it's fd00:0010:0:0:0:0:0:20!" You look at your list, and it says something else again. Three spellings. How many servers?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    networks6: { office: "fd00:10::20" }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            listen [::]:80;
+            default_type text/plain;
+            location / { return 200 "This is web-01\n"; }
+        }
+      /srv/visitors.txt: |
+        fd00:10::10 /tea
+        fd00:10:0:0:0:0:0:10 /cake
+        fd00:0010::0010 /tea
+        fd00:10::31 /tea
+        fd00:10::1 /tea
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "The full spelling"
+    command: "curl http://[fd00:0010:0000:0000:0000:0000:0000:0020]/"
+    match: '^curl\b.*\[fd00:0010:0000:0000:0000:0000:0000:0020\]'
+    expect: 'web-01'
+    about: "Eight groups of four. Nobody wants to type this."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Rule one: drop the leading zeros"
+    command: "curl http://[fd00:10:0:0:0:0:0:20]/"
+    match: '^curl\b.*\[fd00:10:0:0:0:0:0:20\]'
+    expect: 'web-01'
+    about: "0010 becomes 10, and 0000 becomes 0. Only zeros at the *front* of a group: 10 isn't the same as 1."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Rule two: one gap"
+    command: "curl http://[fd00:10::20]/"
+    match: '^curl\b.*\[fd00:10::20\]'
+    expect: 'web-01'
+    about: "One row of zeros may become `::`, and only one. With two gaps, nobody could tell how long each of them is."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Break rule one"
+    command: "curl -m 3 http://[fd00:10::2]/"
+    match: '^curl\b.*\[fd00:10::2\]'
+    fails: true
+    about: "fd00:10::2 is not a short form of ::20. It's a different house, and nobody lives there."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count a visitor the naive way"
+    command: "grep -c '^fd00:10::10 ' /srv/visitors.txt"
+    match: 'grep\b.*visitors\.txt'
+    expect: '^1\s*$'
+    about: "One visit? The laptop came three times, in three spellings."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count all its spellings"
+    command: "grep -c -e '^fd00:10::10 ' -e '^fd00:10:0:0:0:0:0:10 ' -e '^fd00:0010::0010 ' /srv/visitors.txt"
+    match: 'grep\b.*visitors\.txt'
+    expect: '^3\s*$'
+    about: "3. So before programs compare or block addresses, they must write them all in the same way. A forgotten spelling is an open door."

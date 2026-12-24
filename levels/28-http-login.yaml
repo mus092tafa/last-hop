@@ -1,0 +1,81 @@
+id: 28-http-login
+title: "Who are you, and how often?"
+topic: 401, basic auth, 429 rate limits
+skills: [http]
+proves: Handles HTTP logins and rate limits, and explains why basic auth needs HTTPS
+brief: >
+  Two answers every program that uses the web has to handle: 401 (tell me who you are) and 429 (slow down). web-01 has a staff page and a price service that will teach you both. You're alex, and your password is paper-boat.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    login: { path: /staff/, user: "alex:paper-boat" }
+    limit: /api/
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Walk in without a name"
+    command: "curl -i http://web-01/staff/"
+    match: '^curl\b.*web-01/staff'
+    expect: 'WWW-Authenticate: Basic'
+    about: "`401` means: log in first. The header `WWW-Authenticate` says how. Compare with 403: there, logging in wouldn't help."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Guess a password"
+    command: "curl -i -u alex:123456 http://web-01/staff/"
+    match: '^curl\b.*-\w*u\s.*web-01/staff'
+    expect: '\b401\b'
+    about: "`-u` sends a name and a password. A wrong one gets the same 401, and the server doesn't say which part was wrong. That's on purpose."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Log in"
+    command: "curl -u alex:paper-boat http://web-01/staff/"
+    match: '^curl\b.*-\w*u\s.*web-01/staff'
+    expect: 'coffee code'
+    about: "With the right password you get the page."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Watch what you send"
+    command: "curl -v -u alex:paper-boat http://web-01/staff/"
+    match: '^curl\b.*-\w*v'
+    expect: 'Authorization: Basic YWxl'
+    about: "`-v` shows the request. Lines with `>` go out. Find `Authorization: Basic` and the text behind it."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Undo the disguise"
+    command: "echo YWxleDpwYXBlci1ib2F0 | base64 -d"
+    match: 'base64\s+(-d|--decode)'
+    expect: 'alex:paper-boat'
+    about: "It isn't encrypted, only written differently. HTTP sends it with *every* request, so without HTTPS anyone on the way can read it."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Be impatient"
+    command: "curl -s http://web-01/api/[1-8]"
+    match: '^curl\b.*web-01/api'
+    expect: '429'
+    about: "The price service allows a few requests per second. curl counts through `[1-8]` and sends eight at once. The first ones work, then you get `429 Too Many Requests`."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Wait and ask politely"
+    command: "sleep 1; curl -i http://web-01/api/1"
+    match: 'curl\b.*web-01/api'
+    expect: '200 OK'
+    about: "A second later it answers again. Good programs wait after a 429, a little longer each time (\"backoff\")."

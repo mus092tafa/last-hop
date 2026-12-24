@@ -1,0 +1,82 @@
+id: 410-status-from-nothing
+title: "A status page from nothing"
+topic: "building an honest status page on a machine of its own"
+skills: [http, scaling, troubleshooting]
+proves: "Builds a status page that survives the outage it reports on"
+brief: >
+  When the shop is down, 300 people phone up. A status page would say it once, for everybody. Where does it live? *Not* on the shop server, or it'll be down whenever it's needed. status-01 is empty and waiting.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: status-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # nothing here yet
+
+target_connections:
+  - from: status-01
+    to: status-01
+    kind: command
+    label: "Build the page"
+    command: "printf 'server {\\n    listen 80;\\n    root /var/www/status;\\n    default_type text/plain;\\n    add_header Cache-Control no-store;\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo mkdir -p /var/www/status; echo 'shop: ok' | sudo tee /var/www/status/index.html; sudo nginx -t && sudo systemctl start nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`no-store`: yesterday's \"ok\" is worse than no page at all."
+  - from: laptop
+    to: status-01
+    after: 1
+    kind: command
+    label: "Look at it"
+    command: "curl http://status-01/"
+    match: '^curl\b.*status-01'
+    expect: 'shop: ok'
+    about: "shop: ok."
+  - from: shop-01
+    to: shop-01
+    after: 2
+    kind: command
+    label: "Now the shop goes down"
+    command: "sudo systemctl stop nginx"
+    match: 'systemctl\s+stop\s+nginx'
+    about: "(Just for practice.)"
+  - from: status-01
+    to: status-01
+    after: 3
+    kind: command
+    label: "Let it look for itself"
+    command: "curl -s -m 2 http://10.10.0.20/ > /dev/null && echo 'shop: ok' | sudo tee /var/www/status/index.html || echo 'shop: down, we are on it' | sudo tee /var/www/status/index.html"
+    match: 'curl\b.*10\.10\.0\.20.*tee.*status'
+    expect: 'down, we are on it'
+    about: "If the visit works, \"ok\", and otherwise \"down\". In real life, it does that every minute, all by itself."
+  - from: laptop
+    to: status-01
+    after: 4
+    kind: command
+    label: "What do the 300 see?"
+    command: "curl http://status-01/"
+    match: '^curl\b.*status-01'
+    expect: 'we are on it'
+    about: "The truth, and that somebody's working on it. That's all most people want to know."
+  - from: shop-01
+    to: shop-01
+    after: 5
+    kind: command
+    label: "Put the shop back"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "And afterwards write on the page what happened. People forgive an outage. They don't forgive silence."

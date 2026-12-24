@@ -1,0 +1,125 @@
+id: 123-one-in-three
+title: "One in three"
+topic: "configuration drift, intermittent errors"
+skills: [scaling, troubleshooting, http]
+proves: "Finds the one server that differs from its brothers behind a load balancer"
+brief: >
+  "The price of tea changes when I reload the page!" You look, and everything's fine. You look again, and it's not. Errors that come and go are the worst, until you count them.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream shop {
+            server 10.20.0.31;
+            server 10.20.0.32;
+            server 10.20.0.33;
+        }
+        
+        server {
+            listen 80;
+            location / { proxy_pass http://shop; }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Tea: 4 euros\n"; }
+        }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Tea: 3 euros\n"; }
+        }
+  - id: app-03
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.33 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Tea: 4 euros\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Look six times"
+    command: "curl -s 'http://front-01/?n=[1-6]' | sort | uniq -c"
+    match: '^curl\b.*front-01.*\[1-\d+\]'
+    expect: '3 euros'
+    about: "4 euros four times, and 3 euros twice. Exactly one third! Three servers, so probably one of them is wrong."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Ask each one directly"
+    command: "curl -s http://10.20.0.31/ http://10.20.0.32/ http://10.20.0.33/"
+    match: '^curl\b.*10\.20\.0\.3[123]'
+    expect: '3 euros'
+    about: "Go around the load balancer. The second one, app-02, still has last year's price."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Fetch a good one and the bad one"
+    command: "scp app-01:/etc/nginx/conf.d/site.conf /tmp/good.conf; scp app-02:/etc/nginx/conf.d/site.conf /tmp/bad.conf"
+    match: '^scp\b.*app-0[123]:.*site\.conf'
+    about: "Don't guess what's different. Compare."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Compare them"
+    command: "diff /tmp/good.conf /tmp/bad.conf"
+    match: 'diff\b.*\.conf.*\.conf'
+    expect: '4 euros[\s\S]*3 euros|3 euros[\s\S]*4 euros'
+    about: "One line. Somebody changed two servers by hand and forgot the third. It's called *drift*: brothers that slowly grow apart."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "Repair it"
+    command: "sudo sed -i 's/3 euros/4 euros/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-02"]
+    about: "By hand again, for the last time. Teams keep these files in one place, and a program brings them to all servers."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Count again"
+    command: "curl -s 'http://front-01/?n=[1-6]' | sort | uniq -c"
+    match: '^curl\b.*front-01.*\[1-\d+\]'
+    expect: '^\s*\d+ Tea: 4 euros\s*$'
+    about: "6 times 4 euros."

@@ -1,0 +1,135 @@
+id: 173-letterbox
+title: "Too big for the letterbox"
+topic: "upload limits, 413"
+skills: [http, troubleshooting]
+proves: "Diagnoses a 413 error and sets upload limits that fit"
+brief: >
+  "I can't upload my photo!" "Works for me", says the developer, with a tiny test picture. Every server has a letterbox of a certain size, and hardly anybody knows how big theirs is.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    files:
+      /srv/small.txt: |
+        a tiny picture
+      /srv/photo.txt: |
+        line 01 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 02 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 03 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 04 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 05 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 06 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 07 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 08 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 09 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 10 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 11 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 12 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 13 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 14 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 15 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 16 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 17 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 18 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 19 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 20 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 21 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 22 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 23 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 24 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 25 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 26 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 27 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 28 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 29 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 30 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 31 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 32 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 33 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 34 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 35 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 36 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 37 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 38 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 39 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        line 40 of a big photo: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            client_max_body_size 1k;
+            location /upload { return 201 "Thank you for the picture\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send a tiny picture"
+    command: "curl -d @/srv/small.txt http://web-01/upload"
+    match: '^curl\b.*small\.txt.*upload'
+    expect: 'Thank you'
+    about: "Works for me!"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send a real photo"
+    command: "curl -d @/srv/photo.txt http://web-01/upload"
+    match: '^curl\b.*photo\.txt.*upload'
+    expect: '413'
+    about: "`413 Request Entity Too Large`. The program behind it never got to see the photo, so its own log is empty."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Weigh it"
+    command: "wc -c /srv/photo.txt"
+    match: 'wc\b.*photo\.txt'
+    expect: '[23]\d{3}'
+    about: "About three thousand bytes."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Measure the letterbox"
+    command: "grep body /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: 'client_max_body_size 1k'
+    about: "`1k`: 1024 bytes. Without this line it would be one megabyte, and a phone photo has four."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Fit a bigger one, only here"
+    command: "sudo sed -i 's#location /upload {#& client_max_body_size 10m;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "10 megabytes, for uploads only. The rest of the shop has no business receiving parcels."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Send the photo again"
+    command: "curl -d @/srv/photo.txt http://web-01/upload"
+    match: '^curl\b.*photo\.txt.*upload'
+    expect: 'Thank you'
+    about: "It fits."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Try the front door"
+    command: "curl -d @/srv/photo.txt http://web-01/"
+    match: '^curl\b.*photo\.txt.*web-01/?(\s|$)'
+    expect: '413'
+    about: "Still 413. Why not simply \"unlimited\"? Then a single visitor could fill up your disk."

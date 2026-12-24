@@ -1,0 +1,88 @@
+id: 156-family-tree
+title: "The family tree of names"
+topic: "DNS hierarchy, root servers, delegation"
+skills: [dns]
+proves: "Explains how a DNS question travels from the root servers down to the right one"
+brief: >
+  No computer in the world knows all names. Still you get an answer within milliseconds. The trick: everybody only knows who to ask *next*. The way of one question is written down in /srv/trace.txt on dns.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+    files:
+      /srv/trace.txt: |
+        step=1 asked=our-own-server     answer="I do not know. Start at the top."
+        step=2 asked=root-server        answer="lab? Ask ns.nic.lab" ttl=172800
+        step=3 asked=ns.nic.lab         answer="shop.lab? Ask dns.shop.lab" ttl=86400
+        step=4 asked=dns.shop.lab       answer="shop.lab is 10.10.0.20" ttl=300
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  www.shop.lab: shop.lab
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask a normal question"
+    command: "dig shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.20'
+    about: "One question, one answer. Behind it, our DNS server did all the running around for you."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Go to the top"
+    command: "grep root-server /srv/trace.txt"
+    match: 'grep\b.*root.*trace\.txt|(cat|less|head)\b.*trace\.txt'
+    expect: 'Ask ns\.nic\.lab'
+    about: "The root servers know only one thing: who looks after `com`, `org`, `de`, and here `lab`. There are 13 names for them, on more than a thousand machines."
+  - from: dns
+    to: dns
+    kind: command
+    label: "One level down"
+    command: "grep step=3 /srv/trace.txt"
+    match: 'grep\b.*(step=3|asked=ns\.nic).*trace\.txt'
+    expect: 'Ask dns\.shop\.lab'
+    about: "The people who look after `lab` don't know our address either. They know who is responsible for shop.lab. When you buy a name, this is the line that you pay for."
+  - from: dns
+    to: dns
+    kind: command
+    label: "At the goal"
+    command: "grep step=4 /srv/trace.txt"
+    match: 'grep\b.*(step=4|asked=dns\.shop).*trace\.txt'
+    expect: 'shop\.lab is 10\.10\.0\.20'
+    about: "Our own server gives the real answer. You read names from right to left: lab, then shop, then www."
+  - from: dns
+    to: dns
+    kind: command
+    label: "See how long each answer keeps"
+    command: "grep -o ttl=.* /srv/trace.txt"
+    match: 'grep\b.*ttl.*trace\.txt'
+    expect: 'ttl=172800[\s\S]*ttl=300'
+    about: "Two days, one day, five minutes. The top hardly ever changes, so everybody remembers it, and the root servers get asked surprisingly rarely."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask for a branch"
+    command: "dig www.shop.lab"
+    match: '^dig\b.*www\.shop\.lab'
+    expect: 'CNAME[\s\S]*10\.10\.0\.20'
+    about: "Below shop.lab, you decide yourself, and don't have to ask anybody. And if you forget to pay for shop.lab? Then line 3 disappears, and with it the website, the mail, everything."

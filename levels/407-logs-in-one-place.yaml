@@ -1,0 +1,89 @@
+id: 407-logs-in-one-place
+title: "All the diaries in one place, from nothing"
+topic: "collecting logs from several machines and searching them"
+skills: [logs, ssh]
+proves: "Collects logs centrally and searches them with one command"
+brief: >
+  Three web servers, three diaries. For each question, you have to go round to three machines. Build yourself a place where everything comes together, with nothing but SSH and a pipe.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/app.log: |
+        09:01 ok
+        09:04 error till
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/app.log: |
+        09:02 ok
+        09:03 error till
+  - id: web-03
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.23 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/app.log: |
+        09:02 ok
+        09:05 ok
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Fetch the first, and write the name on it"
+    command: "ssh web-01 cat /srv/app.log | sed 's/$/ web-01/' > /tmp/all.log; cat /tmp/all.log"
+    match: '^ssh\b.*web-01.*all\.log'
+    expect: 'error till web-01'
+    about: "Without the name, you'd never know later who said what. (`$` is the end of the line.)"
+  - from: laptop
+    to: web-02
+    after: 1
+    kind: command
+    label: "The second goes on the end"
+    command: "ssh web-02 cat /srv/app.log | sed 's/$/ web-02/' >> /tmp/all.log; wc -l /tmp/all.log"
+    match: '^ssh\b.*web-02.*>>.*all\.log'
+    expect: '^4'
+    about: "`>>`, not `>`, or the first one's gone."
+  - from: laptop
+    to: web-03
+    after: 2
+    kind: command
+    label: "And the third"
+    command: "ssh web-03 cat /srv/app.log | sed 's/$/ web-03/' >> /tmp/all.log; wc -l /tmp/all.log"
+    match: '^ssh\b.*web-03.*>>.*all\.log'
+    expect: '^6'
+    about: "Six lines."
+  - from: laptop
+    to: laptop
+    after: 3
+    kind: command
+    label: "Put them in order of time"
+    command: "sort /tmp/all.log"
+    match: '^sort\b.*all\.log'
+    expect: '09:03 error till web-02\s+09:04 error till web-01'
+    about: "One story out of three. (This only works if the clocks agree.)"
+  - from: laptop
+    to: laptop
+    after: 3
+    kind: command
+    label: "One question to all of them"
+    command: "sort /tmp/all.log | grep error | head -n 1"
+    match: 'all\.log.*error'
+    expect: '^09:03 error till web-02\s*$'
+    about: "It began on **web-02**, at 09:03. Big systems for this cost a lot of money. In the end they do just what you did here: fetch, label, sort, search."

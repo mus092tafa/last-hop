@@ -1,0 +1,103 @@
+id: 92-missing-seconds
+title: "The missing seconds"
+topic: "latency, server time, lost packets in captures"
+skills: [packets, troubleshooting]
+proves: "Uses the times in a capture to tell a slow server from a bad network"
+brief: >
+  "The report takes three seconds." The programmers blame the network. The network team blames the program. You have two recordings on web-01: one from the morning, one from the afternoon. Settle it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/morning.txt: |
+        10:15:00.000 IP 10.10.0.10.51000 > 10.90.0.7.80: Flags [S], seq 1, length 0
+        10:15:00.080 IP 10.90.0.7.80 > 10.10.0.10.51000: Flags [S.], seq 1, ack 2, length 0
+        10:15:00.080 IP 10.10.0.10.51000 > 10.90.0.7.80: Flags [.], ack 2, length 0
+        10:15:00.081 IP 10.10.0.10.51000 > 10.90.0.7.80: Flags [P.], seq 2:80, length 78: HTTP: GET /report HTTP/1.1
+        10:15:00.161 IP 10.90.0.7.80 > 10.10.0.10.51000: Flags [.], ack 80, length 0
+        10:15:03.361 IP 10.90.0.7.80 > 10.10.0.10.51000: Flags [P.], seq 2:900, length 898: HTTP: HTTP/1.1 200 OK
+      /srv/afternoon.txt: |
+        16:40:00.000 IP 10.10.0.10.52000 > 10.90.0.7.80: Flags [S], seq 1, length 0
+        16:40:00.080 IP 10.90.0.7.80 > 10.10.0.10.52000: Flags [S.], seq 1, ack 2, length 0
+        16:40:00.081 IP 10.10.0.10.52000 > 10.90.0.7.80: Flags [P.], seq 2:80, length 78: HTTP: GET /report HTTP/1.1
+        16:40:00.165 IP 10.90.0.7.80 > 10.10.0.10.52000: Flags [P.], seq 2:900, length 898: HTTP: HTTP/1.1 200 OK
+        16:40:00.166 IP 10.90.0.7.80 > 10.10.0.10.52000: Flags [.], seq 900:2348, length 1448
+        16:40:00.470 IP 10.90.0.7.80 > 10.10.0.10.52000: Flags [.], seq 900:2348, length 1448
+        16:40:01.080 IP 10.90.0.7.80 > 10.10.0.10.52000: Flags [.], seq 900:2348, length 1448
+        16:40:02.290 IP 10.90.0.7.80 > 10.10.0.10.52000: Flags [.], seq 900:2348, length 1448
+        16:40:02.291 IP 10.10.0.10.52000 > 10.90.0.7.80: Flags [.], ack 2348, length 0
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open the morning"
+    command: "cat /srv/morning.txt"
+    match: '(cat|less|head)\b.*morning'
+    expect: 'GET /report'
+    about: "Look at the times, not at the flags. The laptop talks to a server far away, 10.90.0.7."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Measure the distance"
+    command: "grep -F '[S' /srv/morning.txt"
+    match: 'grep\b.*\[S.*morning'
+    expect: '00\.080'
+    about: "From `[S]` to `[S.]`: 0.080 seconds. No program is involved in this answer, so it's the pure travel time, there and back."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Measure the thinking"
+    command: "grep HTTP /srv/morning.txt"
+    match: 'grep\b.*HTTP.*morning'
+    expect: '03\.361'
+    about: "Question at 00.081, answer at 03.361. That's 3.28 seconds, and only 0.08 of them are travel."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Be sure that the question arrived"
+    command: "grep 'ack 80' /srv/morning.txt"
+    match: 'grep\b.*ack 80.*morning'
+    expect: '00\.161'
+    about: "At 00.161, the far machine confirms: \"I have everything up to 80.\" After that it was silent for 3.2 seconds. The program was slow. Not guilty: the network."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open the afternoon"
+    command: "cat /srv/afternoon.txt"
+    match: '(cat|less|head)\b.*afternoon'
+    expect: '16:40:02'
+    about: "The programmers made it faster. The customer still says: two seconds!"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Measure the thinking again"
+    command: "grep HTTP /srv/afternoon.txt"
+    match: 'grep\b.*HTTP.*afternoon'
+    expect: '00\.165'
+    about: "Question at 00.081, answer at 00.165. The program is very fast now."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find what comes twice"
+    command: "grep 'seq 900:2348' /srv/afternoon.txt"
+    match: 'grep\b.*seq 900.*afternoon'
+    expect: '02\.290'
+    about: "The same piece four times, and the breaks double: 0.3, 0.6, 1.2 seconds. It got lost on the way, and the sender tried again. This time it *is* the network."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Count the losses"
+    command: "grep -c 'seq 900:2348' /srv/afternoon.txt"
+    match: 'grep\b.*-c.*afternoon'
+    expect: '^4\s*$'
+    about: "Sent 4 times, so lost 3 times. Look for a bad cable, a full line or weak wifi. Both teams were right, at different times of the day."

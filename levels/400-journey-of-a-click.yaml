@@ -1,0 +1,127 @@
+id: 400-journey-of-a-click
+title: "Level 400: the journey of one click"
+topic: "one request from the name to the store and back"
+skills: [dns, routing, packets, http, data]
+proves: "Follows a single request through every layer"
+brief: >
+  You type **shop.lab** and press Enter. Less than a second later, there's a page. You've got to know every single step of it. Today you'll walk the whole way *once*, on foot, and at each stop you'll say hello to an old friend.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_set_header Host $host;
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Welcome to level 400\n"; }
+        }
+  - id: store-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "1. The name turns into a number"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.20'
+    about: "The phone book. One question, one answer, by UDP."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "2. Which way?"
+    command: "ip route get 10.10.0.20"
+    match: '^ip\s+route\s+get\s+10\.10\.0\.20'
+    expect: '10\.10\.0\.20 dev'
+    about: "Same street: no router needed. The mask decided that."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "3. Whose door is it?"
+    command: "ping -c 1 10.10.0.20; ip neigh"
+    match: 'ping\b.*ip\s+n'
+    expect: '10\.10\.0\.20 dev'
+    about: "The number turns into a hardware address, by shouting into the street: ARP."
+  - from: laptop
+    to: front-01
+    port: 80
+    label: "4. A handshake"
+    command: "nc -zv 10.10.0.20 80"
+    about: "SYN, SYN-ACK, ACK. Now there's a connection."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "5. The question"
+    command: "curl -i http://shop.lab/"
+    match: '^curl\b.*shop\.lab'
+    expect: '200[\s\S]*level 400'
+    about: "`GET /`, and `Host: shop.lab`. Back comes 200 and a page. For most people, the story ends here."
+  - from: front-01
+    to: app-01
+    kind: command
+    label: "6. Behind the scenes, once more"
+    command: "curl http://10.20.0.31/"
+    match: '^curl\b.*10\.20\.0\.31'
+    expect: 'level 400'
+    about: "The reception turned round and became a visitor itself: name, way, door, handshake, question, all over again."
+  - from: app-01
+    to: store-01
+    kind: command
+    label: "7. Down in the store"
+    command: "redis-cli -h 10.20.0.41 incr clicks"
+    match: 'redis-cli\b.*10\.20\.0\.41.*incr'
+    expect: '1'
+    go: ["ssh front-01","ssh app-01"]
+    about: "At the very bottom somebody writes one line, and then everything goes back up the whole way."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "8. And the diary remembers"
+    command: "tail -n 1 /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: 'GET / '
+    about: "One line for your click. It all took a few thousandths of a second, and it happens billions of times a second. Four hundred levels ago, this was magic. Now it's *yours*."

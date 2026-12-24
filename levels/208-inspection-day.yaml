@@ -1,0 +1,115 @@
+id: 208-inspection-day
+title: "Inspection day"
+topic: "a complete security check of one server"
+skills: [firewalls, http, ports, logs]
+proves: "Checks a server from the outside, closes four holes, and proves that they are closed"
+brief: >
+  Tomorrow an inspector comes, and today you play one. web-01 has four holes. Nobody tells you where. You already know every trick you need. First look from the *outside*, like a burglar, and then repair from the inside.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis, port: 6379 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+            location /admin { return 200 "Admin area, welcome\n"; }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/shop/.env: |
+        DB_PASSWORD=blue-tea-pot
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Which doors are open?"
+    command: "nmap -p 22,80,6379 web-01"
+    match: '^(nmap|nc)\b.*web-01'
+    expect: '6379\S*\s+(open|\(redis)|succeeded'
+    about: "Three. 6379 is Redis: a cache that doesn't ask for a password. **Hole 1.**"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Is something lying around?"
+    command: "curl http://web-01/.env"
+    match: '^curl\b.*web-01/\.env'
+    expect: 'DB_PASSWORD'
+    about: "The password of the database! **Hole 2.**"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Is there a back room?"
+    command: "curl http://web-01/admin"
+    match: '^curl\b.*web-01/admin'
+    expect: 'welcome'
+    about: "\"Welcome\", without any question. **Hole 3.**"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Does it talk too much?"
+    command: "curl -I http://web-01/"
+    match: '^curl\b.*-\w*I.*web-01'
+    expect: '^(?![\s\S]*X-Frame)[\s\S]*200 OK'
+    about: "No `X-Frame-Options`, no `X-Content-Type-Options`. A small one, but the inspector will write it down: **hole 4.**"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close hole 1"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 ! -i lo -j DROP"
+    match: 'iptables\b.*6379.*(DROP|REJECT)'
+    about: "Only the server itself may still reach it (`lo` is the machine itself)."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close hole 2"
+    command: "sudo rm /var/www/shop/.env"
+    match: '(rm|mv)\b.*\.env'
+    about: "Move it out of the web folder. And change the password! Who knows who has read it already."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close holes 3 and 4"
+    command: "sudo sed -i -e 's#location /admin {#& allow 127.0.0.1; deny all; try_files /none =404;#' -e 's#default_type text/plain;#& add_header X-Frame-Options DENY always; add_header X-Content-Type-Options nosniff always;#' -e 's# return 200 \"Admin area, welcome.n\";##' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The admin area only opens for the server itself, and two headers protect every page. (`return` had to go: nginx carries it out *before* it looks at `allow` and `deny`.)"
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Check the doors again"
+    command: "nmap -p 22,80,6379 web-01"
+    match: '^(nmap|nc)\b.*web-01'
+    expect: '6379\S*\s+filtered|timed out'
+    about: "`filtered`. Never believe a repair that you haven't tested from the outside."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Check the rest"
+    command: "curl -s -o /dev/null -w '%{http_code} ' http://web-01/; curl -s -o /dev/null -w '%{http_code} ' http://web-01/.env; curl -s -o /dev/null -w '%{http_code} ' http://web-01/admin"
+    match: '^curl\b.*web-01/admin'
+    expect: '200 404 403'
+    about: "200 for the shop, 404 for the secret, and 403 for the back room. The inspector can come."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Read the last page of the report"
+    command: "curl -I http://web-01/"
+    match: '^curl\b.*-\w*I.*web-01'
+    expect: 'X-Frame-Options'
+    about: "Both headers are there. Four holes, one hour. Do this with your *own* servers, before somebody else does."

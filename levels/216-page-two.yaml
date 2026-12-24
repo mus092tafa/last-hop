@@ -1,0 +1,79 @@
+id: 216-page-two
+title: "Page two of the results"
+topic: "pagination, OFFSET and keyset paging"
+skills: [data, http]
+proves: "Pages through a large table without slowing down or skipping rows"
+brief: >
+  Ten orders per page, and a button "next". What could go wrong? Two things. Somebody deletes an order while you're leafing through, and one vanishes before your eyes. And page 2000 takes forever.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Make many orders"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE orders AS SELECT n AS id, 'order' || n AS name FROM generate_series(1, 20000) n\""
+    match: '^psql\b.*CREATE TABLE orders'
+    expect: 'SELECT 20000'
+    about: "20,000."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Read page one"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM orders ORDER BY id LIMIT 3\""
+    match: '^psql\b.*orders ORDER BY id LIMIT 3'
+    expect: 'order1\s[\s\S]*order3\s'
+    about: "Three per page here, so that you can see it: 1, 2, 3."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Meanwhile, somebody deletes order 2"
+    command: "psql -h db-01 -U app -c \"DELETE FROM orders WHERE id = 2\""
+    match: '^psql\b.*DELETE FROM orders'
+    expect: 'DELETE 1'
+    about: "You're still reading page one."
+  - from: app-01
+    to: db-01
+    after: 3
+    kind: command
+    label: "Turn the page"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM orders ORDER BY id LIMIT 3 OFFSET 3\""
+    match: '^psql\b.*LIMIT 3 OFFSET 3'
+    expect: '^(?![\s\S]*order4\s)[\s\S]*order5\s'
+    about: "`OFFSET 3` means: skip three. 5, 6, 7... where's number **4**? It moved up to page one, behind your back. You'll never see it."
+  - from: app-01
+    to: db-01
+    after: 3
+    kind: command
+    label: "Use a bookmark instead"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM orders WHERE id > 3 ORDER BY id LIMIT 3\""
+    match: '^psql\b.*WHERE id > 3 ORDER BY id LIMIT 3'
+    expect: 'order4\s[\s\S]*order6\s'
+    about: "\"Go on after number 3\", because 3 was the last one you saw. There's the 4! Whatever is deleted before it doesn't matter."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "And page 2000?"
+    command: "echo $((2000 * 10)) rows read to show ten"
+    match: 'echo\b.*2000\s*\*\s*10'
+    expect: '^20000\b'
+    about: "For `OFFSET 20000`, the database has to read and throw away 20,000 rows. With a bookmark and an index it jumps right there. That's why large websites only offer \"show more\", and no page numbers."

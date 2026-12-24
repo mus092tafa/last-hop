@@ -1,0 +1,81 @@
+id: 159-all-at-midnight
+title: "All at midnight"
+topic: "cache expiry, avalanches, jitter"
+skills: [data, scaling]
+proves: "Prevents a cache from expiring all at once"
+brief: >
+  Every night at the same minute, the database breaks down, although hardly anybody is awake. At noon, a program had filled the cache with ten thousand pages, and told each of them: "You're valid for twelve hours."
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Fill the cache"
+    command: "redis-cli -h cache-01 set page:1 tea ex 2; redis-cli -h cache-01 set page:2 cake ex 2; redis-cli -h cache-01 set page:3 coffee ex 2"
+    match: 'redis-cli\b.*set\s+page:1.*ex'
+    expect: 'OK'
+    about: "Three pages stand for ten thousand, and 2 seconds for twelve hours."
+  - from: app-01
+    to: cache-01
+    after: 1
+    kind: command
+    label: "Wait for midnight"
+    command: "sleep 3; redis-cli -h cache-01 keys 'page:*'"
+    match: 'redis-cli\b.*keys'
+    expect: 'empty|^\s*$'
+    about: "Empty. All of them, in the same second! Every visitor now asks the database, and it falls over. An *avalanche*."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Roll the dice"
+    command: "echo $((60 + 17 % 20)) $((60 + 34 % 20)) $((60 + 58 % 20))"
+    match: 'echo\b.*60\s*\+'
+    expect: '^77 74 78'
+    about: "Add something to each time that differs from page to page. The word for it is *jitter*."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Fill it again, but spread out"
+    command: "redis-cli -h cache-01 set page:1 tea ex 2; redis-cli -h cache-01 set page:2 cake ex 74; redis-cli -h cache-01 set page:3 coffee ex 78"
+    match: 'redis-cli\b.*set\s+page:2.*ex\s+[3-9]\d'
+    expect: 'OK'
+    about: "The first one is short on purpose, so that you can watch."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "Wait again"
+    command: "sleep 3; redis-cli -h cache-01 keys 'page:*'"
+    match: 'redis-cli\b.*keys'
+    expect: '^(?![\s\S]*page:1)[\s\S]*page:[23]'
+    about: "One is missing and the others are still there. The database makes one new page at a time, and doesn't even notice."
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "Check the ends"
+    command: "redis-cli -h cache-01 ttl page:2; redis-cli -h cache-01 ttl page:3"
+    match: 'redis-cli\b.*ttl'
+    expect: '\d+'
+    about: "They end at different moments. The same trick helps with everything that happens \"every night at 0:00\": start your jobs at 0:17."

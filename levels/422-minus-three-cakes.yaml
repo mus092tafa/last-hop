@@ -1,0 +1,73 @@
+id: 422-minus-three-cakes
+title: "422: minus three cakes"
+topic: "validating input, 400 and 422, useful error messages"
+skills: [http]
+proves: "Distinguishes unreadable requests from senseless ones"
+brief: >
+  "I'd like minus three cakes, please." Every word is clear, and the sentence is grammatical. It just makes no sense. If the shop doesn't check it, the till pays *you* 15 euros. That has really happened.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /buy {
+                # checks go here
+                return 200 "sold\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Buy minus three"
+    command: "curl 'http://web-01/buy?pieces=-3'"
+    match: '^curl\b.*pieces=-'
+    expect: 'sold'
+    about: "Sold! Congratulations on your 15 euros."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Work it out"
+    command: "echo $((-3 * 5)) euros to pay"
+    match: 'echo\b.*-3\s*\*\s*5'
+    expect: '^-15'
+    about: "The program did nothing wrong. It only calculated."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Build in two checks"
+    command: "sudo sed -i 's|# checks go here|if ($arg_pieces = \"\") { return 400 \"how many?\\\\n\"; }\\n        if ($arg_pieces ~ \"^-\") { return 422 \"pieces must be 1 or more\\\\n\"; }|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "400: I can't read that. 422: I can read it, but it's nonsense."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Try again"
+    command: "curl -i 'http://web-01/buy?pieces=-3'"
+    match: '^curl\b.*pieces=-'
+    expect: '422[\s\S]*1 or more'
+    about: "422, and it says *what* is wrong. \"Invalid input\" helps nobody."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "And the honest customers?"
+    command: "curl 'http://web-01/buy?pieces=3'; curl http://web-01/buy"
+    match: '^curl\b.*pieces=3.*buy'
+    expect: 'sold\s+how many'
+    about: "Sold, and \"how many?\". Check on the *server*. The check in the browser is a kindness, and not a lock: you've just walked past it with curl."

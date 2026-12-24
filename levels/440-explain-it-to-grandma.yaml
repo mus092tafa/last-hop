@@ -1,0 +1,67 @@
+id: 440-explain-it-to-grandma
+title: "Explain it to grandma"
+topic: "communicating technical problems in plain words"
+skills: [troubleshooting]
+proves: "Explains a technical fault so that everybody understands it"
+brief: >
+  The shop was down for 20 minutes. You know *exactly* why. Now the boss is asking, and so are the customers, and a colleague. Three people, one truth, three different answers. That's a skill, too, and a rare one.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/facts.txt: |
+        09:00 certificate for shop.lab expired
+        09:05 first complaint
+        09:20 new certificate, all fine
+        orders lost: about 40
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "The facts"
+    command: "cat /srv/facts.txt"
+    match: 'facts\.txt'
+    expect: 'certificate for shop\.lab expired'
+    about: "Four lines. Without them, everything else is only waffle."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "For the customers"
+    command: "echo 'from 9:00 to 9:20 you could not order. it works again. your data was safe. sorry!' | tee /tmp/customers.txt"
+    match: '(echo|printf|tee)\b.*(sorry|safe|works again)'
+    expect: 'works again'
+    about: "What did it mean for *me*? Is it over? Do I have to do anything? No word about certificates."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "For the boss"
+    command: "echo '20 minutes, about 40 orders. an id card had run out. from today a program renews it' | tee /tmp/boss.txt"
+    match: '(echo|printf|tee)\b.*(minutes|orders).*(renew|again|program)'
+    expect: '40 orders'
+    about: "How bad was it, and will it happen again? A picture (\"id card\") says more than the right technical term."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "For the colleague"
+    command: "echo 'tls cert for shop.lab expired 09:00, renewal job was off since march, check: openssl x509 -enddate' | tee /tmp/colleague.txt"
+    match: '(echo|printf|tee)\b.*(cert|openssl)'
+    expect: 'openssl'
+    about: "Now all the details, *and* the command. They want to be able to check it."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "What isn’t in any of them?"
+    command: "grep -il -e fault -e blame -e sam /tmp/customers.txt /tmp/boss.txt /tmp/colleague.txt || echo no names"
+    match: 'grep\b.*(blame|fault)'
+    expect: 'no names'
+    about: "Whose fault it was. That helps nobody, and next time people would rather keep quiet. If you can explain something simply, you've understood it. You can."

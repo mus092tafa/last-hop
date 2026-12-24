@@ -1,0 +1,83 @@
+id: 205-where-shall-i-ping
+title: "Where shall I ping?"
+topic: "command injection, checking input against an allow list"
+skills: [http, logs]
+proves: "Recognises command injection and only lets through input of the expected form"
+brief: >
+  Our status page has a little form: "Enter a name, and we'll ping it." Behind it, a program puts your text into a command: `ping` + *text*. In a terminal, a `;` means: "And after that, do the following..." You can guess the rest.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /ping { return 200 "running: ping $arg_host\n"; }
+        }
+      /srv/program.log: |
+        10.10.0.31 ping dns
+        10.10.0.42 ping web-01
+        10.10.0.99 ping dns;cat /etc/passwd
+        10.10.0.99 ping dns;curl http://10.99.0.13/x
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use it properly"
+    command: "curl 'http://web-01/ping?host=dns'"
+    match: '^curl\b.*ping\?host=dns\S?(\s|$)'
+    expect: 'running: ping dns\s'
+    about: "It runs `ping dns`. (Ours only shows what it *would* run.)"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use it improperly"
+    command: "curl 'http://web-01/ping?host=dns;id'"
+    match: '^curl\b.*host=dns(;|%3B)'
+    expect: 'ping dns(;|%3B)'
+    about: "`ping dns;id`: two commands! The second one is freely chosen by the visitor, and runs on *our* server."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Did somebody find out before you?"
+    command: "grep ';' /srv/program.log"
+    match: 'grep\b.*program\.log'
+    expect: '10\.99\.0\.13'
+    about: "10.10.0.99 did. First they looked around, and then they fetched something. From here on it's a break-in, not a bug."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Only let names through"
+    command: "sudo sed -i 's#location = /ping {#& if ($arg_host !~ \"^[a-z0-9.-]+$\") { return 400 \"not a name\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Don't make a list of what's *forbidden* (`;`, `|`, `&`, and ten others that you forget). Say what's *allowed*: letters, digits, dot and hyphen."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Try it again"
+    command: "curl 'http://web-01/ping?host=dns;id'"
+    match: '^curl\b.*host=dns(;|%3B)'
+    expect: 'not a name'
+    about: "\"not a name\"."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "And properly?"
+    command: "curl 'http://web-01/ping?host=dns'"
+    match: '^curl\b.*ping\?host=dns\S?(\s|$)'
+    expect: 'running: ping dns\s'
+    about: "Still works. Better still: don't build commands out of text at all. Hand over the name separately, as with prepared statements in SQL. It's the same mistake in different clothes."

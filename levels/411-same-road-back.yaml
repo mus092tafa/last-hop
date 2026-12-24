@@ -1,0 +1,79 @@
+id: 411-same-road-back
+title: "Ticket 31: the answer takes another road"
+topic: "asymmetric routing and connection tracking"
+skills: [troubleshooting, routing, firewalls]
+proves: "Finds a wrong return route behind a stateful firewall"
+brief: >
+  **Ticket:** "files-01 can be pinged by some and not by others." There are two routers between the office and the backend, gw-01 and gw-02. Your question goes in through one of them. Does the answer come back the same way?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.21 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.21, backend: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: gw-02
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.22, backend: 10.20.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall: { rules: ['-A FORWARD -j DROP'] }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.20.0.22 }
+
+target_connections:
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Try it"
+    command: "ping -c 1 -W 2 10.20.0.30"
+    match: '^ping\b.*10\.20\.0\.30'
+    fails: true
+    about: "No answer."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which way does the question take?"
+    command: "ip route get 10.20.0.30"
+    match: '^ip\s+route\s+get\s+10\.20\.0\.30'
+    expect: 'via 10\.10\.0\.21'
+    about: "By way of 10.10.0.21, so gw-01. That one's fine."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "And the answer?"
+    command: "ip route get 10.10.0.10"
+    match: '^ip\s+route\s+get\s+10\.10\.0\.10'
+    expect: 'via 10\.20\.0\.22'
+    go: ["ssh 10.10.0.21","ssh 10.20.0.30"]
+    about: "By way of 10.20.0.**22**: gw-02! It never saw the question, so it throws the answer away. Rightly, from its point of view."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Send it back the same way"
+    command: "sudo ip route replace 10.10.0.0/24 via 10.20.0.21"
+    match: 'ip\s+r\w*\s+(replace|change)\s+10\.10\.0\.0/24\s+via\s+10\.20\.0\.21'
+    go: ["ssh 10.10.0.21","ssh 10.20.0.30"]
+    about: "`replace`: change it, instead of first deleting and then being cut off."
+  - from: laptop
+    to: files-01
+    after: 4
+    kind: command
+    label: "Close the ticket"
+    command: "ping -c 1 -W 2 10.20.0.30"
+    match: '^ping\b.*10\.20\.0\.30'
+    expect: '1 received'
+    about: "There. With every \"I can't get there\", look at the way *back*, too. It's a road of its own."

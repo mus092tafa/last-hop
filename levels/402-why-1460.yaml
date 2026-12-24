@@ -1,0 +1,62 @@
+id: 402-why-1460
+title: "Why 1460?"
+topic: "MSS, headers and how a page is cut into segments"
+skills: [packets]
+proves: "Calculates how many packets a page needs"
+brief: >
+  In recordings you keep seeing the same strange number: 1460. It isn't a round one, it isn't a power of two, and nobody explains it. It's simply what's left over.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "How much fits into the cable?"
+    command: "ip link"
+    match: '^ip\b.*\b(l|link|a|addr)\b'
+    expect: 'mtu 1500'
+    about: "`mtu 1500`: that's the size of the largest packet."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Take away the envelopes"
+    command: "echo $((1500 - 20 - 20))"
+    match: 'echo\b.*1500\s*-\s*20\s*-\s*20'
+    expect: '^1460'
+    about: "20 bytes for IP (from whom, to whom), and 20 for TCP (which door, which number). **1460** are left for you. Mystery solved."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "A page of 100,000 bytes"
+    command: "echo $(((100000 + 1459) / 1460)) packets"
+    match: 'echo\b.*100000.*1460'
+    expect: '^69'
+    about: "69. (The +1459 rounds *up*: the last one isn't full, but it still has to travel.)"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "And only one letter?"
+    command: "echo $((41 * 100 / 1)) percent"
+    match: 'echo\b.*41\s*\*\s*100'
+    expect: '^4100'
+    about: "41 bytes for *one* byte of content. That's why programs like to collect a little before they send."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for a page, and count"
+    command: "curl -s http://web-01/ | wc -c"
+    match: '^curl\b.*web-01.*wc\s+-c'
+    expect: '^\d+\s*$'
+    about: "Fits into a single packet easily. In a VPN there's one more envelope around it, and then only about 1400 are left. If you don't know that, you'll be searching for a long time."

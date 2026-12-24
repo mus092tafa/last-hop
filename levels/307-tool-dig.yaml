@@ -1,0 +1,100 @@
+id: 307-tool-dig
+title: "Toolbox: asking the phone book"
+topic: "dig: record types, short answers, reading the full one"
+skills: [dns]
+proves: "Asks DNS precise questions with dig and reads the answer"
+brief: >
+  If a name is the problem, `dig` is your best friend. Browsers only say "not found". `dig` tells you *who* said *what*, and how long it's valid.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  www.shop.lab: shop.lab
+  mail.shop.lab: 10.10.0.25
+dns_extra:
+  - { name: shop.lab, type: MX, value: "10 mail.shop.lab" }
+  - { name: shop.lab, type: TXT, value: "hello from the shop" }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "The whole answer"
+    command: "dig shop.lab"
+    match: '^dig\s+shop\.lab\s*$'
+    expect: 'NOERROR[\s\S]*10\.10\.0\.20'
+    about: "Look for three things: `status: NOERROR`, the ANSWER part, and at the bottom `SERVER`, which tells you *who* answered."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Just the point"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*\+short\s+shop\.lab|^dig\s+shop\.lab\s+\+short'
+    expect: '^10\.10\.0\.20\s*$'
+    about: "Only the address. Good for scripts and impatient people."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "A name that points to a name"
+    command: "dig +short www.shop.lab"
+    match: '^dig\b.*www\.shop\.lab'
+    expect: 'shop\.lab\.?\s+10\.10\.0\.20'
+    about: "First the alias, and then its address. `www` is only a signpost (CNAME)."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Where does the mail go?"
+    command: "dig +short MX shop.lab"
+    match: '^dig\b.*MX'
+    expect: 'mail\.shop\.lab'
+    about: "You can ask for a *kind* of entry: MX for mail, TXT for notes, AAAA for IPv6."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Is there a note?"
+    command: "dig +short TXT shop.lab"
+    match: '^dig\b.*TXT'
+    expect: 'hello from the shop'
+    about: "Notes prove to others that the name belongs to you, among other things."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Ask a particular server"
+    command: "dig @10.10.0.53 +short shop.lab"
+    match: '^dig\b.*@10\.10\.0\.53'
+    expect: '10\.10\.0\.20'
+    about: "`@` chooses whom you ask. If two servers give different answers, you've found your fault."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "What does “doesn’t exist” look like?"
+    command: "dig nothing.lab"
+    match: '^dig\b.*nothing\.lab'
+    expect: 'NXDOMAIN'
+    about: "`NXDOMAIN`: there's no such name. That's an *answer*. If there's no answer at all, the DNS server is the problem, and not the name."

@@ -1,0 +1,67 @@
+id: 356-pages-in-a-chain
+title: "Pages in a chain"
+topic: "hash chains, tamper-evident logs"
+skills: [logs, tls]
+proves: "Builds a log in which later changes are noticed"
+brief: >
+  A burglar who's root can change every log. You can't prevent it. But you can make sure that it's *noticed*: on every page stands the fingerprint of the page before.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: log-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/one.txt: |
+        09:00 door opened by sam
+      /srv/two.txt: |
+        09:30 money counted: 900
+
+target_connections:
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "The fingerprint of page one"
+    command: "sha256sum /srv/one.txt | cut -c 1-12"
+    match: 'sha256sum\s+/srv/one\.txt'
+    expect: '^[0-9a-f]{12}\s*$'
+    about: "Remember the beginning."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Write it on to page two"
+    command: "sha256sum /srv/one.txt | cut -c 1-12 | sudo tee -a /srv/two.txt; cat /srv/two.txt"
+    match: 'sha256sum\b.*tee\s+-a\s+/srv/two\.txt'
+    expect: '900\s+[0-9a-f]{12}'
+    about: "Page two now *contains* page one, in a way. And page three would contain the fingerprint of two."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "Now cheat"
+    command: "sudo sed -i 's/sam/kim/' /srv/one.txt; cat /srv/one.txt"
+    match: '(sed|nano|vim?|tee)\b.*one\.txt'
+    expect: 'kim'
+    about: "It was Kim, then? Looks perfectly normal."
+  - from: log-01
+    to: log-01
+    after: 3
+    kind: command
+    label: "Check the chain"
+    command: "sha256sum /srv/one.txt | cut -c 1-12; tail -n 1 /srv/two.txt"
+    match: 'sha256sum\s+/srv/one\.txt.*two\.txt'
+    expect: '^([0-9a-f]{12})\s+(?!\1)[0-9a-f]{12}\s*$'
+    about: "Different! The page and its fingerprint no longer fit together. To hide it, the cheat would have to rewrite *all* the following pages."
+  - from: log-01
+    to: log-01
+    kind: command
+    label: "And if they do just that?"
+    command: "echo 'send the newest fingerprint to another machine every hour' | tee /tmp/anchor.txt"
+    match: '(echo|printf|tee)\b.*another'
+    expect: 'another'
+    about: "Then it doesn't match what's lying *elsewhere*. Git works with such a chain, and Bitcoin is little more than this, with a lot of electricity."

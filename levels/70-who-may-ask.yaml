@@ -1,0 +1,98 @@
+id: 70-who-may-ask
+title: "The browser says no"
+topic: "CORS, origins, preflight requests"
+skills: [http]
+proves: "Explains and configures CORS headers instead of guessing"
+brief: >
+  "It works with curl, but not in the browser!" The page on app.lab asks the API on api.lab, and the browser throws the answer away. The API is fine. It just never said that app.lab may read it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: api-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name api.lab;
+            default_type application/json;
+            location /prices {
+                return 200 '{"tea": 4}\n';
+            }
+        }
+
+dns_records:
+  api.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Ask with curl"
+    command: "curl http://api.lab/prices"
+    match: '^curl\b.*api\.lab/prices'
+    expect: '"tea": 4'
+    about: "curl shows it. curl isn't a browser and has no rules about this."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Ask like a browser"
+    command: "curl -i -H 'Origin: http://app.lab' http://api.lab/prices"
+    match: '^curl\b.*Origin:.*app\.lab.*api\.lab'
+    expect: '200 OK'
+    about: "A browser adds `Origin`: the site whose script is asking. Look for `Access-Control-Allow-Origin` in the answer. It isn't there, so the browser hides the answer from the script."
+  - from: api-01
+    to: api-01
+    kind: command
+    label: "Give permission"
+    command: "sudo sed -i 's#location /prices {#& add_header Access-Control-Allow-Origin http://app.lab;#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "Name exactly one origin. Guides on the internet often say `*`, which means everybody. That's fine for public data only."
+  - from: api-01
+    to: api-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Look for the permission"
+    command: "curl -i -H 'Origin: http://app.lab' http://api.lab/prices"
+    match: '^curl\b.*Origin:.*app\.lab.*api\.lab'
+    expect: 'Access-Control-Allow-Origin: http://app\.lab'
+    about: "The browser compares this header with its own address, and lets the script read."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Ask from an evil site"
+    command: "curl -i -H 'Origin: http://evil.lab' http://api.lab/prices"
+    match: '^curl\b.*Origin:.*evil'
+    expect: '"tea": 4'
+    about: "You still get the data! CORS doesn't protect the server. It tells *browsers* which sites may read. Against everybody else you need a login."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Ask before you change something"
+    command: "curl -i -X OPTIONS -H 'Origin: http://app.lab' -H 'Access-Control-Request-Method: DELETE' http://api.lab/prices"
+    match: '^curl\b.*OPTIONS'
+    expect: 'Access-Control-Allow-Origin'
+    about: "Before a script may delete something, the browser asks first with `OPTIONS`. This is the *preflight*. An API that allows it answers with `Access-Control-Allow-Methods`. Ours doesn't, so the browser wouldn't even send the DELETE."

@@ -1,0 +1,90 @@
+id: 347-six-from-nothing
+title: "IPv6 from nothing"
+topic: "adding IPv6 to an existing website: address, listen, firewall"
+skills: [addressing, dns, firewalls, http]
+proves: "Makes an IPv4-only website reachable over IPv6, safely"
+brief: >
+  Our site has only been reachable by IPv4 so far. web-01 already has a new address, fd00:10::20. Three things are missing: the entry in the phone book, the open door, and the guard. The guard comes *first* this time.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24, subnet6: "fd00:10::/64" }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, networks6: { office: "fd00:10::10" } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    networks6: { office: "fd00:10::20" }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Hello, both worlds\n"; }
+        }
+
+dns_records:
+  site.lab: 10.10.0.20
+dns_extra:
+  - { name: site.lab, type: TXT, value: "ipv4 only" }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "What’s open on the new side already?"
+    command: "nc -zv -w 3 fd00:10::20 22"
+    match: '^nc\b.*fd00:10::20\s+22'
+    expect: 'succeeded|open'
+    about: "SSH! `sshd` has been listening on both sides all along, and the IPv4 firewall wouldn't have seen it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The guard"
+    command: "sudo ip6tables -A INPUT -p tcp --dport 22 ! -s fd00:10::10 -j DROP"
+    match: 'ip6tables\b.*INPUT.*(DROP|REJECT)'
+    about: "`ip6tables`: a list of its own. SSH only for you."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The door"
+    command: "sudo sed -i 's/listen 80;/listen 80; listen [::]:80;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "For both worlds."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Test it before anybody hears of it"
+    command: "curl -m 3 http://[fd00:10::20]/"
+    match: '^curl\b.*\[fd00:10::20\]'
+    expect: 'both worlds'
+    about: "Square brackets around the address, because of all the colons."
+  - from: dns
+    to: dns
+    kind: command
+    label: "And only now the phone book"
+    command: "echo 'host-record=site.lab,fd00:10::20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "If you enter the address *first*, visitors arrive before the door's open."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Be a visitor"
+    command: "curl -6 -m 4 http://site.lab/"
+    match: '^curl\b.*-6.*site\.lab'
+    expect: 'both worlds'
+    about: "Guard, door, test, phone book. In this order, nobody notices anything, and that's the compliment."

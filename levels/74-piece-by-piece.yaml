@@ -1,0 +1,130 @@
+id: 74-piece-by-piece
+title: "Piece by piece"
+topic: "replacing an old system, routing by path"
+skills: [scaling, http]
+proves: "Moves a site to a new system one path at a time, with a way back"
+brief: >
+  The shop's program is 15 years old. A new one is ready, but only for the search page. Rewriting everything and changing it all in one night is how companies end up in the news. There is a calmer way.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: old-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "old shop: $request_uri\n"; }
+        }
+  - id: new-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "new shop: $request_uri\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "See who answers"
+    command: "curl http://front-01/search"
+    match: '^curl\b.*front-01/search'
+    expect: 'old shop: /search'
+    about: "Everything goes to the old shop."
+  - from: front-01
+    to: new-01
+    kind: command
+    label: "Try the new one in private"
+    command: "curl http://10.20.0.32/search"
+    match: '^curl\b.*(10\.20\.0\.32|new-01)/search'
+    expect: 'new shop: /search'
+    about: "Customers can't reach new-01, but front-01 can. Test it before you send people there."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Move one path"
+    command: "sudo sed -i 's#listen 80;#listen 80; location /search { proxy_pass http://10.20.0.32; }#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "The longest matching path wins. So /search goes to the new shop, and `/` still catches the rest."
+  - from: front-01
+    to: front-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "The whole move takes a second."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Search"
+    command: "curl http://front-01/search"
+    match: '^curl\b.*front-01/search'
+    expect: 'new shop: /search'
+    about: "The new shop answers. The address is the same, so customers don't notice."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Pay"
+    command: "curl http://front-01/pay"
+    match: '^curl\b.*front-01/pay'
+    expect: 'old shop: /pay'
+    about: "The old shop still does what it always did."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Look for side effects"
+    command: "curl http://front-01/search-help"
+    match: '^curl\b.*front-01/search-help'
+    expect: 'new shop'
+    about: "Oops: the new shop got this too! `location /search` means everything that *starts* with it."
+  - from: front-01
+    to: front-01
+    after: 7
+    kind: command
+    label: "Be exact"
+    command: "sudo sed -i 's#location /search {#location = /search {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "With `=`, only this exact path moves."
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Check the side effect"
+    command: "curl http://front-01/search-help"
+    match: '^curl\b.*front-01/search-help'
+    expect: 'old shop'
+    about: "Back at the old shop. Next month you move the next path. After a year the old shop has nothing left to do, and you switch it off. This is called the *strangler* pattern, after a plant that slowly grows around a tree."

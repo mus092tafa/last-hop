@@ -1,0 +1,73 @@
+id: 175-one-document
+title: "Two pens, one document"
+topic: "lost updates, If-Match, 412"
+skills: [http, data]
+proves: "Prevents people from overwriting each other’s changes, with ETag and If-Match"
+brief: >
+  Alex and Kim open the same menu. Alex changes the tea and saves. A minute later Kim changes the cake and saves, still with the old tea. Alex's work is gone, and nobody got an error. Every version of a page has a fingerprint. Use it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+        }
+      /var/www/shop/menu.txt: |
+        tea 4
+        cake 5
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Open the menu, and keep its fingerprint"
+    command: "curl -s --etag-save /tmp/kim.tag http://web-01/menu.txt; cat /tmp/kim.tag"
+    match: '^curl\b.*etag-save.*menu\.txt'
+    expect: '"\S+"'
+    about: "You are Kim. The `ETag` is the fingerprint of the version that you see."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Be Alex, who is faster"
+    command: "sudo sed -i 's/tea 4/tea 6/' /var/www/shop/menu.txt"
+    match: '(sed|nano|vim?|tee)\b.*menu\.txt'
+    about: "The menu has changed. Kim doesn't know."
+  - from: laptop
+    to: web-01
+    after: 2
+    kind: command
+    label: "Say which version you mean"
+    command: "curl -i -H \"If-Match: $(cat /tmp/kim.tag)\" http://web-01/menu.txt"
+    match: '^curl\b.*If-Match.*menu\.txt'
+    expect: '412'
+    about: "`412 Precondition Failed`. In words: \"Only if it's still the version I know!\" It isn't, so nothing happens. A real API checks this when you save."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Look at the new one first"
+    command: "curl -s --etag-save /tmp/kim.tag http://web-01/menu.txt"
+    match: '^curl\b.*menu\.txt'
+    expect: 'tea 6'
+    about: "Tea 6. Now Kim knows about it, and can add the cake to it."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Try again with the new fingerprint"
+    command: "curl -i -H \"If-Match: $(cat /tmp/kim.tag)\" http://web-01/menu.txt"
+    match: '^curl\b.*If-Match.*menu\.txt'
+    expect: '200 OK'
+    about: "200: you're talking about the same version. Nobody had to lock the document, and nobody lost anything. It's called *optimistic locking*."

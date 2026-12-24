@@ -1,0 +1,151 @@
+id: 99-black-friday
+title: "Black Friday"
+topic: "several faults under pressure, in the right order"
+skills: [troubleshooting, scaling, data, http]
+proves: "Brings a failing shop back step by step on its busiest day"
+brief: >
+  It's 9:00 on the busiest day of the year, and the shop is dead. You have a load balancer, two web servers and two caches, and something is wrong with nearly all of them. First bring the shop back, then make it strong again. The hints are short.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: lb-01
+    kind: loadbalancer
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: haproxy, port: 80 }
+    backends: [web-01, web-02]
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "Black Friday on web-01\n" }
+        }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -s 10.10.0.20 -p tcp --dport 80 -j DROP'] }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "Black Friday on web-02\n"; }
+        }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379, running: false }
+  - id: cache-02
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "See what the customers see"
+    command: "curl -s http://lb-01/"
+    match: '^curl\b.*lb-01'
+    expect: '503'
+    about: "`503`: the load balancer is alive, but it has nobody to send you to."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask both servers"
+    command: "nc -zv -w 3 web-01 80; nc -zv -w 3 web-02 80"
+    match: '^nc\b.*web-02\s+80'
+    expect: 'succeeded'
+    about: "web-01 refuses: its nginx isn't running. web-02 answers *you*. So why doesn't the load balancer use it?"
+  - from: web-02
+    to: web-02
+    kind: command
+    label: "Search web-02"
+    command: "sudo iptables -L INPUT -n --line-numbers"
+    match: 'iptables\b.*-\w*[LS]'
+    expect: '10\.10\.0\.20'
+    about: "Somebody blocked 10.10.0.20. That's the load balancer!"
+  - from: web-02
+    to: web-02
+    kind: command
+    label: "Let the load balancer in"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
+    about: "The quickest repair comes first."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Is the shop back?"
+    command: "sleep 3; curl -s http://lb-01/"
+    match: 'curl\b.*lb-01'
+    expect: 'Black Friday on web-02'
+    about: "The shop is open, on one leg. Tell the boss. Then go on: that one leg carries everything."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Search web-01"
+    command: "sudo nginx -t"
+    match: 'nginx\s+-t'
+    expect: 'emerg'
+    about: "It tells you the file and the line."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Repair and start it"
+    command: "sudo sed -i 's/web-01.n\" }/web-01\\\\n\"; }/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "One semicolon, on the busiest day of the year."
+  - from: laptop
+    to: lb-01
+    kind: command
+    label: "Count the legs"
+    command: "sleep 3; curl -s 'http://lb-01/?n=[1-4]'"
+    match: 'curl\b.*lb-01'
+    expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
+    about: "Both web servers work."
+  - from: cache-01
+    to: cache-01
+    kind: command
+    label: "Wake the cache"
+    command: "sudo systemctl start redis"
+    match: 'systemctl\s+(re)?start\s+redis'
+    about: "It wasn't running at all. The shop asked the slow database for every price."
+  - from: laptop
+    to: cache-02
+    kind: command
+    label: "Give it an understudy"
+    command: "redis-cli -h cache-02 replicaof 10.10.0.41 6379"
+    match: '^redis-cli\b.*cache-02.*replicaof\s+(10\.10\.0\.41|cache-01)'
+    expect: 'OK'
+    about: "If cache-01 fails again today, cache-02 can take over."
+  - from: laptop
+    to: cache-02
+    kind: command
+    label: "Test the understudy"
+    command: "redis-cli -h cache-01 set price:tea 2; sleep 2; redis-cli -h cache-02 get price:tea"
+    match: '^redis-cli\b.*cache-02.*get\s+price'
+    expect: '2'
+    about: "The Black Friday price has arrived on both. Now you can have breakfast."

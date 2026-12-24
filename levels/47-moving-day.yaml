@@ -1,0 +1,126 @@
+id: 47-moving-day
+title: "The day after the move"
+topic: "DNS, routes, firewall and certificate in one chain"
+skills: [troubleshooting, dns, routing, tls]
+proves: "Repairs a chain of DNS, routing, firewall and certificate faults behind one symptom"
+brief: >
+  Last night, shop.lab moved to a new network behind fw-01. This morning nothing works. There is more than one reason, and each repair only shows you the next problem. That's normal. Keep going.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: dmz, name: dmz, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: fw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, dmz: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    firewall:
+      policy: { FORWARD: DROP }
+      rules:
+        - '-A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT'
+        - '-A FORWARD -p tcp --dport 80 -j ACCEPT'
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { dmz: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    tls: expired
+    routes: { default: 10.20.0.20 }
+
+dns_records:
+  shop.lab: 10.10.0.30
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See the problem"
+    command: "curl -m 4 --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    fails: true
+    about: "One symptom. Work from the name to the page: DNS, route, firewall, server."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Check the name"
+    command: "dig +short shop.lab"
+    match: '^dig\b.*shop\.lab'
+    expect: '10\.10\.0\.30'
+    about: "10.10.0.30 is the *old* address. The shop is at 10.20.0.30 now."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Correct the name"
+    command: "sudo sed -i 's/10.10.0.30/10.20.0.30/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re(start|load)\s+dnsmasq'
+    about: "Change the record and restart the program, in one line."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Show your laptop the way"
+    command: "sudo ip route add 10.20.0.0/24 via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.0\.0/24\s+via\s+10\.10\.0\.20'
+    about: "The name is right now, but your laptop has never heard of 10.20.0.0/24. fw-01 is the door to it."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Test port 80"
+    command: "nc -zv -w 3 10.20.0.30 80"
+    match: '^nc\b.*(10\.20\.0\.30|shop\.lab)\s+80'
+    expect: 'succeeded|open'
+    about: "Port 80 is open, so name and route are fine."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Test port 443"
+    command: "nc -zv -w 3 10.20.0.30 443"
+    match: '^nc\b.*(10\.20\.0\.30|shop\.lab)\s+443'
+    fails: true
+    about: "Silence on 443. Two ports, same machine, different result: a firewall on the way."
+  - from: fw-01
+    to: fw-01
+    kind: command
+    label: "Open the way for HTTPS"
+    command: "sudo iptables -A FORWARD -p tcp --dport 443 -j ACCEPT"
+    match: 'iptables\s.*FORWARD.*443.*ACCEPT'
+    about: "Somebody only thought of port 80."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Find the last surprise"
+    command: "curl -m 4 --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'certificate has expired'
+    fails: true
+    about: "You're through to the server. Read the new message."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Renew the certificate"
+    command: "sudo cp /etc/netgame/shop.crt /etc/nginx/tls/site.crt; sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx'
+    go: ["ssh fw-01","ssh web-01"]
+    about: "The old certificate moved along with the server. Copy the new one, then reload."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Open the shop"
+    command: "curl -m 4 --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'Hello from web-01'
+    about: "Four faults, one after the other. Whoever changes one thing at a time and looks at each new message will always get there."

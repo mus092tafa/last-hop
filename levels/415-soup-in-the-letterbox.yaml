@@ -1,0 +1,65 @@
+id: 415-soup-in-the-letterbox
+title: "415: soup in the letterbox"
+topic: "Content-Type of requests, what an API accepts"
+skills: [http]
+proves: "Sends data to an API with the right content type"
+brief: >
+  The order API only eats JSON. You send it a perfectly good order, and it answers 415: *I don't eat that kind of thing*. The content was right. The label was wrong.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /orders {
+                if ($http_content_type != "application/json") { return 415 "json only\n"; }
+                return 201 "ordered\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Send the order"
+    command: "curl -i -d '{\"cake\":\"plum\"}' http://web-01/orders"
+    match: '^curl\b(?!.*application/json).*-d.*web-01/orders'
+    expect: '415'
+    about: "415, though it *is* JSON!"
+  - from: laptop
+    to: web-01
+    after: 1
+    kind: command
+    label: "What did curl write on it?"
+    command: "curl -v -d '{\"cake\":\"plum\"}' http://web-01/orders"
+    match: '^curl\b.*-v.*web-01/orders'
+    expect: 'x-www-form-urlencoded'
+    about: "`Content-Type: application/x-www-form-urlencoded`: \"this is a form\". That's what `-d` always writes if you say nothing."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "The right label"
+    command: "curl -i -H 'Content-Type: application/json' -d '{\"cake\":\"plum\"}' http://web-01/orders"
+    match: '^curl\b.*application/json.*web-01/orders'
+    expect: '201'
+    about: "201: created."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The two labels"
+    command: "printf 'Content-Type: what I am sending\\nAccept: what I would like to get\\n' | tee /tmp/labels.txt"
+    match: '(printf|echo|tee)\b.*Accept'
+    expect: 'Content-Type'
+    about: "They're often mixed up. Wrong Content-Type: 415. An Accept that can't be met: 406. And whoever gets a 415 is lucky: some servers just swallow it silently, and then half of it is missing."

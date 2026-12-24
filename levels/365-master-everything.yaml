@@ -1,0 +1,148 @@
+id: 365-master-everything
+title: "Masterpiece: the last night shift"
+topic: "seven faults, all layers, no hints"
+skills: [troubleshooting, dns, routing, firewalls, http, scaling, data]
+proves: "Restores a complete load-balanced service alone, from the name to the store"
+brief: >
+  02:40. The phone rings. "Nothing works." **shop.lab** → front-01 (10.10.0.20) → app-01 and app-02 (10.20.0.31 and .32), taking turns → store-01 (10.20.0.41). Seven faults. The coffee's ready. Nobody's going to help you, and you don't need anybody.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        upstream shop {
+            server 10.20.0.31 max_fails=0;
+            server 10.20.0.33 max_fails=0;
+        }
+        
+        server {
+            listen 8080;
+            location / {
+                proxy_connect_timeout 1s;
+                proxy_pass http://shop;
+            }
+        }
+    firewall: { drop: [80] }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "Shop, app-01\n"; }
+        }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 503 "forgotten maintenance\n"; }
+        }
+  - id: store-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+    firewall: { rules: ['-A INPUT -p tcp --dport 6379 -j REJECT'] }
+
+dns_records:
+  shop.lab: 10.10.0.200
+
+target_connections:
+  - from: dns
+    to: dns
+    kind: command
+    label: "The name"
+    command: "sudo sed -i 's/10.10.0.200/10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq'
+    about: "One."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The wall"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    about: "Two."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "The door, and the wrong address"
+    command: "sudo sed -i -e 's/listen 8080;/listen 80;/' -e 's/10.20.0.33/10.20.0.32/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Three and four, in the same file."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "The sleeper"
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    go: ["ssh front-01","ssh app-01"]
+    about: "Five."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "The forgotten note"
+    command: "sudo sed -i 's/return 503 \"forgotten maintenance/return 200 \"Shop, app-02/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    go: ["ssh front-01","ssh app-02"]
+    about: "Six."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "The store"
+    command: "sudo iptables -D INPUT 1"
+    match: 'iptables\b.*(-D|-F|-I)'
+    go: ["ssh front-01","ssh store-01"]
+    about: "Seven, the quiet one."
+  - from: laptop
+    to: front-01
+    after: 6
+    kind: command
+    label: "Both take turns"
+    command: "curl -s http://shop.lab/; curl -s http://shop.lab/"
+    match: '^curl\b.*shop\.lab.*shop\.lab'
+    expect: 'app-01[\s\S]*app-02|app-02[\s\S]*app-01'
+    about: "app-01 and app-02, one after the other."
+  - from: front-01
+    to: store-01
+    after: 6
+    kind: command
+    label: "And the quiet one answers"
+    command: "redis-cli -h 10.20.0.41 ping"
+    match: '^(redis-cli|nc)\b.*10\.20\.0\.41'
+    expect: 'PONG|open|succeeded'
+    about: "PONG. 03:05. You write three sentences into the report, drink up your coffee, and go home. **Masterpiece passed.**"

@@ -1,0 +1,92 @@
+id: 49-smaller-slices
+title: "Smaller slices"
+topic: "subnet masks, /26 networks, who is my neighbour"
+skills: [addressing, routing]
+proves: "Reads subnet masks and tells which addresses are in the same network"
+brief: >
+  10.10.0.10 and 10.10.0.100 look like neighbours. They aren't. The number after the slash decides where a network ends, and here it isn't 24.
+
+networks:
+  - { id: sales, name: sales, subnet: 10.10.0.0/26 }
+  - { id: storage, name: storage, subnet: 10.10.0.64/26 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { sales: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { sales: 10.10.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { sales: 10.10.0.20, storage: 10.10.0.84 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { storage: 10.10.0.100 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.10.0.84 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read your address"
+    command: "ip addr"
+    match: '^ip\s+a'
+    expect: '10\.10\.0\.10/26'
+    about: "Your address is 10.10.0.10/26. In a /24 the last number is free, 256 addresses. A /26 is a quarter of that: 64."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Calculate your network"
+    command: "ipcalc 10.10.0.10/26"
+    match: '^ipcalc\b.*/26'
+    expect: 'HostMax:\s+10\.10\.0\.62'
+    about: "It goes from 10.10.0.0 to 10.10.0.63. The first is the network's name and the last is for everybody (broadcast), so 62 are left for machines."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit number 60"
+    command: "curl -m 3 http://10.10.0.60/"
+    match: '^curl\b.*10\.10\.0\.60'
+    expect: 'Hello from web-01'
+    about: "60 is below 63, so web-01 is a neighbour."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Try number 100"
+    command: "curl -m 3 http://10.10.0.100/"
+    match: '^curl\b.*10\.10\.0\.100'
+    fails: true
+    about: "100 is above 63: another network, although it looks so close."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Find out which network has 100"
+    command: "ipcalc 10.10.0.100/26"
+    match: '^ipcalc\b.*10\.10\.0\.100/26'
+    expect: 'Network:\s+10\.10\.0\.64/26'
+    about: "The second quarter: 10.10.0.64 to 127. A /26 always starts at 0, 64, 128 or 192."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Add the way"
+    command: "sudo ip route add 10.10.0.64/26 via 10.10.0.20"
+    match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.64/26\s+via\s+10\.10\.0\.20'
+    about: "gw-01 has a foot in both. Use the network's exact name and size: Linux refuses 10.10.0.100/26, because that isn't where a network starts."
+  - from: laptop
+    to: files-01
+    kind: command
+    label: "Reach number 100"
+    command: "curl -m 3 http://10.10.0.100/"
+    match: '^curl\b.*10\.10\.0\.100'
+    expect: 'Hello from files-01'
+    about: "Small networks keep departments apart, and waste fewer addresses."

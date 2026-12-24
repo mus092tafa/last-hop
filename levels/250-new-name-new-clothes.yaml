@@ -1,0 +1,82 @@
+id: 250-new-name-new-clothes
+title: "A new name for new clothes"
+topic: "cache busting, versioned file names, immutable"
+skills: [http, scaling]
+proves: "Caches files for a year and still ships changes at once"
+brief: >
+  "Please press Ctrl+F5", says the hotline, fifty times a day. The new design is online, but the customers' browsers still show the old one. If you cache briefly, the page is slow. If you cache for long, it's old. You can have both.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            default_type text/plain;
+            location ~ [.]css$ { add_header Cache-Control "max-age=31536000"; }
+        }
+      /var/www/shop/index.html: |
+        <link href="/style.css">
+      /var/www/shop/style.css: |
+        color: blue
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "How long is the design kept?"
+    command: "curl -i http://web-01/style.css"
+    match: '^curl\b.*-\w*[iI].*style\.css'
+    expect: 'max-age=31536000'
+    about: "31,536,000 seconds: a year. In all that time, the browser doesn't even *ask*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Change the design the old way"
+    command: "echo 'color: green' | sudo tee /var/www/shop/style.css"
+    match: '(tee|sed|nano|vim?)\b.*style\.css'
+    about: "Online, but whoever was here last week will see blue for another 51 weeks."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Do it the clever way"
+    command: "sudo cp /var/www/shop/style.css /var/www/shop/style.v2.css; sudo sed -i 's/style.css/style.v2.css/' /var/www/shop/index.html"
+    match: 'style\.v2\.css'
+    about: "A new *name*. No browser has ever seen it, so it must fetch it. And the old one may stay in the cache as long as it likes."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Look at the page"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'style\.v2\.css'
+    about: "It names the new file. The page itself is *not* cached for long. It's the one small thing that's always fetched."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Fetch the new clothes"
+    command: "curl -i http://web-01/style.v2.css"
+    match: '^curl\b.*style\.v2\.css'
+    expect: 'max-age=31536000[\s\S]*green'
+    about: "Green, and again for a whole year. Now both are true: as fast as possible, and up to date at once."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Make the name from the content"
+    command: "sha256sum /var/www/shop/style.v2.css | cut -c 1-8"
+    match: 'sha256sum\b.*style'
+    expect: '^[0-9a-f]{8}\s*$'
+    about: "Nobody counts v2, v3, v4 by hand. Tools take the file's fingerprint: `style.3f2a91c0.css`. If the content changes, the name does too, all by itself. You've seen such names in many web pages. Now you know why."

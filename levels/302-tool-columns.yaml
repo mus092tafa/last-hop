@@ -1,0 +1,80 @@
+id: 302-tool-columns
+title: "Toolbox: columns"
+topic: "cut and awk: taking out parts of a line"
+skills: [logs]
+proves: "Takes single columns out of text with cut and awk"
+brief: >
+  `grep` picks whole *lines*. Often you only want one *part* of each line: only the names, or only the prices. For that there are scissors that cut downwards. The till's list is /srv/till.txt on bakery-01.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bakery-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/till.txt: |
+        alex plum 5
+        kim cherry 7
+        alex tea 3
+        sam plum 5
+        kim tea 3
+      /srv/guests.csv: |
+        alex;london;12
+        kim;seoul;40
+        sam;cairo;7
+
+target_connections:
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Look at the list"
+    command: "cat /srv/till.txt"
+    match: '^(cat|less)\b.*till\.txt'
+    expect: 'kim cherry 7'
+    about: "Who, what, price. Three columns with spaces in between."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Only the names"
+    command: "cut -d ' ' -f 1 /srv/till.txt"
+    match: '^cut\b.*till\.txt'
+    expect: '^alex\s+kim\s+alex\s+sam\s+kim\s*$'
+    about: "`-d` is the separator (*delimiter*), and `-f` the number of the column (*field*)."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "With another separator"
+    command: "cut -d ';' -f 2 /srv/guests.csv"
+    match: '^cut\b.*guests\.csv'
+    expect: '^london\s+seoul\s+cairo'
+    about: "This file separates with `;`. Always look first, then cut."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "The same with awk"
+    command: "awk '{print $3, $1}' /srv/till.txt"
+    match: '^awk\b.*\$3.*till\.txt'
+    expect: '^5 alex'
+    about: "`awk` can change the order: `$3` is the third column. And several spaces in a row don't confuse it, unlike `cut`."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Only when"
+    command: "awk '$3 > 4 {print $1, $2}' /srv/till.txt"
+    match: '^awk\b.*\$3\s*>.*till\.txt'
+    expect: '^alex plum\s+kim cherry\s+sam plum\s*$'
+    about: "In front stands a *condition*: only if the third column is greater than 4."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Add it up"
+    command: "awk '{sum += $3} END {print sum}' /srv/till.txt"
+    match: '^awk\b.*END.*till\.txt'
+    expect: '^23\s*$'
+    about: "Add up on every line, and print once at the `END`: 23. You've just replaced a spreadsheet."

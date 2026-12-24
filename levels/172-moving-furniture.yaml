@@ -1,0 +1,95 @@
+id: 172-moving-furniture
+title: "Moving furniture while people live there"
+topic: "database migrations without downtime"
+skills: [data, scaling]
+proves: "Changes a table step by step, so that the old and the new program version both keep working"
+brief: >
+  The new shop calls the column `email`, and the old one calls it `mail`. During the update, both versions run for half an hour. If you simply rename the column, one of them falls on its nose. You play both.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: db-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: postgres, port: 5432 }
+
+target_connections:
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Set up the flat"
+    command: "psql -h db-01 -U app -c \"CREATE TABLE people (name text, mail text); INSERT INTO people VALUES ('Alex', 'alex@shop.lab')\""
+    match: '^psql\b.*CREATE TABLE people'
+    about: "The world of the old version."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Just rename it"
+    command: "psql -h db-01 -U app -c \"ALTER TABLE people RENAME COLUMN mail TO email\""
+    match: '^psql\b.*RENAME COLUMN mail TO email'
+    expect: 'ALTER TABLE'
+    about: "It takes a millisecond."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Be the old version"
+    command: "psql -h db-01 -U app -c \"SELECT mail FROM people\""
+    match: '^psql\b.*SELECT mail FROM people'
+    expect: 'does not exist'
+    about: "`column \"mail\" does not exist`. The old servers are still running, and each visitor there gets an error."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Quickly back"
+    command: "psql -h db-01 -U app -c \"ALTER TABLE people RENAME COLUMN email TO mail\""
+    match: '^psql\b.*RENAME COLUMN email TO mail'
+    expect: 'ALTER TABLE'
+    about: "And now in small steps."
+  - from: app-01
+    to: db-01
+    kind: command
+    label: "Step 1: put the new next to the old"
+    command: "psql -h db-01 -U app -c \"ALTER TABLE people ADD COLUMN email text\"; psql -h db-01 -U app -c \"UPDATE people SET email = mail\""
+    match: '^psql\b.*ADD COLUMN email'
+    expect: 'ALTER TABLE'
+    about: "Both columns exist. The old version doesn't mind an extra one."
+  - from: app-01
+    to: db-01
+    after: 5
+    kind: command
+    label: "Step 2: be both versions"
+    command: "psql -h db-01 -U app -c \"SELECT mail FROM people\"; psql -h db-01 -U app -c \"SELECT email FROM people\""
+    match: '^psql\b.*SELECT (e?mail) FROM people'
+    expect: 'alex@shop\.lab'
+    about: "Both work. Now you can replace the servers one by one. During this time, the new version writes into *both* columns."
+  - from: app-01
+    to: db-01
+    after: 6
+    kind: command
+    label: "Step 3: carry out the old one"
+    command: "psql -h db-01 -U app -c \"ALTER TABLE people DROP COLUMN mail\""
+    match: '^psql\b.*DROP COLUMN mail'
+    expect: 'ALTER TABLE'
+    about: "Only when no old version is running any more. Give it a few days, because this step has no way back."
+  - from: app-01
+    to: db-01
+    after: 7
+    kind: command
+    label: "Look at the new flat"
+    command: "psql -h db-01 -U app -c \"SELECT * FROM people\""
+    match: '^psql\b.*SELECT \* FROM people'
+    expect: 'email[\s\S]*alex@shop\.lab'
+    about: "Three steps instead of one, and nobody noticed anything. The pattern is called *expand and contract*."

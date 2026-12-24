@@ -1,0 +1,100 @@
+id: 115-average-lies
+title: "The average lies"
+topic: "median, percentiles, outliers in response times"
+skills: [logs, troubleshooting]
+proves: "Judges response times by percentiles, and finds the outliers behind a bad average"
+brief: >
+  "Our pages take 0.7 seconds on average", says the report. The boss wants to buy faster servers. But not one customer ever waited 0.7 seconds. The times are in /srv/times.txt on web-01: seconds first, then the page.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/times.txt: |
+        0.040 GET /
+        0.046 GET /
+        0.052 GET /
+        0.058 GET /
+        0.064 GET /
+        0.070 GET /
+        0.044 GET /cake
+        0.050 GET /cake
+        0.056 GET /cake
+        0.062 GET /cake
+        0.068 GET /cake
+        0.074 GET /cake
+        4.100 GET /?all=1
+        9.800 GET /tea?all=1
+        0.042 GET /tea
+        0.048 GET /tea
+        0.054 GET /tea
+        0.060 GET /tea
+        0.066 GET /tea
+        0.072 GET /tea
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the times"
+    command: "cat /srv/times.txt"
+    match: '^(cat|less|head|tail)\b.*times\.txt'
+    expect: '0\.0\d\d GET'
+    about: "Twenty visits."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add them up"
+    command: "awk '{s += $1} END {print s}' /srv/times.txt"
+    match: 'awk\b.*\+=.*times\.txt'
+    expect: '^14\.\d+'
+    about: "About 14.9 seconds. Divided by 20, that's the 0.7 from the report. The sum is right, and the picture is wrong."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put them in order"
+    command: "sort -n /srv/times.txt"
+    match: '^sort\b.*times\.txt'
+    expect: '4\.100[\s\S]*9\.800'
+    about: "Now you see it: 18 fast ones, and 2 terrible ones at the end."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the middle"
+    command: "sort -n /srv/times.txt | head -n 10 | tail -n 1"
+    match: 'sort\b.*times\.txt.*head\s+-n\s*10.*tail'
+    expect: '^0\.05\d'
+    about: "Number 10 of 20: under 0.06 seconds. This is the *median*: half of the visitors wait less. That's what a normal visit feels like."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find the unlucky ones"
+    command: "sort -n /srv/times.txt | tail -n 2"
+    match: 'sort\b.*times\.txt.*tail\s+-n\s*[1-4]\b'
+    expect: '9\.800'
+    about: "One visitor in ten waits for 4 to 10 seconds. Good teams watch this end (\"p95\", \"p99\") and not the average. The unlucky ones are often your best customers: they have the longest lists."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See what they have in common"
+    command: "grep 'all=1' /srv/times.txt"
+    match: 'grep\b.*all=1.*times\.txt'
+    expect: '4\.100|9\.800'
+    about: "`?all=1`: the page with everything at once. Exactly the two slow ones."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check without them"
+    command: "grep -v 'all=1' /srv/times.txt | awk '{s += $1} END {print s}'"
+    match: 'grep\b.*-v.*times\.txt.*awk'
+    expect: '^1\.0|^0\.9'
+    about: "1 second for 18 visits. No new servers: show that list in pages of twenty, and the problem is gone. Buy cake for the team instead."

@@ -1,0 +1,82 @@
+id: 336-file-is-there
+title: "Ticket 24: 404, but the file is there!"
+topic: "web roots and paths"
+skills: [troubleshooting, http]
+proves: "Works out which file a web server is really looking for"
+brief: >
+  **Ticket:** "/menu.txt gives a 404. I can *see* the file on the server!" It's there. And the server looks for it. Only not where you're looking.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { root /var/www/shop; }
+            location /cards/ { root /var/www/shop/cards; }
+        }
+      /var/www/shop/menu.txt: |
+        plum cake
+      /var/www/shop/cards/birthday.txt: |
+        Happy birthday!
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "This one works"
+    command: "curl http://web-01/menu.txt"
+    match: '^curl\b.*menu\.txt'
+    expect: 'plum cake'
+    about: "Oh, it does! Then the ticket wasn't exact. Ask: *which* file? \"Well, the birthday card.\""
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "This one doesn’t"
+    command: "curl http://web-01/cards/birthday.txt"
+    match: '^curl\b.*birthday'
+    expect: '404'
+    about: "404."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Is it really there?"
+    command: "cat /var/www/shop/cards/birthday.txt"
+    match: '(cat|ls)\b.*cards'
+    expect: 'birthday'
+    about: "Yes."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Where is nginx looking?"
+    command: "grep root /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: 'root /var/www/shop/cards;'
+    about: "It puts `root` and the *whole* path together: `/var/www/shop/cards` + `/cards/birthday.txt`. So `cards` is in there twice!"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Correct the root"
+    command: "sudo sed -i 's#root /var/www/shop/cards;#root /var/www/shop;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Now /var/www/shop + /cards/birthday.txt. (The error log always gives the full path it tried. That would have been the shortcut.)"
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://web-01/cards/birthday.txt"
+    match: '^curl\b.*birthday'
+    expect: 'Happy birthday'
+    about: "Happy birthday!"

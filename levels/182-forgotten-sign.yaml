@@ -1,0 +1,99 @@
+id: 182-forgotten-sign
+title: "The forgotten signpost"
+topic: "dangling CNAME records, subdomain takeover"
+skills: [dns, http]
+proves: "Finds and removes DNS names that point at things you no longer own"
+brief: >
+  For last year's summer party, promo.shop.lab pointed to a rented server. The party is over, and the rent has been cancelled. The signpost still stands. Meanwhile, somebody else has moved into the house.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: rented-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/html;
+            location / { return 200 "<h1>Shop</h1> Please log in with your password\n"; }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+  rented.lab: 10.10.0.66
+  promo.shop.lab: rented.lab
+
+target_connections:
+  - from: laptop
+    to: rented-01
+    kind: command
+    label: "Follow the old link"
+    command: "curl http://promo.shop.lab/"
+    match: '^curl\b.*promo\.shop\.lab'
+    expect: 'Please log in'
+    about: "\"Please log in\"? We don't have such a page! The new tenant copied our design. And the address really does end in shop.lab, so even careful people fall for it."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Where does the signpost point?"
+    command: "dig +short promo.shop.lab"
+    match: '^dig\b.*promo\.shop\.lab'
+    expect: 'rented\.lab'
+    about: "To rented.lab, a house that isn't ours any more. This is a *dangling* record."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Look for all signposts that lead away"
+    command: "grep rented /etc/dnsmasq.conf"
+    match: '(grep|cat|less)\b.*dnsmasq\.conf'
+    expect: 'promo\.shop\.lab'
+    about: "Do this regularly with the whole list, and ask of each name: \"Is this still ours?\" Large companies find hundreds."
+  - from: dns
+    to: dns
+    after: 3
+    kind: command
+    label: "Take it down"
+    command: "sudo sed -i '/promo.shop.lab/d' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'dnsmasq\.conf'
+    about: "No name, no trap."
+  - from: laptop
+    to: rented-01
+    after: 4
+    kind: command
+    label: "Try the link again"
+    command: "curl -m 3 http://promo.shop.lab/"
+    match: '^curl\b.*promo\.shop\.lab'
+    fails: true
+    about: "The address no longer exists."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "And the shop?"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*//shop\.lab'
+    expect: 'Hello from web-01'
+    about: "Fine. Remember the order: when you move out, take down the sign *first*, and then give back the key."

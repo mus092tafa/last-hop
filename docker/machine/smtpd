@@ -1,0 +1,21 @@
+#!/usr/bin/perl
+# A mail server that is just real enough to talk to by hand. It accepts every message and keeps it in /var/mail/inbox.
+use strict; use IO::Socket::INET; use Sys::Hostname;
+$SIG{CHLD} = 'IGNORE';
+my $server = IO::Socket::INET->new(LocalPort => 25, Listen => 5, ReuseAddr => 1) or die "port 25: $!";
+while (1) {
+  my $c = $server->accept or next;
+  if (fork) { close $c; next; }
+  my $data = 0; my $mail = '';
+  print $c "220 " . hostname . " ESMTP ready\r\n";
+  while (<$c>) {
+    s/\r?\n$//;
+    if ($data) { if ($_ eq '.') { $data = 0; if (open my $f, '>>', '/var/mail/inbox') { print $f "$mail\n"; close $f; } $mail = ''; print $c "250 2.0.0 Ok: queued\r\n"; } else { $mail .= "$_\n"; } next; }
+    if (/^(HELO|EHLO)\b/i) { print $c "250 " . hostname . "\r\n"; }
+    elsif (/^(MAIL FROM|RCPT TO):/i) { print $c "250 2.1.0 Ok\r\n"; }
+    elsif (/^DATA$/i) { $data = 1; print $c "354 End data with a dot on its own line\r\n"; }
+    elsif (/^QUIT$/i) { print $c "221 2.0.0 Bye\r\n"; last; }
+    else { print $c "502 5.5.2 Command not recognized\r\n"; }
+  }
+  exit;
+}

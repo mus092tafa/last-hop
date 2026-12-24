@@ -1,0 +1,102 @@
+id: 83-one-missing-slash
+title: "One missing slash"
+topic: "path traversal, alias in nginx"
+skills: [http]
+proves: "Finds and repairs a path that leads out of the web folder"
+brief: >
+  nginx shows the pictures from one folder, and only from there. The settings look right, thousands of servers have them like this. One character is missing.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            location / { index index.html; }
+            location /img {
+                alias /var/www/img/;
+            }
+        }
+      /var/www/shop/index.html: |
+        <h1>Shop</h1>
+      /var/www/img/logo.txt: |
+        (a very nice logo)
+      /var/www/passwords.txt: |
+        admin: paper-boat
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look at a picture"
+    command: "curl http://web-01/img/logo.txt"
+    match: '^curl\b.*/img/logo'
+    expect: 'nice logo'
+    about: "`/img` in the address stands for the folder /var/www/img/ on the disk."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "See what lies next to it"
+    command: "ls /var/www"
+    match: '^ls\b.*/var/www'
+    expect: 'passwords\.txt'
+    about: "There's a file one floor above the pictures. It isn't in any web folder, so nobody can get it. Right?"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask for it politely"
+    command: "curl http://web-01/passwords.txt"
+    match: '^curl\b.*web-01/passwords'
+    expect: '404'
+    about: "404. As it should be."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Climb one floor up"
+    command: "curl http://web-01/img../passwords.txt"
+    match: '^curl\b.*/img\.\./'
+    expect: 'paper-boat'
+    about: "There it is! nginx replaces `/img` with `/var/www/img/`. What's left is `../passwords.txt`, and `..` means one floor up."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Add the slash"
+    command: "sudo sed -i 's#location /img {#location /img/ {#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "If one has a slash at the end, the other needs one too. Now `/img..` doesn't match this part at all."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "`nginx -t` was happy before as well. It checks the grammar, not the meaning."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Climb again"
+    command: "curl http://web-01/img../passwords.txt"
+    match: '^curl\b.*/img\.\./'
+    expect: '404'
+    about: "404."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Look at the picture again"
+    command: "curl http://web-01/img/logo.txt"
+    match: '^curl\b.*/img/logo'
+    expect: 'nice logo'
+    about: "Still nice. And now the second repair: why was a password file on a web server?"

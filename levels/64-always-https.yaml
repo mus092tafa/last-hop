@@ -1,0 +1,116 @@
+id: 64-always-https
+title: "No way around it"
+topic: "redirect to HTTPS, HSTS, secure cookies"
+skills: [tls, http]
+proves: "Forces HTTPS with redirects, HSTS and secure cookies"
+brief: >
+  shop.lab speaks HTTPS, and it also speaks HTTP, like a house with a strong front door and an open window. Customers who type the address without https climb through the window. Close it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name shop.lab;
+            default_type text/html;
+            location / { return 200 "<h1>Shop, over $scheme</h1>\n"; }
+        }
+        server {
+            listen 443 ssl;
+            server_name shop.lab;
+            ssl_certificate /etc/netgame/shop.crt;
+            ssl_certificate_key /etc/netgame/shop.key;
+            default_type text/html;
+            location / {
+                add_header Set-Cookie "session=k7x2";
+                return 200 "<h1>Shop, over $scheme</h1>\n";
+            }
+        }
+
+dns_records:
+  shop.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use the door"
+    command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'over https'
+    about: "Encrypted, with a certificate that your authority signed."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Use the window"
+    command: "curl http://shop.lab/"
+    match: '^curl\b.*http://shop\.lab'
+    expect: 'over http<'
+    about: "The same shop without any protection. Most people type just `shop.lab`, and many programs start with HTTP then."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Turn the window into a sign"
+    command: "sudo sed -i '0,/location .*/s##location / { return 301 https://$host$request_uri; }#' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "The first `location` in the file belongs to port 80. It should only say: go to https, same address. (`0,/…/` limits sed to the first match. `nano` works as well.)"
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Test and reload"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "As always."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try the window again"
+    command: "curl -I http://shop.lab/tea"
+    match: '^curl\b.*http://shop\.lab'
+    expect: 'Location: https://shop\.lab'
+    about: "`301`, and the rest of the address comes along. But the very first request is still unprotected, each time."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Let browsers remember it"
+    command: "sudo sed -i 's/add_header Set-Cookie \"session=k7x2\";/add_header Strict-Transport-Security \"max-age=31536000\"; add_header Set-Cookie \"session=k7x2; Secure; HttpOnly\";/' /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?)\b.*site\.conf'
+    about: "HSTS tells browsers: for a year, use only HTTPS here, whatever anybody types. And `Secure` keeps the cookie from ever travelling over plain HTTP."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Reload once more"
+    command: "sudo nginx -t && sudo systemctl reload nginx"
+    match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
+    about: "Start with a short `max-age` in real life. If HTTPS breaks, browsers won't go back."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the promise"
+    command: "curl -I --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'Strict-Transport-Security[\s\S]*Secure'
+    about: "Both headers are there. The window is closed."

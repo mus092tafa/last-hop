@@ -1,0 +1,86 @@
+id: 359-test-or-real
+title: "Only a test"
+topic: "separating test and production environments"
+skills: [data, troubleshooting, dns]
+proves: "Prevents tests from touching real data"
+brief: >
+  "I've just quickly deleted everything in the test database." Silence. "Why's the shop empty?" Test and real look exactly the same: same names, same commands, same colour. Let's make sure it can't happen.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: test-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30, backend: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    hosts: { store.lab: 10.20.0.40 }
+  - id: real-store
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: test-store
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.50 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: test-01
+    to: test-01
+    kind: command
+    label: "Whom does the test machine talk to?"
+    command: "getent hosts store.lab"
+    match: 'getent\b.*store\.lab|/etc/hosts'
+    expect: '10\.20\.0\.40'
+    about: "10.20.0.**40**. That's the *real* store! The settings were copied from the shop, with everything in them."
+  - from: real-store
+    to: real-store
+    kind: command
+    label: "A lock that doesn’t rely on anybody"
+    command: "sudo iptables -A INPUT -p tcp --dport 6379 -s 10.20.0.30 -j REJECT"
+    match: 'iptables\b.*INPUT.*10\.20\.0\.30.*(DROP|REJECT)'
+    go: ["ssh test-01","ssh real-store"]
+    about: "The real store no longer lets the test machine in. People forget, and walls don't."
+  - from: test-01
+    to: real-store
+    after: 2
+    kind: command
+    label: "Try to do damage"
+    command: "redis-cli -h store.lab set orders gone"
+    match: '^redis-cli\b.*store\.lab'
+    fails: true
+    about: "Refused. This command would have cost a day."
+  - from: test-01
+    to: test-01
+    kind: command
+    label: "Send it to the right one"
+    command: "sed '/store.lab/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts; echo '10.20.0.50 store.lab' | sudo tee -a /etc/hosts"
+    match: '(sed|tee|nano|vim?)\b.*/etc/hosts'
+    about: "The same *name* everywhere, but in each world it leads somewhere else."
+  - from: test-01
+    to: test-store
+    after: 4
+    kind: command
+    label: "Now go wild"
+    command: "redis-cli -h store.lab set orders gone"
+    match: '^redis-cli\b.*store\.lab\s+set'
+    expect: 'OK'
+    about: "OK. Break whatever you like. That's what it's for."
+  - from: test-01
+    to: test-01
+    kind: command
+    label: "And so that you see where you are"
+    command: "echo 'red prompt = real, green prompt = test' | tee /tmp/colours.txt"
+    match: '(echo|printf|tee)\b.*real'
+    expect: 'real'
+    about: "Many firms do it like that. A second's hesitation is sometimes worth a great deal."

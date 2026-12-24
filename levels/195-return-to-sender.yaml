@@ -1,0 +1,81 @@
+id: 195-return-to-sender
+title: "Return to sender"
+topic: "SMTP reply codes, bounces, greylisting"
+skills: [logs, dns, troubleshooting]
+proves: "Reads mail bounces and tells temporary errors from final ones"
+brief: >
+  The shop sent 9 confirmations. 5 arrived, and 4 didn't. "Just send them all again!" Wait. The other mail servers told us exactly what's wrong, with a three-digit number. The first digit decides everything.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/mail.log: |
+        to=alex@a.lab code=250 "OK"
+        to=kim@a.lab code=250 "OK"
+        to=sam@b.lab code=451 "Greylisted, try again in 5 minutes"
+        to=lee@a.lab code=250 "OK"
+        to=xamle@a.lab code=550 "No such user"
+        to=maria@c.lab code=250 "OK"
+        to=joe@c.lab code=452 "Mailbox full"
+        to=ann@d.lab code=550 "Your address is on a blocklist"
+        to=ben@a.lab code=250 "OK"
+
+target_connections:
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Read the log"
+    command: "cat /srv/mail.log"
+    match: '(cat|less)\b.*mail\.log'
+    expect: 'code=451'
+    about: "You know this from the web: 2 is good. But here 4 and 5 mean something different."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Find the \"not now\" ones"
+    command: "grep code=4 /srv/mail.log"
+    match: 'grep\b.*code=4.*mail\.log'
+    expect: 'Greylisted[\s\S]*Mailbox full'
+    about: "**4xx: later.** Full mailbox, or *greylisting*: \"I don't know you, come back in 5 minutes.\" Real mail servers do, and most spam programs don't. A clever trick."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Find the \"never\" ones"
+    command: "grep code=5 /srv/mail.log"
+    match: 'grep\b.*code=5.*mail\.log'
+    expect: 'No such user[\s\S]*blocklist'
+    about: "**5xx: no, and that's final.** Trying again is pointless, and even harmful: whoever keeps writing to dead addresses looks like a spammer."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Count by kind"
+    command: "grep -o 'code=[0-9]' /srv/mail.log | sort | uniq -c"
+    match: 'mail\.log.*uniq\s+-c'
+    expect: '5 code=2\s+2 code=4\s+2 code=5'
+    about: "5 fine, 2 later, 2 never. Only the middle ones go back into the queue."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Clean the address list"
+    command: "grep 'No such user' /srv/mail.log | tee /tmp/remove.txt"
+    match: 'grep\b.*No such user.*mail\.log.*'
+    expect: 'xamle'
+    about: "A typo when ordering. Take it off the list."
+  - from: mail-01
+    to: mail-01
+    after: 3
+    kind: command
+    label: "And the worst one?"
+    command: "grep blocklist /srv/mail.log"
+    match: 'grep\b.*blocklist.*mail\.log'
+    expect: 'ann@d\.lab'
+    about: "This isn't about Ann. It's about *us*: somebody has put our server on a list of spammers. Soon many more will refuse. Find out why (a break-in? a form that anybody can use?), fix it, and only then ask to be removed."

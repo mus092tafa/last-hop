@@ -1,0 +1,113 @@
+id: 48-break-in
+title: "Somebody was here"
+topic: "incident response: evidence, containment, clean-up"
+skills: [troubleshooting, logs, packets, firewalls]
+proves: "Handles a break-in in order: evidence first, then containment, then clean-up"
+brief: >
+  web-01 behaves strangely, and you fear that somebody got in. Stay calm and keep the order: first collect evidence, then cut the connection, then close the way they came. Hints are short.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis-server, port: 6379 }
+    chatter: { to: stranger, path: "/orders?from=web-01", auth: "bot:waiting" }
+    files:
+      /var/log/auth.log: |
+        Mar 12 03:01:01 web-01 sshd[322]: Accepted publickey for dev from 10.10.0.10 port 50112 ssh2
+        Mar 12 03:12:04 web-01 sshd[322]: Failed password for root from 10.10.0.66 port 40100 ssh2
+        Mar 12 03:12:09 web-01 sshd[322]: Failed password for deploy from 10.10.0.66 port 40102 ssh2
+        Mar 12 03:12:31 web-01 sshd[322]: Accepted password for deploy from 10.10.0.66 port 40110 ssh2
+        Mar 12 03:55:02 web-01 sshd[322]: Accepted publickey for dev from 10.10.0.10 port 50190 ssh2
+  - id: stranger
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who came in?"
+    command: "grep Accepted /var/log/auth.log"
+    match: 'auth\.log'
+    expect: 'deploy from 10\.10\.0\.66'
+    about: "Two logins are yours."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Keep the evidence"
+    command: "cp /var/log/auth.log /tmp/evidence.log"
+    match: '(cp|cat|tee)\b.*auth\.log.*/'
+    about: "Intruders delete logs, and so do clean-ups. Make a copy before you touch anything."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Is anything still talking?"
+    command: "sudo tcpdump -n -A -c 8 host 10.10.0.66"
+    match: 'tcpdump\b'
+    expect: 'GET /orders\?from=web-01'
+    about: "Look for traffic with that address, and read what it says."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Cut the way out"
+    command: "sudo iptables -A OUTPUT -d 10.10.0.66 -j DROP"
+    match: 'iptables\s+-[AI]\s+OUTPUT.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "The program on web-01 is waiting for orders. Stop it from reaching its owner."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Cut the way in"
+    command: "sudo iptables -A INPUT -s 10.10.0.66 -j DROP"
+    match: 'iptables\s+-[AI]\s+INPUT.*10\.10\.0\.66.*(DROP|REJECT)'
+    about: "The other direction as well."
+  - from: stranger
+    to: web-01
+    port: 22
+    kind: timeout
+    label: "Prove it from their side"
+    command: "nc -zv -w 3 web-01 22"
+    about: "See what the intruder sees now."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look for other open doors"
+    command: "nmap -p- web-01"
+    match: '^nmap\b.*-p\s*(-|1-65535)'
+    expect: '6379/tcp\s+open'
+    about: "Every port, from the outside."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Close the one nobody needs"
+    command: "sudo systemctl stop redis-server"
+    match: '(systemctl\s+stop\s+redis|service\s+redis\S*\s+stop)'
+    about: "Perhaps it was there before, perhaps not. Nobody uses it."
+  - from: laptop
+    to: web-01
+    after: 8
+    kind: command
+    label: "Scan again"
+    command: "nmap -p- web-01"
+    match: '^nmap\b.*web-01'
+    expect: '80/tcp\s+open'
+    about: "Only 22 and 80 are left."
+  - from: laptop
+    to: web-01
+    after: 9
+    port: 80
+    label: "Is the site still up?"
+    command: "curl http://web-01/"
+    about: "Contained: customers can work while you investigate. The last step is always the same: install the machine again from scratch, with new passwords. You can't trust it any more."

@@ -1,0 +1,66 @@
+id: 414-novel-on-the-envelope
+title: "414: a novel on the envelope"
+topic: "long addresses, GET and POST, what belongs in the body"
+skills: [http]
+proves: "Moves long input from the address into the request body"
+brief: >
+  Our search puts everything into the address: `/search?q=...`. If somebody pastes in half a novel, the server says 414: *address too long*. The envelope is for the address. The novel belongs inside.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /search {
+                if ($request_method = POST) { return 200 "found 3 cakes\n"; }
+                if ($arg_q ~ "aaaaaaaaaaaaaaaaaaaa") { return 414 "address too long\n"; }
+                return 200 "found 3 cakes\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "A short question"
+    command: "curl 'http://web-01/search?q=plum'"
+    match: '^curl\b.*search\?q=plum'
+    expect: 'found 3'
+    about: "Fine. And you can save and send the link. That's what's nice about it."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "A long one"
+    command: "curl -i 'http://web-01/search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'"
+    match: '^curl\b.*search\?q=a{20}'
+    expect: '414'
+    about: "414. (Our server's strict for practice. Real ones often stop at about 8000 characters.)"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Put it inside the letter"
+    command: "curl -d q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa http://web-01/search"
+    match: '^curl\b.*-d.*web-01/search'
+    expect: 'found 3'
+    about: "A POST: the text travels in the *body*. There's plenty of room there."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "And what does the diary say?"
+    command: "grep search /var/log/nginx/access.log"
+    match: 'access\.log'
+    expect: 'q=plum[\s\S]*POST /search'
+    about: "The GET addresses are there in full, and the POST text isn't. One more reason: nothing private belongs in an address."

@@ -1,0 +1,71 @@
+id: 327-exam-toolbox
+title: "Exam: the toolbox"
+topic: "five questions with grep, awk, sort and sed"
+skills: [logs]
+proves: "Answers questions about a file without help"
+brief: >
+  /srv/orders.txt on bakery-01 has one order per line: day, customer, cake, price. Five questions, and no hints. Every one can be answered with a single line.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: bakery-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/orders.txt: |
+        mon alex plum 5
+        mon kim cherry 7
+        tue alex plum 5
+        tue sam lemon 6
+        wed kim plum 5
+        wed alex cherry 7
+        thu sam plum 5
+        fri alex lemon 6
+
+target_connections:
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "How many orders does Alex have?"
+    command: "grep -c alex /srv/orders.txt"
+    match: 'orders\.txt'
+    expect: '^\s*4\s*$'
+    about: "4."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Which cake is ordered most?"
+    command: "awk '{print $3}' /srv/orders.txt | sort | uniq -c | sort -rn | head -n 1"
+    match: 'orders\.txt.*uniq\s+-c'
+    expect: '^\s*4 plum\s*$'
+    about: "The chain you were supposed to say aloud three times."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "How much money came in?"
+    command: "awk '{sum += $4} END {print sum}' /srv/orders.txt"
+    match: 'orders\.txt'
+    expect: '^46\s*$'
+    about: "46."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Who has ever ordered? Each name once."
+    command: "awk '{print $2}' /srv/orders.txt | sort | uniq"
+    match: 'orders\.txt'
+    expect: '^alex\s+kim\s+sam\s*$'
+    about: "Three names."
+  - from: bakery-01
+    to: bakery-01
+    kind: command
+    label: "Correct it: sam ordered apple, not lemon"
+    command: "sudo sed -i 's/sam lemon/sam apple/' /srv/orders.txt; grep sam /srv/orders.txt"
+    match: '(sed|nano|vim?)\b.*orders\.txt'
+    expect: 'sam apple'
+    about: "Did Alex's lemon stay a lemon? Then you were exact enough. Passed!"

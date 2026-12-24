@@ -1,0 +1,109 @@
+id: 55-speaking-json
+title: "Machines talking"
+topic: "REST APIs, JSON, content types, status codes"
+skills: [http]
+proves: "Uses a JSON API with curl and reads its status codes"
+brief: >
+  Apps don't look at web pages. They send JSON to an API and look at the status code. api-01 keeps the orders of the shop and is picky about manners. Learn them from its complaints.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: api-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type application/json;
+        
+            location = /orders {
+                if ($request_method = GET) { return 200 '[{"id": 7, "item": "tea"}, {"id": 8, "item": "cups"}]\n'; }
+                if ($request_method != POST) { return 405 '{"error": "only GET and POST here"}\n'; }
+                if ($http_content_type != "application/json") { return 415 '{"error": "please send application/json"}\n'; }
+                add_header Location /orders/9;
+                return 201 '{"id": 9, "item": "honey"}\n';
+            }
+            location = /orders/7 {
+                if ($request_method = DELETE) { return 204; }
+                return 200 '{"id": 7, "item": "tea", "status": "sent"}\n';
+            }
+            location /admin {
+                if ($http_authorization != "Bearer moon-42") { return 401 '{"error": "token missing or wrong"}\n'; }
+                return 200 '{"orders_today": 2}\n';
+            }
+            location / { return 404 '{"error": "no such thing"}\n'; }
+        }
+
+target_connections:
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Read all orders"
+    command: "curl http://api-01/orders"
+    match: '^curl\b.*api-01/orders'
+    expect: '"item": "tea"'
+    about: "No HTML, only data. In JSON, `[ ]` is a list and `{ }` is a thing with properties."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Read one order"
+    command: "curl -i http://api-01/orders/7"
+    match: '^curl\b.*api-01/orders/7'
+    expect: 'application/json'
+    about: "Every thing has its own address. `Content-Type: application/json` tells the program how to read the answer."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Ask for one that does not exist"
+    command: "curl -i http://api-01/orders/1000"
+    match: '^curl\b.*api-01/orders/\d+'
+    expect: '\b404\b'
+    about: "`404`. A program checks this number first, and only then looks at the text."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Order something"
+    command: "curl -i -d '{\"item\": \"honey\"}' http://api-01/orders"
+    match: '^curl\b.*api-01/orders'
+    expect: '\b415\b'
+    about: "`415`: the server doesn't accept this *kind* of data. curl says it's a web form unless you tell it otherwise."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Say what you are sending"
+    command: "curl -i -H 'Content-Type: application/json' -d '{\"item\": \"honey\"}' http://api-01/orders"
+    match: '^curl\b.*api-01/orders'
+    expect: '\b201\b'
+    about: "`201 Created`, and the `Location` header has the address of the new order."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Delete an old one"
+    command: "curl -i -X DELETE http://api-01/orders/7"
+    match: '^curl\b.*DELETE'
+    expect: '\b204\b'
+    about: "`204`: done, and there's nothing more to say. The method says what to do, the address says with what."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Try the staff area"
+    command: "curl -i http://api-01/admin/report"
+    match: '^curl\b.*api-01/admin'
+    expect: '\b401\b'
+    about: "`401`. This API doesn't want a name and password."
+  - from: laptop
+    to: api-01
+    kind: command
+    label: "Show a token"
+    command: "curl -H 'Authorization: Bearer moon-42' http://api-01/admin/report"
+    match: '^curl\b.*Bearer\s+moon-42'
+    expect: 'orders_today'
+    about: "It wants a token: a long secret for programs. \"Bearer\" means that whoever carries it may come in. So never put one in a public place, such as code on GitHub."

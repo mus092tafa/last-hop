@@ -1,0 +1,95 @@
+id: 201-same-front-door
+title: "A thousand neighbours, one front door"
+topic: "carrier-grade NAT, blocking by address"
+skills: [addressing, firewalls, logs]
+proves: "Knows why one address can stand for many people, and blocks with care"
+brief: >
+  Somebody is guessing passwords from 10.10.0.99, so you block the address. Ten minutes later, forty customers complain. They all come from the same mobile phone company, and it has put thousands of people behind *one* address.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mobile-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.99 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/logins.log: |
+        10.10.0.99 user=alex ok
+        10.10.0.99 user=admin failed
+        10.10.0.99 user=kim ok
+        10.10.0.99 user=admin failed
+        10.10.0.99 user=admin failed
+        10.10.0.99 user=sam ok
+        10.10.0.99 user=admin failed
+        10.10.0.99 user=lee ok
+        10.10.0.99 user=admin failed
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at the attack"
+    command: "grep -c failed /srv/logins.log"
+    match: 'grep\b.*failed.*logins\.log'
+    expect: '^5\s*$|failed'
+    about: "Five failures in a row, all from .99."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Block the address"
+    command: "sudo iptables -A INPUT -s 10.10.0.99 -p tcp --dport 80 -j DROP"
+    match: 'iptables\b.*INPUT.*10\.10\.0\.99.*(DROP|REJECT)'
+    about: "Quick, and it feels good."
+  - from: mobile-01
+    to: web-01
+    after: 2
+    kind: command
+    label: "Be an ordinary customer"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    fails: true
+    about: "Locked out, without having done anything."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who else lives there?"
+    command: "grep ok /srv/logins.log"
+    match: 'grep\b.*ok.*logins\.log'
+    expect: 'alex[\s\S]*lee'
+    about: "Alex, Kim, Sam and Lee, all from the same address. There aren't enough IPv4 addresses for everybody, so mobile companies share them out: *carrier-grade NAT*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take the rule back"
+    command: "sudo iptables -D INPUT -s 10.10.0.99 -p tcp --dport 80 -j DROP"
+    match: 'iptables\b.*-D\s+INPUT|iptables\s+-F'
+    about: "An address isn't a person."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What did the attacker really have in common?"
+    command: "grep failed /srv/logins.log | cut -d ' ' -f 2 | sort | uniq -c"
+    match: 'logins\.log.*uniq\s+-c'
+    expect: '5 user=admin'
+    about: "The *account*: always `admin`. So slow down that account, and leave the neighbours in peace. Block a whole address only if nothing good comes from it."
+  - from: mobile-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Be the customer again"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'Hello from web-01'
+    about: "Welcome back."

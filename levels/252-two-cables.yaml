@@ -1,0 +1,76 @@
+id: 252-two-cables
+title: "Two cables, one speed"
+topic: "link aggregation, hashing, single streams"
+skills: [packets, scaling]
+proves: "Explains why bundled links do not speed up a single transfer"
+brief: >
+  The backup takes four hours. So you put a second cable next to the first, and bundle them: 2 gigabits instead of 1. The backup still takes four hours. The seller says: "The cables are in order." They are.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/bundle.txt: |
+        cable=1 used=940
+        cable=2 used=3
+      /srv/streams.txt: |
+        backup port=51514
+        mail port=51515
+        web port=51517
+
+target_connections:
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Look at both cables"
+    command: "cat /srv/bundle.txt"
+    match: '(cat|less)\b.*bundle\.txt'
+    expect: 'cable=2 used=3'
+    about: "One is full, and the other is asleep."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Which cable does the backup take?"
+    command: "echo cable $((51514 % 2 + 1))"
+    match: 'echo\b.*51514\s*%\s*2'
+    expect: 'cable 1'
+    about: "The switch calculates the cable from addresses and ports, so that all the packets of *one* conversation go the same way. Otherwise they'd overtake each other and arrive in a mess."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "And the others?"
+    command: "echo mail $((51515 % 2 + 1)) web $((51517 % 2 + 1))"
+    match: 'echo\b.*51515\s*%\s*2.*51517\s*%\s*2'
+    expect: 'mail 2 web 2'
+    about: "Both on cable 2. For *many* conversations, the bundle really is twice as wide. For a single one, never."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Cut the backup in two"
+    command: "printf 'backup-a port=51514\\nbackup-b port=51519\\n' | tee /tmp/two.txt"
+    match: '(printf|echo|tee)\b.*backup-b'
+    about: "Two halves, two connections. Many backup programs have a setting for this: \"parallel streams\"."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "Do they take different cables?"
+    command: "echo a $((51514 % 2 + 1)) b $((51519 % 2 + 1))"
+    match: 'echo\b.*51514\s*%\s*2.*51519\s*%\s*2'
+    expect: 'a 1 b 2'
+    about: "1 and 2. Two hours instead of four."
+  - from: store-01
+    to: store-01
+    kind: command
+    label: "What is the bundle really good for?"
+    command: "echo 'one cable cut: slower, but still running' | tee /tmp/why.txt"
+    match: '(echo|printf|tee)\b.*why'
+    expect: 'still running'
+    about: "For the day when somebody trips over a cable. More roads don't make a car faster."

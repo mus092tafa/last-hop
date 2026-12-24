@@ -1,0 +1,105 @@
+id: 158-two-captains
+title: "Two captains"
+topic: "split brain, majority, quorum"
+skills: [data, scaling, troubleshooting]
+proves: "Recognises a split brain, repairs it without losing data, and prevents it with a majority"
+brief: >
+  cache-02 copies everything from cache-01. If cache-01 dies, it takes over. In the night, the line between the two buildings broke for a minute. cache-02 heard nothing and thought: "The captain is dead. Now it's me." But the captain was alive.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+  - id: cache-02
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.42 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-02
+    kind: command
+    label: "Start with one captain"
+    command: "redis-cli -h cache-02 replicaof 10.20.0.41 6379; sleep 2; redis-cli -h cache-01 set order:1 tea"
+    match: 'redis-cli\b.*cache-02.*replicaof\s+10\.20\.0\.41'
+    about: "cache-02 is the copy."
+  - from: app-01
+    to: cache-02
+    after: 1
+    kind: command
+    label: "The line breaks"
+    command: "redis-cli -h cache-02 replicaof no one"
+    match: '^redis-cli\b.*cache-02.*replicaof\s+no\s+one'
+    expect: 'OK'
+    about: "cache-02 makes itself captain, all by itself."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Both take orders"
+    command: "redis-cli -h cache-01 set order:2 cake; redis-cli -h cache-02 set order:3 coffee"
+    match: 'redis-cli\b.*set\s+order:[23]'
+    expect: 'OK'
+    about: "Customers in the one building land here, and those in the other land there. Both hear \"OK\"."
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "Ask who the captain is"
+    command: "redis-cli -h cache-01 role; redis-cli -h cache-02 role"
+    match: 'redis-cli\b.*role'
+    expect: 'master[\s\S]*master'
+    about: "`master` twice. It's called *split brain*. No alarm rings, because each of them is quite healthy."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Compare them"
+    command: "redis-cli -h cache-01 keys 'order:*'; echo and; redis-cli -h cache-02 keys 'order:*'"
+    match: 'redis-cli\b.*keys'
+    expect: 'order:2[\s\S]*order:3'
+    about: "Each has an order that the other doesn't know. If you simply make one the copy again, its own order is deleted."
+  - from: app-01
+    to: cache-01
+    after: 5
+    kind: command
+    label: "First save what only cache-02 knows"
+    command: "redis-cli -h cache-01 set order:3 coffee"
+    match: '^redis-cli\b.*cache-01.*set\s+order:3'
+    expect: 'OK'
+    about: "By hand, one by one. With a thousand orders, this is a very long day."
+  - from: app-01
+    to: cache-02
+    after: 6
+    kind: command
+    label: "Then one captain again"
+    command: "redis-cli -h cache-02 replicaof 10.20.0.41 6379; sleep 2; redis-cli -h cache-02 get order:2"
+    match: 'redis-cli\b.*cache-02.*replicaof\s+10\.20\.0\.41'
+    expect: 'cake'
+    about: "cache-02 throws its data away and copies everything: tea, cake and coffee."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Prevent the next time"
+    command: "echo $((3 / 2 + 1)) of 3 must agree"
+    match: 'echo\b.*3\s*/\s*2\s*\+\s*1'
+    expect: '^2\b'
+    about: "Three watchers, and a new captain needs 2 votes. If the line breaks, only *one* side can have two. That's why such systems like odd numbers: 3, 5, 7."

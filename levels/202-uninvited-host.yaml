@@ -1,0 +1,79 @@
+id: 202-uninvited-host
+title: "The uninvited host"
+topic: "rogue DHCP servers, DHCP snooping"
+skills: [addressing, routing, troubleshooting]
+proves: "Finds a rogue DHCP server from the offers that clients receive"
+brief: >
+  Since this morning, some people have internet, and others don't. Those who restart are sometimes lucky, and sometimes not. In the meeting room, somebody has plugged in a little wifi box from home. It means well: it hands out addresses to everybody who asks.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: desk-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/offers.log: |
+        08:01 kim offer=10.10.0.42 gateway=10.10.0.1 from=10.10.0.1
+        08:02 sam offer=192.168.0.7 gateway=192.168.0.1 from=10.10.0.77
+        08:05 alex offer=10.10.0.31 gateway=10.10.0.1 from=10.10.0.1
+        08:09 lee offer=192.168.0.8 gateway=192.168.0.1 from=10.10.0.77
+      /srv/switch.txt: |
+        port=01 trusted=yes # real dhcp server
+        port=12 trusted=yes # meeting room
+        port=13 trusted=no # desk of Sam
+
+target_connections:
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Who has no internet?"
+    command: "grep -e sam -e lee /srv/offers.log"
+    match: '(grep|cat|less)\b.*offers\.log'
+    expect: 'sam offer=192\.168\.0\.7'
+    about: "Both have 192.168.0.*, although our office is 10.10.0.*. They live in a network that doesn't exist here."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Who sends such offers?"
+    command: "cut -d ' ' -f 5 /srv/offers.log | sort | uniq -c"
+    match: 'offers\.log.*uniq\s+-c'
+    expect: 'from=10\.10\.0\.1\s[\s\S]*from=10\.10\.0\.77'
+    about: "Two different ones! A computer that starts calls into the room: \"Has anyone got an address for me?\" It takes the *first* offer. That's why it was a matter of luck."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Is it dangerous?"
+    command: "grep gateway=192 /srv/offers.log"
+    match: 'grep\b.*192.*offers\.log'
+    expect: 'gateway=192\.168\.0\.1'
+    about: "Here it's an accident. But whoever hands out the *gateway* decides where all your packets go. An attacker would name their own computer, and read along."
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Look at the switch"
+    command: "cat /srv/switch.txt"
+    match: '(cat|less|grep)\b.*switch\.txt'
+    expect: 'port=12 trusted=yes'
+    about: "A good switch knows behind which socket a DHCP server is allowed to sit. The meeting room is marked `trusted`. Why?"
+  - from: desk-01
+    to: desk-01
+    kind: command
+    label: "Withdraw the trust"
+    command: "sudo sed -i '/meeting/s/trusted=yes/trusted=no/' /srv/switch.txt"
+    match: '(sed|nano|vim?)\b.*switch\.txt'
+    about: "From now on, the switch throws away address offers from there. It's called *DHCP snooping*."
+  - from: desk-01
+    to: desk-01
+    after: 5
+    kind: command
+    label: "Count who’s trusted"
+    command: "grep -c trusted=yes /srv/switch.txt"
+    match: 'grep\b.*trusted=yes.*switch\.txt'
+    expect: '^1\s*$|real dhcp'
+    about: "One. Exactly as many as there are real DHCP servers. Sam and Lee restart, and everything works. The little box goes home again."

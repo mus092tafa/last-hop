@@ -86,7 +86,7 @@ target_connections:
     kind: command
     label: "Remove what blocks the visitors"
     command: sudo iptables -D INPUT -p tcp --dport 80 -j DROP
-    match: 'iptables\s.*-[DF]'
+    match: 'iptables\s+-(D\s+INPUT|F)\b'
     go: ["ssh gw-01", "ssh web-01"]
     about: "Something on web-01 swallows the packets. Find it and take it out."
   - from: laptop

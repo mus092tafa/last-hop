@@ -1,0 +1,77 @@
+id: 392-ready-made-answer
+title: "The answer is already in the drawer"
+topic: "materialised views, calculating ahead of time"
+skills: [data, scaling]
+proves: "Decides when to calculate results in advance"
+brief: >
+  The start page shows: "The most popular cake of the month". For that, the database counts ten million orders. For *every visitor*. The answer has been "cherry" for three weeks.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/orders.txt: |
+        cherry
+        plum
+        cherry
+        apple
+        cherry
+        plum
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Do the counting"
+    command: "sort /srv/orders.txt | uniq -c | sort -rn | head -n 1"
+    match: 'orders\.txt.*uniq'
+    expect: '3 cherry'
+    about: "Cherry, 3. Here it's six lines. Imagine ten million."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What does that cost per day?"
+    command: "echo $((50000 * 4)) seconds of work"
+    match: 'echo\b.*50000\s*\*\s*4'
+    expect: '^200000'
+    about: "50,000 visitors, 4 seconds each: 200,000 seconds. A day only has 86,400."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Count once, and put the answer in a drawer"
+    command: "redis-cli -h cache-01 set popular cherry; redis-cli -h cache-01 set counted-at 06:00"
+    match: 'redis-cli\b.*set\s+popular\s+cherry'
+    about: "A little job does it every hour. And it writes down *when*."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "The page only opens the drawer"
+    command: "redis-cli -h cache-01 get popular; redis-cli -h cache-01 get counted-at"
+    match: 'redis-cli\b.*get\s+popular'
+    expect: 'cherry'
+    about: "No counting at all any more."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "What does it cost now?"
+    command: "echo $((24 * 4)) seconds, and up to 60 minutes old"
+    match: 'echo\b.*24\s*\*\s*4'
+    expect: '^96'
+    about: "96. The price is that the answer may be an hour old. For \"popular\", nobody minds. For \"still in stock\", everybody does. Always ask: \"How old may it be?\""

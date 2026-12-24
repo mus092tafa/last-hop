@@ -1,0 +1,71 @@
+id: 343-members-from-nothing
+title: "A members’ area from nothing"
+topic: "building a protected area: login, IP exception, no caching"
+skills: [http]
+proves: "Builds a protected area with login and sensible errors"
+brief: >
+  The recipes should only be for members. Everybody else may see the start page. nginx is there, and the file is empty. The members' word is `Basic c2FtOnRlYQ==`, which is what a browser sends for "sam" with the password "tea".
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        # nothing here yet
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "What’s in that word?"
+    command: "echo c2FtOnRlYQ== | base64 -d"
+    match: 'base64\s+-d'
+    expect: 'sam:tea'
+    about: "`sam:tea`. Only disguised, not locked. So in real life, *only* with HTTPS."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Build both rooms"
+    command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location / { return 200 \"Start page\\\\n\"; }\\n    location /recipes {\\n        add_header Cache-Control no-store;\\n        if ($http_authorization = \"\") { return 401 \"members only\\\\n\"; }\\n        if ($http_authorization != \"Basic c2FtOnRlYQ==\") { return 403 \"wrong word\\\\n\"; }\\n        return 200 \"Plum cake: 3 eggs\\\\n\";\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "401 says \"tell me who you are\", and 403 says \"I know, and still no\". `no-store`: nobody on the way may keep a copy."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Open it"
+    command: "sudo nginx -t && sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "Now try to break in."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "As a stranger"
+    command: "curl http://web-01/recipes"
+    match: '^curl\b(?!.*(-u|Authorization)).*web-01/recipes'
+    expect: 'members only'
+    about: "Members only."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "With a wrong password"
+    command: "curl -u sam:coffee http://web-01/recipes"
+    match: '^curl\b.*-u\s*sam:(?!tea\b).*recipes'
+    expect: 'wrong word'
+    about: "Wrong word."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "As Sam"
+    command: "curl -i -u sam:tea http://web-01/recipes"
+    match: '^curl\b.*-u\s*sam:tea.*recipes'
+    expect: 'no-store[\s\S]*3 eggs'
+    about: "Three eggs, and `Cache-Control: no-store`. Always test all three: nobody, wrong and right."

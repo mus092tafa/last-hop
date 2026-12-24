@@ -1,0 +1,88 @@
+id: 38-one-address
+title: "One address for everyone"
+topic: "NAT for outgoing traffic, masquerade"
+skills: [routing, addressing]
+proves: "Sets up masquerading so a private network can share one public address"
+brief: >
+  Your home has private addresses that nobody outside knows. site-01 out on the internet can't answer to them. Your router gw-01 has to lend you its own address, as the router in your home does right now.
+
+networks:
+  - { id: home, name: home, subnet: 10.10.0.0/24 }
+  - { id: internet, name: internet, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { home: 10.10.0.10 }, routes: { default: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { home: 10.10.0.20, internet: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: site-01
+    kind: server
+    user: dev
+    networks: { internet: 10.20.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.20.0.99 } # private addresses lead nowhere on the internet
+  - { id: tablet-01, kind: laptop, user: dev, networks: { home: 10.10.0.11 }, routes: { default: 10.10.0.20 }, services: [{ name: sshd, port: 22 }] }
+
+target_connections:
+  - from: laptop
+    to: site-01
+    kind: command
+    label: "Try to get out"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    fails: true
+    about: "Your packets reach site-01. But it has never heard of 10.10.0.10, so its answers go nowhere."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Lend out the address"
+    command: "sudo iptables -t nat -A POSTROUTING -s 10.10.0.0/24 -j MASQUERADE"
+    match: 'iptables\s.*nat.*POSTROUTING.*MASQUERADE'
+    about: "In a home you can't teach every website the way back. Instead, gw-01 writes its own address on each packet that leaves, and remembers who sent it. That's NAT."
+  - from: laptop
+    to: site-01
+    kind: command
+    label: "Get out"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from site-01'
+    about: "The answer goes to gw-01, which knows it's yours and passes it on."
+  - from: tablet-01
+    to: site-01
+    kind: command
+    label: "Use the tablet as well"
+    command: "curl -m 3 http://10.20.0.30/"
+    match: '^curl\b.*10\.20\.0\.30'
+    expect: 'Hello from site-01'
+    about: "A second device at home. gw-01 tells the two apart by port numbers."
+  - from: site-01
+    to: site-01
+    kind: command
+    label: "See what the website sees"
+    command: "awk '{print $1}' /var/log/nginx/access.log | sort | uniq -c"
+    match: 'uniq\s+-c'
+    expect: '10\.20\.0\.20'
+    go: ["ssh gw-01","ssh site-01"]
+    about: "Log in to site-01 through gw-01 and count its visitors. Laptop and tablet look like one: 10.20.0.20, the router."
+  - from: site-01
+    to: laptop
+    kind: command
+    label: "Try to visit your home"
+    command: "curl -m 3 http://10.10.0.10/"
+    match: '^curl\b.*10\.10\.0\.1[01]'
+    fails: true
+    go: ["ssh gw-01","ssh site-01"]
+    about: "From outside, nobody can start a connection to you. That's a side effect of NAT, not a firewall. IPv6 has addresses for every device, so there you need a real one."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Read the NAT table"
+    command: "sudo iptables -t nat -L POSTROUTING -n"
+    match: 'iptables\s.*nat.*-[LS]'
+    expect: 'MASQUERADE'
+    about: "One line keeps a whole home online. Because of NAT, the world still gets by with four billion IPv4 addresses."

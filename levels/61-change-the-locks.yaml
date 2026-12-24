@@ -1,0 +1,93 @@
+id: 61-change-the-locks
+title: "Change the locks"
+topic: "SSH key pairs, authorized_keys, key rotation"
+skills: [ssh]
+proves: "Replaces SSH keys on a server without losing access, and protects private keys"
+brief: >
+  An old laptop with your SSH key was stolen. The key still opens web-01. Make a new pair, put the new lock in, test it, and only then take the old one out. In that order.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look at your old key"
+    command: "ssh-keygen -l -f ~/.ssh/id_ed25519.pub"
+    match: '^ssh-keygen\b.*-l'
+    expect: 'SHA256:.*netgame'
+    about: "Keys come in pairs. The private key stays with you, the public one (`.pub`) goes on servers. This is its fingerprint, and its name is `netgame`."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Make a new pair"
+    command: "ssh-keygen -q -t ed25519 -N '' -C new-laptop -f ~/.ssh/new_key"
+    match: '^ssh-keygen\b.*-f\s*\S*new_key'
+    about: "Two files: `new_key` and `new_key.pub`. In real life, give it a password with `-N`: then a stolen file isn't enough."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try it too early"
+    command: "ssh -i ~/.ssh/new_key web-01 hostname"
+    match: '^ssh\b.*new_key.*web-01'
+    expect: 'Permission denied'
+    fails: true
+    about: "`-i` chooses the key. web-01 has never seen this one: `Permission denied (publickey)`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Install the new lock"
+    command: "cat ~/.ssh/new_key.pub | ssh web-01 'cat >> ~/.ssh/authorized_keys'"
+    match: 'new_key\.pub.*authorized_keys|^ssh-copy-id\b.*new_key'
+    about: "`authorized_keys` on the server lists the public keys that may come in, one per line. You still get in with the old key, so use it to add the new one. (`ssh-copy-id` does this too.)"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Test the new key"
+    command: "ssh -i ~/.ssh/new_key web-01 hostname"
+    match: '^ssh\b.*new_key.*web-01'
+    expect: '^web-01$'
+    about: "It works. Never remove the old one before you've seen this."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Be careless with it"
+    command: "chmod 644 ~/.ssh/new_key; ssh -i ~/.ssh/new_key web-01 hostname"
+    match: 'chmod\b.*new_key'
+    expect: 'UNPROTECTED PRIVATE KEY'
+    about: "644 lets everybody on this laptop read your private key. SSH refuses to use it. Annoying, but it's right."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Lock it away again"
+    command: "chmod 600 ~/.ssh/new_key"
+    match: 'chmod\s+[46]00\b.*new_key'
+    about: "600: only you may read and write it."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Remove the stolen key"
+    command: "ssh -i ~/.ssh/new_key web-01 \"sed -i '/netgame/d' ~/.ssh/authorized_keys\""
+    match: '^ssh\b.*new_key.*authorized_keys'
+    about: "Log in with the *new* key and delete the line of the old one, by its name."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try the stolen key"
+    command: "ssh -i ~/.ssh/id_ed25519 web-01 hostname"
+    match: '^ssh\b.*id_ed25519.*web-01'
+    expect: 'Permission denied'
+    fails: true
+    about: "Denied. The thief has a key to a lock that's no longer there. Now do this on every server that knew it: that's why companies keep a list."

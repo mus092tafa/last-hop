@@ -1,0 +1,94 @@
+id: 322-case-night-caller
+title: "Case 2: the night caller"
+topic: "beacons, regular traffic to an unknown address"
+skills: [logs, firewalls]
+proves: "Recognises malware by its regular calls home"
+brief: >
+  The electricity bill is normal, and nobody complains. Only the router's log is a little longer at night than it used to be. All computers are off, except one. **Start on gw-01**, with /srv/night.log.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/night.log: |
+        02:00 out 10.99.0.5 412 bytes
+        02:10 out 10.99.0.5 412 bytes
+        02:13 out 10.30.0.80 90211 bytes
+        02:20 out 10.99.0.5 412 bytes
+        02:30 out 10.99.0.5 412 bytes
+        02:40 out 10.99.0.5 412 bytes
+        02:50 out 10.99.0.5 412 bytes
+        03:00 out 10.99.0.5 412 bytes
+        03:07 out 10.30.0.80 1204 bytes
+        03:10 out 10.99.0.5 412 bytes
+        03:20 out 10.99.0.5 412 bytes
+      /srv/who.txt: |
+        10.99.0.5 asked by 10.10.0.60
+        10.30.0.80 asked by 10.10.0.31
+  - id: till-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.60 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/jobs.txt: |
+        */10 * * * * /tmp/.update call 10.99.0.5
+        0 4 * * * backup
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Which goals are there?"
+    command: "awk '{print $3}' /srv/night.log | sort | uniq -c | sort -rn"
+    match: 'night\.log.*uniq\s+-c'
+    expect: '9 10\.99\.0\.5'
+    about: "One address nine times, and the other one twice."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look at the times"
+    command: "grep 10.99.0.5 /srv/night.log"
+    match: 'night\.log'
+    expect: '02:00[\s\S]*02:10[\s\S]*02:20'
+    about: "02:00, 02:10, 02:20... *exactly* every ten minutes, and always 412 bytes. People aren't that punctual. Programs are."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Who’s calling there?"
+    command: "grep 10.99.0.5 /srv/who.txt"
+    match: 'who\.txt'
+    expect: 'asked by 10\.10\.0\.60'
+    about: "10.10.0.60: the till, till-01. A till that telephones at three in the morning."
+  - from: till-01
+    to: till-01
+    kind: command
+    label: "What starts it?"
+    command: "grep 10.99 /srv/jobs.txt"
+    match: 'jobs\.txt'
+    expect: '/tmp/\.update'
+    about: "`*/10` means every ten minutes, and `/tmp/.update` is a file whose name begins with a dot, so it's *hidden*. No proper update lives in /tmp. It asks its master: \"Is there anything to do?\""
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "First cut the line"
+    command: "sudo iptables -A FORWARD -d 10.99.0.5 -j DROP"
+    match: 'iptables\b.*(FORWARD|OUTPUT).*10\.99\.0\.5.*(DROP|REJECT)'
+    about: "Before you clean up! If it notices that it's been discovered, it might destroy everything as a farewell."
+  - from: till-01
+    to: till-01
+    kind: command
+    label: "Then take out the alarm clock"
+    command: "sudo sed -i '/.update/d' /srv/jobs.txt; cat /srv/jobs.txt"
+    match: '(sed|nano|vim?)\b.*jobs\.txt'
+    expect: '^0 4 \* \* \* backup\s*$'
+    about: "Only the backup is left. In a real case, you'd now set up the till from scratch. Whoever got in once has rarely left just *one* door open."

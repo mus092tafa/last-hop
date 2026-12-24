@@ -1,0 +1,67 @@
+id: 358-price-of-a-gigabyte
+title: "What does a gigabyte cost?"
+topic: "cloud costs, outgoing traffic"
+skills: [scaling]
+proves: "Estimates traffic costs and finds the biggest saving"
+brief: >
+  Getting into the cloud is free. Getting *out* costs money, for every gigabyte. The bill for March is four times as high as the one for February, and nobody's sold more cakes.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: cost-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/traffic.txt: |
+        pictures 6000
+        videos 41000
+        pages 900
+        backup 3000
+
+target_connections:
+  - from: cost-01
+    to: cost-01
+    kind: command
+    label: "What goes out the most?"
+    command: "sort -k 2 -rn /srv/traffic.txt | head -n 1"
+    match: 'traffic\.txt'
+    expect: '^videos 41000\s*$'
+    about: "Videos, 41,000 gigabytes. What videos?"
+  - from: cost-01
+    to: cost-01
+    kind: command
+    label: "How much is it altogether?"
+    command: "awk '{sum += $2} END {print sum}' /srv/traffic.txt"
+    match: 'traffic\.txt.*'
+    expect: '^50900\s*$'
+    about: "50,900 gigabytes."
+  - from: cost-01
+    to: cost-01
+    kind: command
+    label: "In money, at 8 cents each"
+    command: "echo $((50900 * 8 / 100)) euros"
+    match: 'echo\b.*50900\s*\*\s*8'
+    expect: '^4072'
+    about: "4072 a month. And of that, 3280 only for the videos."
+  - from: cost-01
+    to: cost-01
+    kind: command
+    label: "A video of 41 MB on the start page"
+    command: "echo $((41000 * 1000 / 41)) times loaded"
+    match: 'echo\b.*41000\s*\*\s*1000\s*/\s*41'
+    expect: '^1000000'
+    about: "A million times: it starts *by itself* at every visit. Somebody thought it was pretty."
+  - from: cost-01
+    to: cost-01
+    kind: command
+    label: "Only on a click, says the plan"
+    command: "echo $((41000 / 50)) gigabytes left"
+    match: 'echo\b.*41000\s*/\s*50'
+    expect: '^820'
+    about: "If one in fifty really wants to see it. Always look for the *biggest* item first. Whoever begins with the pages saves two cents."

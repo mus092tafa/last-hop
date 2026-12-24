@@ -1,0 +1,77 @@
+id: 249-calling-yourself
+title: "Calling yourself by your outside name"
+topic: "hairpin NAT, answers that take a shortcut"
+skills: [routing, firewalls, packets]
+proves: "Explains and fixes port forwarding that works from outside but not from inside"
+brief: >
+  From everywhere in the world, people reach our website at the router's address, 10.10.0.20, and it passes them on to web-01. Only from *our own office*, it doesn't work. Somebody is waiting for an answer, and gets it from the wrong person.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Visit it directly"
+    command: "curl -m 3 http://10.10.0.30/"
+    match: '^curl\b.*10\.10\.0\.30'
+    expect: 'Hello from web-01'
+    about: "web-01 is fine, and it's sitting in the same network as you."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "The forwarding"
+    command: "sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to-destination 10.10.0.30:80"
+    match: 'iptables\b.*-t\s+nat.*PREROUTING.*DNAT'
+    about: "\"Whoever knocks on my port 80 really wants web-01.\""
+  - from: laptop
+    to: gw-01
+    after: 2
+    kind: command
+    label: "Visit the outside address"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    fails: true
+    about: "Nothing. You wrote to **.20**. web-01 sees that you're a neighbour, and answers you *directly*, as .30. Your laptop says: \"I didn't ask you!\", and throws the answer away."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Make the answer come back this way"
+    command: "sudo iptables -t nat -A POSTROUTING -p tcp -d 10.10.0.30 --dport 80 -j MASQUERADE"
+    match: 'iptables\b.*-t\s+nat.*POSTROUTING.*MASQUERADE'
+    about: "The router now writes *itself* as the sender. So web-01 answers the router, and the router answers you. A U-turn, like a hairpin."
+  - from: laptop
+    to: gw-01
+    after: 4
+    kind: command
+    label: "Try again"
+    command: "curl -m 3 http://10.10.0.20/"
+    match: '^curl\b.*10\.10\.0\.20'
+    expect: 'Hello from web-01'
+    about: "There it is."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "What does it cost?"
+    command: "tail -n 1 /var/log/nginx/access.log"
+    match: '(tail|cat|grep|less)\b.*access\.log'
+    expect: '10\.10\.0\.20'
+    about: "In the log stands 10.10.0.20: the router, for every colleague. The nicer solution is DNS: inside, the name simply leads straight to .30."

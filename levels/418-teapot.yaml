@@ -1,0 +1,63 @@
+id: 418-teapot
+title: "418: I’m a teapot"
+topic: "status code classes, reading codes you do not know"
+skills: [http]
+proves: "Understands unknown status codes by their first digit"
+brief: >
+  On April 1st, 1998, somebody wrote a serious-looking standard for coffee machines on the internet. If you ask a *teapot* for coffee, it answers 418. It was a joke. The number's still there today, and you can even learn something from it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location /coffee { return 418 "I am a teapot, short and stout\n"; }
+            location /tea { return 200 "with milk?\n"; }
+            location /strange { return 499 "you do not know me\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Order a coffee"
+    command: "curl -i http://web-01/coffee"
+    match: '^curl\b.*web-01/coffee'
+    expect: '418[\s\S]*teapot'
+    about: "418."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "And a tea"
+    command: "curl http://web-01/tea"
+    match: '^curl\b.*web-01/tea'
+    expect: 'milk'
+    about: "That it can do."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "A number that isn’t in any book"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/strange"
+    match: '^curl\b.*web-01/strange'
+    expect: '499'
+    about: "499? Never heard of it. No matter: the *first digit* is enough. 4: \"It's your side.\" Every program may treat an unknown 4xx like a 400."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The five families"
+    command: "printf '1 wait\\n2 here you are\\n3 over there\\n4 your mistake\\n5 my mistake\\n' | tee /tmp/families.txt"
+    match: '(printf|echo|tee)\b.*mistake'
+    expect: '5 my mistake'
+    about: "Now you can read every code in the world, even those that haven't been invented yet. Cheers."

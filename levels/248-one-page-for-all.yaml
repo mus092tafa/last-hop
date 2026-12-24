@@ -1,0 +1,101 @@
+id: 248-one-page-for-all
+title: "One page for everything"
+topic: "single-page apps, try_files, deep links"
+skills: [http, troubleshooting]
+proves: "Serves a single-page app so that deep links and reloading work"
+brief: >
+  The new shop is a modern app: *one* page that changes itself in the browser. Click on "Cakes", and the address says /cakes. Everything's wonderful, until somebody presses *reload*. Then: 404.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/app;
+            default_type text/plain;
+            location / { index index.html; }
+        }
+      /var/www/app/index.html: |
+        <h1>The app</h1>
+      /var/www/app/app.js: |
+        draw the shop
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Open the app"
+    command: "curl http://web-01/"
+    match: '^curl\b.*web-01/?(\s|$)'
+    expect: 'The app'
+    about: "The one page. The browser does the rest."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Reload on /cakes"
+    command: "curl http://web-01/cakes"
+    match: '^curl\b.*web-01/cakes'
+    expect: '404'
+    about: "404. The server is right: there's *no* file called `cakes`. Only the app knows this address, and it hasn't even been loaded."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Give everybody the app"
+    command: "sudo sed -i 's#index index.html;#& try_files $uri /index.html;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`try_files`: \"Is there such a file? If not, take index.html.\""
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Reload again"
+    command: "curl http://web-01/cakes"
+    match: '^curl\b.*web-01/cakes'
+    expect: 'The app'
+    about: "The app comes, looks at the address, and shows the cakes."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "Are real files still there?"
+    command: "curl http://web-01/app.js"
+    match: '^curl\b.*app\.js'
+    expect: 'draw the shop'
+    about: "Yes, they come first."
+  - from: laptop
+    to: web-01
+    after: 3
+    kind: command
+    label: "And a file that’s missing?"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/logo.png"
+    match: '^curl\b.*logo\.png'
+    expect: '^200'
+    about: "**200!** For a picture that doesn't exist, the visitor gets the app's page. Every typo now looks like a success, and your monitoring sleeps."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Be honest about files"
+    command: "sudo sed -i 's#location / {#location ~ [.](js|css|png)$ { try_files $uri =404; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Whatever looks like a file has to *be* one."
+  - from: laptop
+    to: web-01
+    after: 7
+    kind: command
+    label: "Check it once more"
+    command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/logo.png; curl http://web-01/cakes"
+    match: '^curl\b.*logo\.png'
+    expect: '404[\s\S]*The app'
+    about: "404 for the picture, and the app for the page."

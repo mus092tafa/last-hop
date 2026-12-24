@@ -1,0 +1,97 @@
+id: 296-somebody-elses-shop
+title: "Ticket 15: the wrong shop opens"
+topic: "a proxy that loses the host name"
+skills: [troubleshooting, http]
+proves: "Finds out why the wrong website answers behind a proxy"
+brief: >
+  **Ticket:** "When I open tea.lab, I see the cakes!" Both shops live on app-01, which tells them apart by name. In front of it, there's now a new reception, front-01. Since then, the names seem to get lost.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            server_name cakes.lab;
+            default_type text/plain;
+            location / { return 200 "Cakes! (you asked for: $host)\n"; }
+        }
+        
+        server {
+            listen 80;
+            server_name tea.lab;
+            default_type text/plain;
+            location / { return 200 "Tea! (you asked for: $host)\n"; }
+        }
+
+dns_records:
+  tea.lab: 10.10.0.20
+  cakes.lab: 10.10.0.20
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Open the tea shop"
+    command: "curl http://tea.lab/"
+    match: '^curl\b.*tea\.lab'
+    expect: 'Cakes! \(you asked for: 10\.20\.0\.31\)'
+    about: "Cakes. And read the end: \"you asked for: **10.20.0.31**\". That isn't what you asked for at all."
+  - from: front-01
+    to: app-01
+    kind: command
+    label: "Is app-01 to blame?"
+    command: "curl -H 'Host: tea.lab' http://10.20.0.31/"
+    match: '^curl\b.*Host:\s*tea\.lab'
+    expect: 'Tea!'
+    about: "With the right name, it gives you tea. So app-01 is fine."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Pass on the name"
+    command: "sudo sed -i 's#proxy_pass#proxy_set_header Host $host; &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "If nobody tells it otherwise, nginx writes the *next* goal into `Host`, and not the name the visitor used."
+  - from: laptop
+    to: front-01
+    after: 3
+    kind: command
+    label: "Close the ticket"
+    command: "curl http://tea.lab/; curl http://cakes.lab/"
+    match: '^curl\b.*tea\.lab'
+    expect: 'Tea![^\n]*\n+[^\n]*Cakes!'
+    about: "Each shop under its own name. An unknown name always lands at the *first* one in the file, and so the cakes weren't a coincidence."

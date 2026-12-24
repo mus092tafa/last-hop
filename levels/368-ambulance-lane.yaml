@@ -1,0 +1,69 @@
+id: 368-ambulance-lane
+title: "Lane for the ambulance"
+topic: "quality of service, prioritising voice over downloads"
+skills: [packets, scaling]
+proves: "Explains why small urgent traffic goes first"
+brief: >
+  Whenever Kim uploads the backup, the phone calls sound like a robot under water. The line is full, and voices wait in the queue behind huge boxes. A bigger line? Not necessary. The ambulance just needs a lane.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/queue.txt: |
+        1 backup 1500
+        2 backup 1500
+        3 backup 1500
+        4 voice 200
+        5 backup 1500
+        6 voice 200
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Look at the queue"
+    command: "cat /srv/queue.txt"
+    match: '^(cat|less)\b.*queue\.txt'
+    expect: '4 voice 200'
+    about: "The voice is number 4. First come, first served."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "How long does the voice wait?"
+    command: "echo $((3 * 1500 / 100)) ms"
+    match: 'echo\b.*3\s*\*\s*1500\s*/\s*100'
+    expect: '^45'
+    about: "At 100 bytes per millisecond: 45. A little of that at every corner, and you're talking over each other."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Voice first"
+    command: "grep voice /srv/queue.txt; grep -v voice /srv/queue.txt"
+    match: 'grep\s+voice\b.*queue\.txt.*-v'
+    expect: '^4 voice 200\s+6 voice 200\s+1 backup'
+    about: "The router now has *two* queues, and always empties the voice one first."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "What does the backup lose?"
+    command: "echo $((2 * 200 / 100)) ms later"
+    match: 'echo\b.*2\s*\*\s*200\s*/\s*100'
+    expect: '^4'
+    about: "4 milliseconds. It'll never notice. Voice is small and in a hurry, and a backup is big and patient. They fit together wonderfully."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "And if everybody shouts \"ambulance\"?"
+    command: "echo 'at most 20 percent of the line may be urgent' | tee /tmp/limit.txt"
+    match: '(echo|printf|tee)\b.*urgent'
+    expect: '20'
+    about: "Then nobody has priority. Programs do like to think themselves important. So the *router* decides, and not the sender."

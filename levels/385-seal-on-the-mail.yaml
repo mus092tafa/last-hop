@@ -1,0 +1,80 @@
+id: 385-seal-on-the-mail
+title: "A seal on every mail"
+topic: "DKIM, signed mails and public keys in DNS"
+skills: [dns, tls]
+proves: "Explains how a signature proves that a mail was not changed"
+brief: >
+  SPF says *which servers* may send for shop.lab. But was the text changed on the way? For that, the sending server puts a seal on each mail. And where's the pattern to compare the seal with? In the phone book.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.25 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/mail.txt: |
+        Please pay 100 euros to account 12
+
+dns_records:
+  mail.shop.lab: 10.10.0.25
+dns_extra:
+  - { name: seal1._domainkey.shop.lab, type: TXT, value: "v=DKIM1; k=rsa; p=MIIBIjANBg" }
+
+target_connections:
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Fetch the public pattern"
+    command: "dig +short TXT seal1._domainkey.shop.lab"
+    match: '^dig\b.*_domainkey\.shop\.lab'
+    expect: 'DKIM1'
+    about: "`p=` is the *public* key. Everybody may read it. Only shop.lab can write to this phone book, and that's the whole trick."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Make a pair of keys"
+    command: "openssl genpkey -algorithm RSA -out /tmp/seal.key; openssl pkey -in /tmp/seal.key -pubout -out /tmp/seal.pub; ls /tmp"
+    match: 'openssl\b.*seal\.key'
+    expect: 'seal\.pub'
+    about: "The secret half never leaves the mail server."
+  - from: mail-01
+    to: mail-01
+    after: 2
+    kind: command
+    label: "Put the seal on"
+    command: "openssl dgst -sha256 -sign /tmp/seal.key -out /tmp/mail.sig /srv/mail.txt; ls /tmp"
+    match: 'openssl\s+dgst\b.*-sign'
+    expect: 'mail\.sig'
+    about: "The seal fits this one text only."
+  - from: mail-01
+    to: mail-01
+    after: 3
+    kind: command
+    label: "The receiver checks it"
+    command: "openssl dgst -sha256 -verify /tmp/seal.pub -signature /tmp/mail.sig /srv/mail.txt"
+    match: 'openssl\s+dgst\b.*-verify'
+    expect: 'Verified OK'
+    about: "Verified OK."
+  - from: mail-01
+    to: mail-01
+    after: 4
+    kind: command
+    label: "Somebody changes one digit"
+    command: "sudo sed -i 's/12/13/' /srv/mail.txt; openssl dgst -sha256 -verify /tmp/seal.pub -signature /tmp/mail.sig /srv/mail.txt"
+    match: 'openssl\s+dgst\b.*-verify'
+    expect: '(?i:failure)|Failure|failure'
+    about: "The seal's broken. SPF: the right postman. DKIM: an unopened letter. DMARC: what to do if one of them isn't right."

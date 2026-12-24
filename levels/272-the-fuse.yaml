@@ -1,0 +1,72 @@
+id: 272-the-fuse
+title: "The fuse"
+topic: "circuit breakers, failing fast, half-open"
+skills: [data, scaling]
+proves: "Builds a circuit breaker that spares a failing service"
+brief: >
+  The payment service is ill. Each attempt takes 10 seconds, and then fails. All customers wait, all waiters wait with them, and the whole shop stands still because of *one* sick partner. In your house, a small thing in the cellar solves this: the fuse.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: cache-01
+    kind: database
+    user: dev
+    networks: { backend: 10.20.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "Count the failures"
+    command: "redis-cli -h cache-01 incr pay:failures; redis-cli -h cache-01 incr pay:failures; redis-cli -h cache-01 incr pay:failures"
+    match: 'redis-cli\b.*incr\s+pay:failures'
+    expect: '3'
+    about: "Three in a row. One is bad luck, and three are a pattern."
+  - from: app-01
+    to: cache-01
+    kind: command
+    label: "The fuse blows"
+    command: "redis-cli -h cache-01 set pay:fuse open ex 6"
+    match: 'redis-cli\b.*set\s+pay:fuse\s+open\s+ex\s+\d+'
+    expect: 'OK'
+    about: "\"Open\" as in electricity: nothing flows. From now on, the app doesn't even *try*, but says at once: \"Card payment is resting, please pay by invoice.\" (6 seconds for our test; really about 30.)"
+  - from: app-01
+    to: cache-01
+    after: 2
+    kind: command
+    label: "A customer comes"
+    command: "redis-cli -h cache-01 get pay:fuse"
+    match: 'redis-cli\b.*get\s+pay:fuse'
+    expect: 'open'
+    about: "\"open\": answer at once instead of waiting 10 seconds. And the sick service gets some rest. Patients who are asked how they are 500 times a second don't get well."
+  - from: app-01
+    to: cache-01
+    after: 3
+    kind: command
+    label: "Wait, and look again"
+    command: "sleep 7; redis-cli -h cache-01 get pay:fuse"
+    match: 'redis-cli\b.*get\s+pay:fuse'
+    expect: '^\s*(\(nil\))?\s*$'
+    about: "`(nil)`: the note has expired. Now *one* customer may try. (*Half open*.)"
+  - from: app-01
+    to: cache-01
+    after: 4
+    kind: command
+    label: "It worked: start again at zero"
+    command: "redis-cli -h cache-01 set pay:failures 0"
+    match: 'redis-cli\b.*(set\s+pay:failures\s+0|del\s+pay:failures)'
+    expect: 'OK|1'
+    about: "Healthy again, by itself, without anybody getting out of bed. If the test had failed, the fuse would have blown again at once."

@@ -1,0 +1,72 @@
+id: 401-two-roads-at-once
+title: "Two roads at the same time"
+topic: "equal-cost multipath, flows and packet order"
+skills: [routing]
+proves: "Explains how a router spreads traffic over two equal paths"
+brief: >
+  Two roads lead to the goal, both equally long. A router that only ever takes one is wasting the other. But if it sends every packet by turns, left, right, left, right, they get there in the wrong order.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gw-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/flows.txt: |
+        flow=1 port=50001
+        flow=2 port=50002
+        flow=3 port=50003
+        flow=4 port=50004
+      /srv/order.txt: |
+        sent=1 took=10
+        sent=2 took=14
+        sent=3 took=10
+        sent=4 took=14
+
+target_connections:
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Packets by turns"
+    command: "echo packet 2 at $((2 + 14)), packet 3 at $((3 + 10))"
+    match: 'echo\b.*2\s*\+\s*14.*3\s*\+\s*10'
+    expect: '16, packet 3 at 13'
+    about: "Number 3 overtakes number 2! TCP thinks one's been lost, and brakes."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "Better: whole conversations"
+    command: "echo flow 1 takes road $((50001 % 2)), flow 2 takes road $((50002 % 2))"
+    match: 'echo\b.*50001\s*%\s*2'
+    expect: 'road 1, flow 2 takes road 0'
+    about: "The router calculates the road from the addresses and *ports*. The same conversation always gives the same result, so its packets stay in order."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "How are the four spread?"
+    command: "grep -c -E '[02468]$' /srv/flows.txt"
+    match: 'flows\.txt'
+    expect: '^2\s*$'
+    about: "Even ports take road 0: two of the four. The others take road 1. Evenly spread."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "And one single huge download?"
+    command: "echo $((100 / 2)) percent of the roads used"
+    match: 'echo\b.*100\s*/\s*2'
+    expect: '^50'
+    about: "Stays on *one* road. That's why a second line doesn't make a single download any faster."
+  - from: gw-01
+    to: gw-01
+    kind: command
+    label: "The trap"
+    command: "echo 'one of two roads broken: every second connection fails, always the same ones' | tee /tmp/trap.txt"
+    match: '(echo|printf|tee)\b.*road'
+    expect: 'every second'
+    about: "So if it works for Kim, never for Sam, and always the same way, think of two roads. `traceroute` with different ports shows them."
