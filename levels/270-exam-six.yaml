@@ -45,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be the phone"
+    ask: "Open `http://shop.lab/`, and force IPv6."
     command: "curl -6 -m 4 http://shop.lab/"
     match: '^curl\b.*-6.*shop\.lab'
     fails: true
@@ -53,6 +54,7 @@ target_connections:
     to: dns
     kind: command
     label: "What does the phone hear?"
+    ask: "Ask DNS for the IPv6 address of `shop.lab`. The server's real one is `fd00:10::20`."
     command: "dig +short AAAA shop.lab"
     match: '^dig\b.*AAAA'
     expect: 'fd00:10::200'
@@ -61,6 +63,7 @@ target_connections:
     to: dns
     kind: command
     label: "Repair the record"
+    ask: "Correct it on the DNS server, and restart `dnsmasq`."
     command: "sudo sed -i 's/fd00:10::200/fd00:10::20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "One zero too many."
@@ -68,6 +71,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Which doors are open on this side?"
+    ask: "On web-01, list the listening sockets. Which ones answer to `[::]`?"
     command: "ss -tln"
     match: '\bss\b.*-\w*l'
     expect: '0\.0\.0\.0:80'
@@ -76,6 +80,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open the other door"
+    ask: "Let nginx listen on port 80 of IPv6 as well. Test, and restart it."
     command: "sudo sed -i 's/listen 80;/listen 80; listen [::]:80;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Two families, two `listen` lines."
@@ -84,6 +89,7 @@ target_connections:
     after: 5
     kind: command
     label: "Be the phone again"
+    ask: "Open the shop with IPv6 again."
     command: "curl -6 -m 4 http://shop.lab/"
     match: '^curl\b.*-6.*shop\.lab'
     expect: 'The shop'
@@ -92,6 +98,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Don’t leave a hole behind"
+    ask: "Port 22 is open on IPv6 now, too. Drop it for everybody but your laptop, `fd00:10::10`."
     command: "sudo ip6tables -A INPUT -p tcp --dport 22 ! -s fd00:10::10 -j DROP"
     match: 'ip6tables\b.*INPUT.*(DROP|REJECT)'
     about: "You've just made this server interesting for the whole IPv6 world, and `iptables` doesn't count there. SSH only from your computer. **Passed!**"

@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open the app"
+    ask: "Fetch the start page of web-01."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'The app'
@@ -44,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Reload on /cakes"
+    ask: "Now fetch `/cakes` directly, as a reload in the browser does."
     command: "curl http://web-01/cakes"
     match: '^curl\b.*web-01/cakes'
     expect: '404'
@@ -52,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Give everybody the app"
+    ask: "Add `try_files $uri /index.html;` after `index index.html;` in `/etc/nginx/conf.d/site.conf`: \"the file, or else the app\". Test and reload."
     command: "sudo sed -i 's#index index.html;#& try_files $uri /index.html;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`try_files`: \"Is there such a file? If not, take index.html.\""
@@ -60,6 +63,7 @@ target_connections:
     after: 3
     kind: command
     label: "Reload again"
+    ask: "Fetch `/cakes` again."
     command: "curl http://web-01/cakes"
     match: '^curl\b.*web-01/cakes'
     expect: 'The app'
@@ -69,6 +73,7 @@ target_connections:
     after: 3
     kind: command
     label: "Are real files still there?"
+    ask: "Make sure that the real file `/app.js` still arrives."
     command: "curl http://web-01/app.js"
     match: '^curl\b.*app\.js'
     expect: 'draw the shop'
@@ -78,6 +83,7 @@ target_connections:
     after: 3
     kind: command
     label: "And a file that’s missing?"
+    ask: "There is no `/logo.png`. Get only the status code for it. Is that honest?"
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/logo.png"
     match: '^curl\b.*logo\.png'
     expect: '^200'
@@ -87,6 +93,7 @@ target_connections:
     after: 6
     kind: command
     label: "Be honest about files"
+    ask: "Give `.js`, `.css` and `.png` a `location` of their own, with `try_files $uri =404;`. Test and reload."
     command: "sudo sed -i 's#location / {#location ~ [.](js|css|png)$ { try_files $uri =404; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Whatever looks like a file has to *be* one."
@@ -95,6 +102,7 @@ target_connections:
     after: 7
     kind: command
     label: "Check it once more"
+    ask: "Check both: the status code of `/logo.png`, and the page `/cakes`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/logo.png; curl http://web-01/cakes"
     match: '^curl\b.*logo\.png'
     expect: '404[\s\S]*The app'

@@ -51,6 +51,7 @@ target_connections:
     to: rented-01
     kind: command
     label: "Follow the old link"
+    ask: "Open `http://promo.shop.lab/`. Who's living there now?"
     command: "curl http://promo.shop.lab/"
     match: '^curl\b.*promo\.shop\.lab'
     expect: 'Please log in'
@@ -59,6 +60,7 @@ target_connections:
     to: dns
     kind: command
     label: "Where does the signpost point?"
+    ask: "Ask DNS where `promo.shop.lab` points."
     command: "dig +short promo.shop.lab"
     match: '^dig\b.*promo\.shop\.lab'
     expect: 'rented\.lab'
@@ -67,6 +69,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look for all signposts that lead away"
+    ask: "On the DNS server, look for `rented` in `/etc/dnsmasq.conf`. Are there more of these?"
     command: "grep rented /etc/dnsmasq.conf"
     match: '(grep|cat|less)\b.*dnsmasq\.conf'
     expect: 'promo\.shop\.lab'
@@ -76,6 +79,7 @@ target_connections:
     after: 3
     kind: command
     label: "Take it down"
+    ask: "Delete the `promo.shop.lab` line, and restart `dnsmasq`."
     command: "sudo sed -i '/promo.shop.lab/d' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "No name, no trap."
@@ -84,6 +88,7 @@ target_connections:
     after: 4
     kind: command
     label: "Try the link again"
+    ask: "Open the old link again."
     command: "curl -m 3 http://promo.shop.lab/"
     match: '^curl\b.*promo\.shop\.lab'
     fails: true
@@ -93,6 +98,7 @@ target_connections:
     after: 4
     kind: command
     label: "And the shop?"
+    ask: "Make sure `http://shop.lab/` still works."
     command: "curl http://shop.lab/"
     match: '^curl\b.*//shop\.lab'
     expect: 'Hello from web-01'

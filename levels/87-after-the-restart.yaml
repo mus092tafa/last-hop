@@ -24,6 +24,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "See that it is open"
+    ask: "From your laptop, knock on port 6379 of cache-01."
     command: "nc -zv -w 3 cache-01 6379"
     match: '^nc\b.*cache-01.*6379'
     expect: 'succeeded'
@@ -32,14 +33,16 @@ target_connections:
     to: cache-01
     kind: command
     label: "Close it"
+    ask: "On cache-01, add a rule that drops TCP packets to port 6379."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
     match: 'iptables\b.*INPUT.*6379.*(DROP|REJECT)'
-    about: "As on Monday."
+    about: "The same rule as on Monday. And it's stored in the same place: only in memory."
   - from: cache-01
     to: cache-01
     after: 2
     kind: command
     label: "Write the rules down"
+    ask: "Rules only live in memory. Write them into `/home/dev/rules.v4` with `iptables-save -t filter`."
     command: "sudo iptables-save -t filter > /home/dev/rules.v4"
     match: 'iptables-save\b.*>\s*\S*rules'
     about: "The file has all rules in a form that can be loaded again."
@@ -47,6 +50,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Read the file"
+    ask: "Read the file. Find your rule."
     command: "cat /home/dev/rules.v4"
     match: '(cat|less|head)\b.*rules'
     expect: '-A INPUT.*6379'
@@ -56,6 +60,7 @@ target_connections:
     after: 3
     kind: command
     label: "Play restart"
+    ask: "Play a restart: empty the chain `INPUT` (`-F`)."
     command: "sudo iptables -F INPUT"
     match: 'iptables\s+-F'
     about: "After a restart the list is empty. `-F` has the same effect."
@@ -64,6 +69,7 @@ target_connections:
     after: 5
     kind: command
     label: "Be the stranger"
+    ask: "Knock on the port again."
     command: "nc -zv -w 3 cache-01 6379"
     match: '^nc\b.*cache-01.*6379'
     expect: 'succeeded'
@@ -73,6 +79,7 @@ target_connections:
     after: 5
     kind: command
     label: "Load the rules"
+    ask: "Load the rules from the file with `iptables-restore`."
     command: "sudo iptables-restore /home/dev/rules.v4"
     match: 'iptables-restore\b.*rules'
     about: "On Debian, the package iptables-persistent does this at each start, with the file /etc/iptables/rules.v4."
@@ -81,6 +88,7 @@ target_connections:
     after: 7
     kind: command
     label: "Be the stranger again"
+    ask: "Knock once more."
     command: "nc -zv -w 3 cache-01 6379"
     match: '^nc\b.*cache-01.*6379'
     fails: true

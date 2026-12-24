@@ -43,6 +43,7 @@ target_connections:
     to: build-01
     kind: command
     label: "Who phones at night?"
+    ask: "Read `/srv/traffic.log` on build-01."
     command: "cat /srv/traffic.log"
     match: '(cat|less|grep)\b.*traffic\.log'
     expect: '10\.99\.0\.13'
@@ -51,6 +52,7 @@ target_connections:
     to: build-01
     kind: command
     label: "Look very closely"
+    ask: "Look for `kit` in the list of packages, `/srv/packages.txt`, and read letter by letter."
     command: "grep kit /srv/packages.txt"
     match: 'grep\b.*packages\.txt'
     expect: 'requests-kit[\s\S]*reqeusts-kit'
@@ -59,6 +61,7 @@ target_connections:
     to: build-01
     kind: command
     label: "How did it get in?"
+    ask: "When did `reqeusts` come in? See `/srv/changes.txt`."
     command: "grep reqeusts /srv/changes.txt"
     match: 'grep\b.*changes\.txt'
     expect: 'sam adds'
@@ -67,6 +70,7 @@ target_connections:
     to: build-01
     kind: command
     label: "Throw it out"
+    ask: "Delete `reqeusts-kit` from the list."
     command: "sudo sed -i '/reqeusts-kit/d' /srv/packages.txt"
     match: '(sed|nano|vim?)\b.*packages\.txt'
     about: "And afterwards: change all the passwords that this server knew. The package could read them."
@@ -74,6 +78,7 @@ target_connections:
     to: build-01
     kind: command
     label: "Don’t let it phone"
+    ask: "Drop everything that goes out to 10.99.0.13."
     command: "sudo iptables -A OUTPUT -d 10.99.0.13 -j DROP"
     match: 'iptables\b.*OUTPUT.*10\.99\.0\.13.*(DROP|REJECT)'
     about: "Better still: a build server may only talk to the few addresses it needs."
@@ -81,6 +86,7 @@ target_connections:
     to: build-01
     kind: command
     label: "Trust the fingerprint, not the name"
+    ask: "Names can lie. Compare the fingerprints in `/srv/checksums.txt` with the `sha256sum` of `/srv/tea-parser.txt`."
     command: "cat /srv/checksums.txt; sha256sum /srv/tea-parser.txt"
     match: 'sha256sum\b.*tea-parser'
     expect: '([0-9a-f]{64})\s+/srv/tea-parser\.txt\s+\1'

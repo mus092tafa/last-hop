@@ -29,6 +29,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "How many networks do we have?"
+    ask: "From /48 to /64 there are 16 bits: 256 × 256 networks."
     command: "echo $((256 * 256))"
     match: 'echo\b.*256\s*\*\s*256'
     expect: '^65536\b'
@@ -37,6 +38,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "How many addresses are in each?"
+    ask: "Each of them has 64 bits for devices. Work out 65536 × 65536: that's just 32 of them."
     command: "echo $((65536 * 65536)) times itself"
     match: 'echo\b.*65536\s*\*\s*65536'
     expect: '^4294967296\b'
@@ -45,6 +47,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Look at the plan"
+    ask: "Read `/srv/plan.txt`."
     command: "cat /srv/plan.txt"
     match: '(cat|less|grep)\b.*plan\.txt'
     expect: '/120 printers'
@@ -53,6 +56,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Find the thrifty one"
+    ask: "One network isn't a `/64`. Find it."
     command: "grep -v '/64' /srv/plan.txt"
     match: 'grep\b.*plan\.txt'
     expect: '^fd00:10:0:4::/120 printers\s*$'
@@ -61,6 +65,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Be generous"
+    ask: "Turn `::/120` into `::/64` in the plan, and count how many lines have `/64` now."
     command: "sudo sed -i 's#::/120#::/64#' /srv/plan.txt; grep -c '/64' /srv/plan.txt"
     match: '(sed|nano|vim?)\b.*plan\.txt'
     expect: '^4\s*$'
@@ -69,6 +74,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Can somebody search it all?"
+    ask: "A scanner tries a million addresses a second. How many minutes for all 4,294,967,296 of IPv4?"
     command: "echo $((4294967296 / 1000000 / 60)) minutes for all of IPv4"
     match: 'echo\b.*4294967296\s*/\s*1000000\s*/\s*60'
     expect: '^71\b'

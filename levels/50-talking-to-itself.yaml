@@ -35,12 +35,14 @@ target_connections:
     port: 80
     kind: refused
     label: "Visit the shop"
+    ask: "Try to fetch web-01's page from your laptop."
     command: "curl -m 3 http://web-01/"
     about: "Refused at once. A firewall that drops would be silent, so think of the program itself."
   - from: web-01
     to: web-01
     kind: command
     label: "Visit it like the developer"
+    ask: "Do what the developer does: on web-01, fetch the page from `localhost`."
     command: "curl http://localhost/"
     match: '^curl\b.*(localhost|127\.0\.0\.1)'
     expect: 'Welcome to the new shop'
@@ -49,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the listening address"
+    ask: "List the listening TCP sockets on web-01, and look at the address *in front of* port 80."
     command: "ss -tln"
     match: '^(sudo\s+)?ss\b.*l'
     expect: '127\.0\.0\.1:80\b'
@@ -57,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find it in the settings"
+    ask: "Find the line that sets this address in nginx's settings: `/etc/nginx/conf.d/site.conf`."
     command: "cat /etc/nginx/conf.d/site.conf"
     match: 'site\.conf'
     expect: 'listen 127\.0\.0\.1:80'
@@ -65,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Listen to everybody"
+    ask: "Change `127.0.0.1:80` to plain `80` in that file. `sudo sed -i 's/old/new/' file` does it."
     command: "sudo sed -i 's/127.0.0.1:80/80/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Only the port number means: on every address of this machine."
@@ -73,6 +78,7 @@ target_connections:
     after: 5
     kind: command
     label: "Restart nginx"
+    ask: "A new listening address needs a full restart of `nginx`, not just a reload."
     command: "sudo systemctl restart nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "A new listening address needs a restart."
@@ -80,5 +86,6 @@ target_connections:
     to: web-01
     port: 80
     label: "Visit the shop again"
+    ask: "Fetch the page from your laptop again."
     command: "curl -m 3 http://web-01/"
     about: "Open for customers. Do the opposite for databases that only this machine uses: there, 127.0.0.1 is the best firewall."

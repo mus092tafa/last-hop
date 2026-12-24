@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come without a login"
+    ask: "Fetch `/orders/1007` without a login."
     command: "curl http://web-01/orders/1007"
     match: '^curl\b(?!.*-b).*orders/1007'
     expect: 'Please log in'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at your order"
+    ask: "Log in with the cookie `user=alex` (`-b`), and fetch your order."
     command: "curl -b user=alex http://web-01/orders/1007"
     match: '^curl\b.*-b.*orders/1007'
     expect: 'for alex: cake'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count one up"
+    ask: "Now fetch number 1008. Whose is it?"
     command: "curl -b user=alex http://web-01/orders/1008"
     match: '^curl\b.*alex.*orders/1008'
     expect: 'a ring'
@@ -58,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See how easy it is to take all"
+    ask: "`curl` counts for you: fetch `/orders/[1006-1008]`."
     command: "curl -b user=alex 'http://web-01/orders/[1006-1008]'"
     match: '^curl\b.*alex.*orders/\['
     expect: 'Rose Street[\s\S]*Hill Road'
@@ -66,6 +70,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the owner, too"
+    ask: "In `/etc/nginx/conf.d/site.conf`, let each order check `$cookie_user`: it returns 404 to everybody but its owner."
     command: "sudo sed -i -e '/for kim/s#{ return#{ if ($cookie_user != kim) { return 404; } return#' -e '/for alex/s#{ return#{ if ($cookie_user != alex) { return 404; } return#' -e '/for sam/s#{ return#{ if ($cookie_user != sam) { return 404; } return#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Each order now asks for its owner. `404` instead of 403: strangers shouldn't even learn that the number exists. A real shop does this in its program, in one place for all orders."
@@ -74,13 +79,15 @@ target_connections:
     after: 5
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "Now the server asks not just \"who are you?\" but also \"is this yours?\"."
   - from: laptop
     to: web-01
     kind: command
     label: "Count one up again"
+    ask: "Try 1008 again."
     command: "curl -b user=alex http://web-01/orders/1008"
     match: '^curl\b.*alex.*orders/1008'
     expect: '404'
@@ -90,6 +97,7 @@ target_connections:
     after: 6
     kind: command
     label: "Look at your own order"
+    ask: "And your own order?"
     command: "curl -b user=alex http://web-01/orders/1007"
     match: '^curl\b.*alex.*orders/1007'
     expect: 'for alex: cake'

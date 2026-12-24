@@ -46,6 +46,7 @@ target_connections:
     to: dns
     kind: command
     label: "The whole answer"
+    ask: "Ask `dig` for `shop.lab`, and look for the `ANSWER SECTION` and the number of seconds in it."
     command: "dig shop.lab"
     match: '^dig\s+shop\.lab\s*$'
     expect: 'NOERROR[\s\S]*10\.10\.0\.20'
@@ -54,6 +55,7 @@ target_connections:
     to: dns
     kind: command
     label: "Just the point"
+    ask: "`+short` leaves out everything but the answer."
     command: "dig +short shop.lab"
     match: '^dig\b.*\+short\s+shop\.lab|^dig\s+shop\.lab\s+\+short'
     expect: '^10\.10\.0\.20\s*$'
@@ -62,6 +64,7 @@ target_connections:
     to: dns
     kind: command
     label: "A name that points to a name"
+    ask: "Ask for `www.shop.lab`, short. You get two lines: a name, and then its address."
     command: "dig +short www.shop.lab"
     match: '^dig\b.*www\.shop\.lab'
     expect: 'shop\.lab\.?\s+10\.10\.0\.20'
@@ -70,6 +73,7 @@ target_connections:
     to: dns
     kind: command
     label: "Where does the mail go?"
+    ask: "Put a record type in front of the name to ask for something else. Ask for the `MX` of `shop.lab`."
     command: "dig +short MX shop.lab"
     match: '^dig\b.*MX'
     expect: 'mail\.shop\.lab'
@@ -78,6 +82,7 @@ target_connections:
     to: dns
     kind: command
     label: "Is there a note?"
+    ask: "Free notes are of the type `TXT`. Read the one of `shop.lab`."
     command: "dig +short TXT shop.lab"
     match: '^dig\b.*TXT'
     expect: 'hello from the shop'
@@ -86,6 +91,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask a particular server"
+    ask: "`@address` asks one particular server. Ask 10.10.0.53 for `shop.lab`."
     command: "dig @10.10.0.53 +short shop.lab"
     match: '^dig\b.*@10\.10\.0\.53'
     expect: '10\.10\.0\.20'
@@ -94,6 +100,7 @@ target_connections:
     to: dns
     kind: command
     label: "What does “doesn’t exist” look like?"
+    ask: "Ask for `nothing.lab`, *without* `+short`, and find the word after `status:`."
     command: "dig nothing.lab"
     match: '^dig\b.*nothing\.lab'
     expect: 'NXDOMAIN'

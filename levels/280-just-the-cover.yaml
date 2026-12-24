@@ -33,6 +33,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Only the cover"
+    ask: "Ask files-01 for the headers of `/holiday.txt`, without the content. How big is it, and what kind of file?"
     command: "curl -I http://files-01/holiday.txt"
     match: '^curl\b.*(-\w*I|--head).*holiday'
     expect: 'Content-Length: 1280'
@@ -41,6 +42,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Can it be fetched in pieces?"
+    ask: "Among those headers, find the one that says if it can be fetched in pieces: `accept-ranges`."
     command: "curl -I http://files-01/holiday.txt | grep -i accept-ranges"
     match: '^curl\b.*holiday.*grep'
     expect: 'Accept-Ranges: bytes'
@@ -49,6 +51,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Read just the first line"
+    ask: "Fetch only the bytes 0 to 19 of the file: `-r`."
     command: "curl -r 0-19 http://files-01/holiday.txt"
     match: '^curl\b.*(-r|--range|Range).*holiday'
     expect: '^Plum cake at the sea'
@@ -57,6 +60,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Does it even exist?"
+    ask: "Get only the status code of `/nothing.txt`, using headers alone."
     command: "curl -s -I -o /dev/null -w '%{http_code}\\n' http://files-01/nothing.txt"
     match: '^curl\b.*(-\w*I|--head).*nothing'
     expect: '404'
@@ -65,6 +69,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Now fetch it"
+    ask: "Download `/holiday.txt` to `/tmp/holiday.txt`, and count its bytes. Does it match the promise?"
     command: "curl -s -o /tmp/holiday.txt http://files-01/holiday.txt; wc -c /tmp/holiday.txt"
     match: '^curl\b.*holiday.*wc'
     expect: '1280'

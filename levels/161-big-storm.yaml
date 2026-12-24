@@ -67,6 +67,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ping the shop"
+    ask: "Send one ping to the shop, 10.30.0.30."
     command: "ping -c 1 10.30.0.30"
     match: '^ping\b.*10\.30\.0\.30'
     expect: 'exceeded|Time'
@@ -76,6 +77,7 @@ target_connections:
     to: gw-02
     kind: command
     label: "Find the crooked signpost"
+    ask: "Follow the packet to gw-02, and look at its routes. One of them is only for the shop."
     command: "ip route"
     match: '^ip\s+r'
     expect: '10\.30\.0\.30 via 10\.20\.0\.20'
@@ -85,6 +87,7 @@ target_connections:
     to: gw-02
     kind: command
     label: "Take it away"
+    ask: "Delete the route to 10.30.0.30/32."
     command: "sudo ip route del 10.30.0.30/32"
     match: 'ip\s+r\w*\s+del\w*\s+10\.30\.0\.30'
     go: ["ssh gw-01","ssh 10.20.0.30"]
@@ -94,6 +97,7 @@ target_connections:
     after: 3
     kind: command
     label: "Visit the shop"
+    ask: "Open the shop."
     command: "curl -m 3 http://10.30.0.30/"
     match: '^curl\b.*10\.30\.0\.30'
     fails: true
@@ -102,6 +106,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask nginx what’s wrong"
+    ask: "The machine answers now, but nobody's behind the door. On front-01, let `nginx` check its settings."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'emerg'
@@ -112,6 +117,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Repair and start"
+    ask: "A semicolon is missing after `timeout 2s`. Add it, test, and start `nginx`."
     command: "sudo sed -i 's/timeout 2s$/timeout 2s;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh 10.30.0.30"]
@@ -121,6 +127,7 @@ target_connections:
     after: 6
     kind: command
     label: "Visit the shop again"
+    ask: "Open the shop again."
     command: "curl -m 5 http://10.30.0.30/"
     match: '^curl\b.*10\.30\.0\.30'
     expect: '50[24]'
@@ -130,6 +137,7 @@ target_connections:
     after: 6
     kind: command
     label: "Correct the address"
+    ask: "The reception looks for the app at 10.30.0.14, but it lives at 10.30.0.41. Correct it, test, and reload."
     command: "sudo sed -i 's/10.30.0.14/10.30.0.41/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh 10.30.0.30"]
@@ -139,6 +147,7 @@ target_connections:
     after: 8
     kind: command
     label: "Visit the shop once more"
+    ask: "And again."
     command: "curl -m 5 http://10.30.0.30/"
     match: '^curl\b.*10\.30\.0\.30'
     expect: '403'
@@ -147,6 +156,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Read the guest list"
+    ask: "Now the app itself refuses. On app-01, look for `allow` in `/etc/nginx/conf.d/site.conf`."
     command: "grep allow /etc/nginx/conf.d/site.conf"
     match: '(grep|cat|less)\b.*site\.conf'
     expect: '10\.30\.0\.99'
@@ -156,15 +166,17 @@ target_connections:
     to: app-01
     kind: command
     label: "Correct it"
+    ask: "The reception is 10.30.0.30, not .99. Correct it, test, and reload."
     command: "sudo sed -i 's/allow 10.30.0.99/allow 10.30.0.30/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh 10.30.0.41"]
-    about: "The fourth."
+    about: "The fourth, and the last. Each repair only made the next fault visible."
   - from: laptop
     to: front-01
     after: 11
     kind: command
     label: "Enter the shop"
+    ask: "Open the shop."
     command: "curl http://10.30.0.30/"
     match: '^curl\b.*10\.30\.0\.30'
     expect: 'open again'

@@ -1,0 +1,114 @@
+id: 441-shipping-containers
+title: "Shipping containers"
+topic: "container ports, publishing 8081:80"
+skills: [ports, routing]
+proves: "Explains and builds port publishing like a container host does"
+brief: >
+  `docker run -p 8081:80`: everybody copies it, few can say what it does. On ship-01, there are three small machines in boxes. Inside, each believes that port 80 belongs to it alone. And it's right.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: boxes, name: boxes, subnet: 10.30.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: ship-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, boxes: 10.30.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    nat: [{ port: 8081, to: tea-01, to_port: 80 }, { port: 8082, to: cake-01, to_port: 80 }]
+  - id: tea-01
+    kind: server
+    user: dev
+    networks: { boxes: 10.30.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+  - id: cake-01
+    kind: server
+    user: dev
+    networks: { boxes: 10.30.0.32 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+  - id: jam-01
+    kind: server
+    user: dev
+    networks: { boxes: 10.30.0.33 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { default: 10.30.0.20 }
+
+target_connections:
+  - from: laptop
+    to: ship-01
+    port: 8081
+    kind: command
+    label: "The first box"
+    ask: "From the laptop, fetch the page on port 8081 of ship-01."
+    command: "curl -s http://ship-01:8081/"
+    match: '^curl\b.*ship-01:8081'
+    expect: 'tea-01'
+    about: "Hello from tea-01. \"Served on port 80\", it says. You asked for 8081."
+  - from: laptop
+    to: ship-01
+    port: 8082
+    kind: command
+    label: "The second box"
+    ask: "And port 8082."
+    command: "curl -s http://ship-01:8082/"
+    match: '^curl\b.*ship-01:8082'
+    expect: 'cake-01'
+    about: "cake-01, on port 80 as well. Two programs on the same port? Yes: in two boxes, each with an address of its own."
+  - from: ship-01
+    to: ship-01
+    kind: command
+    label: "Who listens on 8081?"
+    ask: "On ship-01, list the listening TCP ports."
+    command: "ss -tln"
+    match: '^ss\b.*l'
+    expect: ':22\b'
+    about: "Neither 8081 nor 8082! No program on ship-01 is waiting there. (On a real Docker computer, you may see a helper called `docker-proxy`.)"
+  - from: ship-01
+    to: ship-01
+    kind: command
+    label: "Find the trick"
+    ask: "Look at the `nat` table of ship-01: list the chain `PREROUTING`, with numbers."
+    command: "sudo iptables -t nat -L PREROUTING -n"
+    match: 'iptables\b.*nat'
+    expect: 'dpt:8081.*10\.30\.0\.31:80'
+    about: "`DNAT`: before anybody even looks at the packet, its destination is rewritten to a box. That's what `-p 8081:80` does: outside, then inside."
+  - from: laptop
+    to: ship-01
+    port: 8083
+    kind: command
+    label: "The third box has no door"
+    ask: "There's a jam-01 on board, too. From the laptop, try port 8083."
+    command: "curl -m 3 http://ship-01:8083/"
+    match: '^curl\b.*ship-01:8083'
+    fails: true
+    about: "It's running, but nobody published it. From outside, it doesn't exist. That's a good thing for a database."
+  - from: ship-01
+    to: ship-01
+    kind: command
+    label: "Publish it"
+    ask: "On ship-01, add a rule to `PREROUTING` in the `nat` table: TCP to port 8083 gets the new destination 10.30.0.33:80 (`-j DNAT --to-destination`)."
+    command: "sudo iptables -t nat -A PREROUTING -p tcp --dport 8083 -j DNAT --to-destination 10.30.0.33:80"
+    match: 'iptables\b.*8083.*10\.30\.0\.33'
+    about: "You've just done `-p 8083:80` by hand."
+  - from: laptop
+    to: ship-01
+    after: 6
+    port: 8083
+    kind: command
+    label: "Jam for everybody"
+    ask: "Fetch port 8083 again."
+    command: "curl -m 3 -s http://ship-01:8083/"
+    match: '^curl\b.*ship-01:8083'
+    expect: 'jam-01'
+    about: "Hello from jam-01. A last warning: these rules come *before* your ordinary firewall. Many people have \"blocked\" a port and published it with Docker at the same time."

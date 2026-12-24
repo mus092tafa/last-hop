@@ -38,6 +38,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at a picture"
+    ask: "Fetch `/pictures/tea.txt` from web-01."
     command: "curl http://web-01/pictures/tea.txt"
     match: '^curl\b.*tea\.txt'
     expect: 'picture of tea'
@@ -46,6 +47,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Leave out the name"
+    ask: "Now only the folder: `/pictures/`."
     command: "curl http://web-01/pictures/"
     match: '^curl\b.*pictures/(\s|$)'
     expect: 'Index of[\s\S]*salaries'
@@ -54,6 +56,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open it"
+    ask: "There's a file in it that isn't a picture. Open it."
     command: "curl http://web-01/pictures/salaries-2026.txt"
     match: '^curl\b.*salaries'
     expect: '3900'
@@ -62,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close the drawer"
+    ask: "In `/etc/nginx/conf.d/site.conf`, turn `autoindex` off. Test and reload."
     command: "sudo sed -i 's/autoindex on;/autoindex off;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "It's off by default. Somebody once switched it on for a test."
@@ -70,15 +74,17 @@ target_connections:
     after: 4
     kind: command
     label: "Look at the folder again"
+    ask: "Fetch the folder again."
     command: "curl http://web-01/pictures/"
     match: '^curl\b.*pictures/(\s|$)'
     expect: '403'
-    about: "403."
+    about: "403. The pictures are still there for whoever knows their names. Only the list is gone."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "Is the salary list safe now?"
+    ask: "And the salary list, for somebody who remembers its name?"
     command: "curl http://web-01/pictures/salaries-2026.txt"
     match: '^curl\b.*salaries'
     expect: '3900'
@@ -87,6 +93,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take it out"
+    ask: "Delete that file from `/var/www/shop/pictures/`."
     command: "sudo rm /var/www/shop/pictures/salaries-2026.txt"
     match: '(rm|mv)\b.*salaries'
     about: "What isn't for everybody doesn't belong in a web folder."
@@ -95,6 +102,7 @@ target_connections:
     after: 7
     kind: command
     label: "Check"
+    ask: "Try it once more."
     command: "curl http://web-01/pictures/salaries-2026.txt"
     match: '^curl\b.*salaries'
     expect: '404'

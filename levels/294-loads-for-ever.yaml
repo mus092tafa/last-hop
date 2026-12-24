@@ -51,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Only the first step"
+    ask: "Fetch `http://shop.lab/` with headers, but don't follow the sign."
     command: "curl -i -m 3 http://shop.lab/"
     match: '^curl\b(?!.*-\w*L).*http://shop\.lab'
     expect: 'Location: https://shop\.lab'
@@ -59,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Both steps, as a browser"
+    ask: "Now follow it (`-L`), as a browser would."
     command: "curl -L -m 3 http://shop.lab/"
     match: '^curl\b.*-\w*L.*shop\.lab'
     fails: true
@@ -67,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Compare the two ports"
+    ask: "Compare the ports 80 and 443 of shop.lab with a scan."
     command: "nmap -p 80,443 shop.lab"
     match: '^nmap\b.*shop\.lab'
     expect: '443/tcp\s+filtered'
@@ -75,6 +78,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open it"
+    ask: "On web-01, delete the first rule of `INPUT`."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
     about: "Whoever switched on HTTPS only thought of nginx."
@@ -83,6 +87,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Follow the sign again. (The certificate is our own, so use `-k`.)"
     command: "curl -k -L -m 3 http://shop.lab/"
     match: '^curl\b.*-\w*L.*shop\.lab'
     expect: 'The shop'

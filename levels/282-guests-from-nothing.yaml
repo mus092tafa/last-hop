@@ -47,6 +47,7 @@ target_connections:
     to: files-01
     kind: command
     label: "What can a guest see today?"
+    ask: "From guest-01, try the office: `http://10.10.0.30/`."
     command: "curl -m 3 http://10.10.0.30/"
     match: '^curl\b.*10\.10\.0\.30'
     expect: 'Hello from files-01'
@@ -56,6 +57,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Nobody passes, to begin with"
+    ask: "On gw-01, set the policy of `FORWARD` to `DROP`."
     command: "sudo iptables -P FORWARD DROP"
     match: 'iptables\b.*-P\s+FORWARD\s+DROP'
     about: "First everything closed, and then only open what's wanted."
@@ -63,6 +65,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Answers may come back"
+    ask: "Let packets of existing connections pass."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
     match: 'iptables\b.*FORWARD.*ESTABLISHED.*ACCEPT'
     about: "Otherwise you could ask, and never hear anything."
@@ -70,6 +73,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Guests may go out"
+    ask: "Accept what goes from the guests, 10.20.0.0/24, to the internet, 10.30.0.0/24."
     command: "sudo iptables -A FORWARD -s 10.20.0.0/24 -d 10.30.0.0/24 -j ACCEPT"
     match: 'iptables\b.*FORWARD.*10\.20\.0\.0/24.*ACCEPT'
     about: "*Only* to the internet side."
@@ -77,6 +81,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "And under our address"
+    ask: "The internet doesn't know the guests' addresses. Hide them behind the router: `MASQUERADE` in `POSTROUTING` of the `nat` table."
     command: "sudo iptables -t nat -A POSTROUTING -s 10.20.0.0/24 -d 10.30.0.0/24 -j MASQUERADE"
     match: 'iptables\b.*POSTROUTING.*MASQUERADE'
     about: "The internet doesn't know 10.20.0.0/24, and couldn't answer."
@@ -85,16 +90,18 @@ target_connections:
     after: 5
     kind: command
     label: "A guest surfs"
+    ask: "From guest-01, visit `http://10.30.0.80/`."
     command: "curl -m 3 http://10.30.0.80/"
     match: '^curl\b.*10\.30\.0\.80'
     expect: 'Hello from world-01'
     go: ["ssh gw-01","ssh 10.20.0.50"]
-    about: "Works."
+    about: "It works. For world-01, the visitor's name is gw-01: it never learns about your guests' addresses."
   - from: guest-01
     to: files-01
     after: 5
     kind: command
     label: "A guest snoops"
+    ask: "And the office?"
     command: "curl -m 3 http://10.10.0.30/"
     match: '^curl\b.*10\.10\.0\.30'
     fails: true

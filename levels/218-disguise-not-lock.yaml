@@ -29,6 +29,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take off the disguise"
+    ask: "Turn `Ymx1ZS10ZWEtcG90` back with `base64 -d`. Did you need a key?"
     command: "printf Ymx1ZS10ZWEtcG90 | base64 -d"
     match: 'Ymx1ZS10ZWEtcG90.*base64\s+(-d|--decode)'
     expect: 'blue-tea-pot'
@@ -37,6 +38,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take a fingerprint"
+    ask: "Make the `sha256sum` of `blue-tea-pot`. Can you turn *that* back?"
     command: "printf blue-tea-pot | sha256sum"
     match: 'blue-tea-pot.*sha256sum'
     expect: '^a3918f6c7d738038116951a03a41b5509d666e7af503855b5fff360d926df8e1'
@@ -45,6 +47,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Lock it"
+    ask: "Lock `/srv/note.txt` with `openssl enc` (`-aes-256-cbc -pbkdf2`) and the password `long-key` (`-k`), into `/tmp/note.enc`."
     command: "openssl enc -aes-256-cbc -pbkdf2 -k long-key -in /srv/note.txt -out /tmp/note.enc"
     match: 'openssl\s+enc\b(?!.*\s-d\b).*note'
     about: "Back again, but only with the key. This is *encryption*."
@@ -53,6 +56,7 @@ target_connections:
     after: 3
     kind: command
     label: "Unlock it"
+    ask: "Unlock `/tmp/note.enc` with the same password."
     command: "openssl enc -d -aes-256-cbc -pbkdf2 -k long-key -in /tmp/note.enc"
     match: 'openssl\s+enc\b.*-d\b.*note'
     expect: 'blue pot'
@@ -61,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Which one does the shop need for its database password?"
+    ask: "A disguise, a fingerprint or a lock? Look for `password` in `/srv/config.txt`, and think about who has to read it."
     command: "grep password /srv/config.txt"
     match: 'grep\b.*password.*config\.txt'
     expect: 'db_password'
@@ -69,6 +74,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Do it"
+    ask: "The best help here is a file that only its owner can read: `chmod 600` on `/srv/config.txt`. Show its rights."
     command: "sudo chmod 600 /srv/config.txt; ls -l /srv/config.txt"
     match: 'chmod\s+(0?[46]00|go-\S+)\s.*config\.txt'
     expect: '-r[w-]-------'

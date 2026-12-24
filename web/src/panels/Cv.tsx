@@ -112,7 +112,7 @@ export function Cv({ roadmap, progress, onSave, onRoadmap, onClose }: {
           )}
 
           <footer>
-            Based on {sum.finished} of {sum.levels} hands-on levels ({sum.points} of {sum.max} points) in Netgame, a networking practice game.
+            Based on {sum.finished} of {sum.levels} hands-on levels ({sum.points} of {sum.max} points) in Last Hop, a networking practice game.
             Skill scores average all levels that train the skill. This is a record of practice, not a certification.
           </footer>
         </article>

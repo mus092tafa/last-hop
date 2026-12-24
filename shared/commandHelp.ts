@@ -218,13 +218,20 @@ const TOOLS: Record<string, Tool> = {
     args: (args) => args.map((a, i) => `${i ? 'where the copy goes' : 'the file to copy'}${a.includes(':') ? ` (on ${a.split(':')[0]})` : ' (on this machine)'}.`),
   },
   chmod: { summary: 'chmod changes who may read, write or start a file.', opts: {}, args: (args) => args.map((a, i) => (i ? 'the file.' : `${a}: one digit each for the owner, the group and everybody else. 4 is read, 2 is write, 1 is start.`)) },
+  sshd: { summary: 'sshd is the server side of SSH.', opts: { '-T': { help: () => 'print every setting that is in force.' }, '-t': { help: () => 'check the settings for mistakes.' } }, args: () => [] },
+  base64: { summary: 'base64 writes any data with 64 harmless characters. It is a disguise, not a lock: everybody can turn it back.', opts: { '-d': { help: () => 'turn it back into the original.' }, '-w': { value: 'width', help: (v) => (v === '0' ? 'everything in one line.' : `a new line after ${v} characters.`) } }, args: (args) => args.map((a) => `the file ${a}.`) },
+  'ssh-keyscan': {
+    summary: 'ssh-keyscan asks a machine for its public host key: the face by which SSH recognises a server.',
+    opts: { '-t': { value: 'type', help: (v) => `only keys of the kind ${v}.` } },
+    args: (args) => args.map(() => 'the machine to ask.'),
+  },
   'ssh-keygen': {
     summary: 'ssh-keygen makes a pair of SSH keys: a private one that stays with you, and a public one (.pub) for the servers.',
     opts: {
       '-t': { value: 'type', help: (v) => `the kind of key. ${v} is modern and short.` }, '-f': { value: 'file', help: (v) => `the file of the private key (${v}).` }, '-C': { value: 'comment', help: (v) => `a name to recognise it by (${v}).` },
-      '-N': { value: 'password', help: () => "the password for the key file. '' means none." }, '-q': { help: () => 'quiet.' }, '-l': { help: () => 'show the fingerprint of a key.' },
+      '-N': { value: 'password', help: () => "the password for the key file. '' means none." }, '-q': { help: () => 'quiet.' }, '-l': { help: () => 'show the fingerprint of a key.' }, '-R': { value: 'name', help: (v) => `forget the known key of ${v}.` },
     },
-    args: (args) => args.map(() => 'an argument for ssh-keygen.'),
+    args: (args) => args.map((a) => (a.includes('/') ? `the file ${a}.` : 'an argument for ssh-keygen.')),
   },
   diff: { summary: "diff compares two files and prints the lines that aren't equal. `<` is from the first file, `>` from the second. It prints nothing when they are the same.", opts: {}, args: (args) => args.map((_, i) => (i ? 'the second file.' : 'the first file.')) },
   mkdir: { summary: 'mkdir makes a folder.', opts: { '-p': { help: () => "also make the folders above it, and don't complain if it exists." } }, args: (args) => args.map((a) => `the new folder ${a}.`) },
@@ -282,6 +289,9 @@ const TOOLS: Record<string, Tool> = {
       '-hmac': { value: 'key', help: (v) => `mix the secret key (${v}) into the sum. Without the key, nobody can make the same one.` },
       '-noout': { help: () => "don't print the certificate's code itself." },
       '-dates': { help: () => 'print from when until when it is valid.' },
+      '-checkend': { value: 'seconds', help: (v) => `will it still be valid in ${v} seconds?` },
+      '-CAfile': { value: 'file', help: (v) => `the authorities that you trust (${v}).` },
+      '-untrusted': { value: 'file', help: (v) => `certificates in between, that may help to build the chain (${v}).` },
       '-enddate': { help: () => 'print the last day it is valid.' },
     },
     args: (args) => args.map((a) => (a === 'x509' ? 'read a certificate (X.509 is the name of the format).' : a === 's_client' ? 'act as a TLS client.' : a === 'req' ? 'make a request for a certificate (or, with -x509, a finished one).' : a === 'rand' ? 'random numbers.' : a === 'genpkey' ? 'make a new secret key.' : a === 'enc' ? 'encrypt or decrypt a file.' : a === 'pkey' ? 'read a private key.' : a === 'dgst' ? 'digest: make a short sum of the text.' : 'an argument for openssl.')),
@@ -303,7 +313,7 @@ const TOOLS: Record<string, Tool> = {
   cat: { summary: 'cat prints a file.', opts: {}, args: (args) => args.map(() => 'the file to print.') },
   cp: { summary: 'cp copies a file.', opts: {}, args: (args) => args.map((_, i) => (i ? 'where the copy goes. An existing file is replaced.' : 'the file to copy.')) },
   mv: { summary: 'mv moves a file, or gives it another name.', opts: {}, args: (args) => args.map((_, i) => (i ? 'its new place.' : 'the file to move.')) },
-  wc: { summary: 'wc counts lines, words and letters.', opts: { '-l': { help: () => 'count only the lines.' } }, args: (args) => args.map((a) => `the file to count (${a}).`) },
+  wc: { summary: 'wc counts lines, words and letters.', opts: { '-l': { help: () => 'count only the lines.' }, '-w': { help: () => 'count only the words.' }, '-c': { help: () => 'count only the bytes.' } }, args: (args) => args.map((a) => `the file to count (${a}).`) },
   rm: { summary: 'rm deletes a file. There is no way back.', opts: { '-r': { help: () => 'a folder, with everything in it.' }, '-f': { help: () => 'ask nothing, and accept it if the file is already gone.' } }, args: (args) => args.map(() => 'the file to delete.') },
   ls: { summary: 'ls lists the files in a folder.', opts: { '-l': { help: () => 'long: with owner, size and date.' } }, args: (args) => args.map(() => 'the folder.') },
   tail: {
@@ -483,6 +493,9 @@ export function explainCommand(line: string): CommandHelp | null {
   const pause = line.match(/^\s*sleep\s+(\d+)\s*;\s*(.+)$/);
   const after = pause && explainCommand(pause[2]);
   if (after) return { ...after, parts: [{ text: `sleep ${pause[1]};`, meaning: `wait ${pause[1]} second${pause[1] === '1' ? '' : 's'}. After the \`;\` comes the next command.` }, ...after.parts] };
+  const loop = line.match(/^\s*for\s+(\w+)\s+in\s+(.+?)\s*;\s*do\s+(.+?)\s*;?\s*done\b/);
+  const body = loop && explainCommand(loop[3]);
+  if (body) return { ...body, parts: [{ text: `for ${loop[1]} in ${loop[2]}; do`, meaning: `a loop: do the following once for each of these. Inside, \`$${loop[1]}\` is the one whose turn it is.` }, ...body.parts, { text: 'done', meaning: 'the end of the loop.' }] };
   const w = words(line.trim());
   const parts: CommandPart[] = [];
   while (w.length && (w[0] === 'sudo' || /^\w+=/.test(w[0]))) {

@@ -31,6 +31,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try it from here"
+    ask: "Fetch the page of 10.10.0.20 from your laptop."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     fails: true
@@ -39,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try it from Kim’s desk"
+    ask: "Now from Kim's desk, desk-02."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     expect: 'Hello from web-01'
@@ -47,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Is it the machine, or the port?"
+    ask: "Is the machine unreachable for you, or only the website? Send it one ping."
     command: "ping -c 1 10.10.0.20"
     match: '^ping\b.*(10\.10\.0\.20|web-01)'
     expect: '1 received'
@@ -55,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the rules"
+    ask: "On web-01, print the rules of the chain `INPUT` (`-S`)."
     command: "sudo iptables -S INPUT"
     match: 'iptables\b.*-\w*[LS]\b'
     expect: '10\.10\.0\.10'
@@ -63,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take out only this one"
+    ask: "Delete exactly that rule, and leave the others alone."
     command: "sudo iptables -D INPUT -s 10.10.0.10 -p tcp --dport 80 -j DROP"
     match: 'iptables\b.*(-D|-F)'
     about: "One rule, not all of them."
@@ -71,6 +76,7 @@ target_connections:
     after: 5
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the page again."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     expect: 'Hello from web-01'

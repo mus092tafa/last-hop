@@ -80,14 +80,16 @@ target_connections:
     to: front-01
     kind: command
     label: "Visit four times"
+    ask: "Fetch `/?n=[1-4]` from front-01. Who answers?"
     command: "curl -s 'http://front-01/?n=[1-4]'"
     match: '^curl\b.*front-01.*\[1-\d\]'
     expect: '(app-01[\s\S]*){4}'
-    about: "Always app-01. app-02 is bored."
+    about: "Always app-01. app-02 stands beside it, healthy and bored."
   - from: front-01
     to: front-01
     kind: command
     label: "Read the list"
+    ask: "On front-01, read `/etc/nginx/conf.d/site.conf`, and find `upstream`: the list of servers."
     command: "cat /etc/nginx/conf.d/site.conf"
     match: '(cat|less|grep|head)\b.*site\.conf'
     expect: 'upstream shop'
@@ -96,6 +98,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Add two more"
+    ask: "Add 10.20.0.32 to the list, and 10.20.0.33 as a `backup`."
     command: "sudo sed -i 's/server 10.20.0.31;/& server 10.20.0.32; server 10.20.0.33 backup;/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "app-02 works from now on. The old app-03 is only the `backup`, for bad days."
@@ -104,13 +107,15 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "The list is new, and no visitor noticed the change."
   - from: laptop
     to: front-01
     kind: command
     label: "Visit four times again"
+    ask: "Visit four times again."
     command: "curl -s 'http://front-01/?n=[1-4]'"
     match: '^curl\b.*front-01.*\[1-\d\]'
     expect: '^(?![\s\S]*app-03)(?=[\s\S]*app-01)[\s\S]*app-02'
@@ -119,6 +124,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Lose one"
+    ask: "On app-01, stop `nginx`."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -128,6 +134,7 @@ target_connections:
     after: 6
     kind: command
     label: "Notice nothing"
+    ask: "Visit four times. Did anybody notice?"
     command: "curl -s 'http://front-01/?n=[1-4]'"
     match: '^curl\b.*front-01.*\[1-\d\]'
     expect: '^(?![\s\S]*(app-01|502))[\s\S]*app-02'
@@ -137,14 +144,16 @@ target_connections:
     after: 7
     kind: command
     label: "Lose the other one, too"
+    ask: "On app-02, stop `nginx` as well."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-02"]
-    about: "A very bad day."
+    about: "A very bad day. Two of two are gone, and only the old backup is left."
   - from: laptop
     to: front-01
     kind: command
     label: "Meet the old machine"
+    ask: "Visit once more."
     command: "curl -s http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'old machine'

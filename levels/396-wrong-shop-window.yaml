@@ -50,14 +50,16 @@ target_connections:
     to: web-01
     kind: command
     label: "See it for yourself"
+    ask: "Open `http://tea.lab/`."
     command: "curl http://tea.lab/"
     match: '^curl\b.*tea\.lab'
     expect: 'Cake shop'
-    about: "Cake shop. Really."
+    about: "Cake shop, really. If no `server_name` fits, nginx takes the first site it knows."
   - from: laptop
     to: dns
     kind: command
     label: "Is the name wrong?"
+    ask: "Which address does DNS give for `tea.lab`?"
     command: "dig +short tea.lab"
     match: '^dig\b.*tea\.lab'
     expect: '10\.10\.0\.20'
@@ -66,6 +68,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Which names does the server know?"
+    ask: "The address is right. On web-01, look for `server_name` in the settings, and read letter by letter."
     command: "grep server_name /etc/nginx/conf.d/site.conf"
     match: 'server_name.*site\.conf|(cat|less)\b.*site\.conf'
     expect: 'tee\.lab'
@@ -74,14 +77,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Correct it"
+    ask: "Correct the name. Test and reload."
     command: "sudo sed -i 's/tee.lab/tea.lab/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
-    about: "One letter."
+    about: "One letter. nginx can't know that \"tee\" was meant to be \"tea\", so there was no error message."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Open both shops, `tea.lab` and `cake.lab`."
     command: "curl http://tea.lab/; curl http://cake.lab/"
     match: '^curl\b.*tea\.lab.*cake\.lab'
     expect: 'Tea shop\s+Cake shop'

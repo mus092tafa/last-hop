@@ -38,6 +38,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Read the notebook"
+    ask: "Read the firewall's notebook, `/srv/notebook.txt`. How long has your line been silent?"
     command: "cat /srv/notebook.txt"
     match: '(cat|less|grep)\b.*notebook\.txt'
     expect: 'unknown, dropped'
@@ -46,6 +47,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "How patient is it?"
+    ask: "How long does it remember a silent connection? See `/srv/limits.txt`."
     command: "cat /srv/limits.txt"
     match: '(cat|less|grep)\b.*limits\.txt'
     expect: '3600'
@@ -54,6 +56,7 @@ target_connections:
     to: laptop
     kind: command
     label: "When does Linux itself notice?"
+    ask: "Linux checks quiet connections too. After how many seconds? Read `/proc/sys/net/ipv4/tcp_keepalive_time`."
     command: "cat /proc/sys/net/ipv4/tcp_keepalive_time"
     match: '(cat|sysctl)\b.*tcp_keepalive_time'
     expect: '7200'
@@ -62,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Clear your throat now and then"
+    ask: "Run `hostname` on web-01 through SSH, with the option `ServerAliveInterval=60` (`-o`)."
     command: "ssh -o ServerAliveInterval=60 web-01 hostname"
     match: '^ssh\b.*ServerAliveInterval=\d+.*web-01'
     expect: 'web-01'
@@ -70,6 +74,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Make it a habit"
+    ask: "Put it into `~/.ssh/config` for every host: a line `Host *`, and below it `ServerAliveInterval 60`. Show the last line."
     command: "printf 'Host *\\n    ServerAliveInterval 60\\n' >> ~/.ssh/config; tail -n 1 ~/.ssh/config"
     match: '\.ssh/config'
     expect: 'ServerAliveInterval 60'
@@ -78,6 +83,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Does it cost much?"
+    ask: "One small packet every 60 seconds. How many is that in an hour?"
     command: "echo $((3600 / 60)) small packets per hour"
     match: 'echo\b.*3600\s*/\s*60'
     expect: '^60\b'

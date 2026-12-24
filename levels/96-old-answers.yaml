@@ -45,6 +45,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look at the number"
+    ask: "Look up `shop.lab` with the full output, and find the seconds the answer may be kept."
     command: "dig shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: 'shop\.lab\.\s+3600\s+IN\s+A'
@@ -53,6 +54,7 @@ target_connections:
     to: dns
     kind: command
     label: "Lower it the day before"
+    ask: "In `/etc/dnsmasq.conf` on the DNS server, change 3600 to 60 on the `shop.lab` line, and restart `dnsmasq`."
     command: "sudo sed -i '/shop.lab/s/,3600/,60/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "Don't change the address yet, only the number. Then wait for an hour, the *old* number, until everybody has the new one."
@@ -60,6 +62,7 @@ target_connections:
     to: dns
     kind: command
     label: "Check the number"
+    ask: "Look at that number again."
     command: "dig shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: 'shop\.lab\.\s+60\s+IN\s+A\s+10\.10\.0\.20'
@@ -69,6 +72,7 @@ target_connections:
     after: 3
     kind: command
     label: "Move"
+    ask: "Tonight's the night: change the address of `shop.lab` from 10.10.0.20 to 10.10.0.30, and restart `dnsmasq`."
     command: "sudo sed -i '/shop.lab/s/10.10.0.20/10.10.0.30/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "This evening. After one minute, everybody goes to the new place."
@@ -76,6 +80,7 @@ target_connections:
     to: web-02
     kind: command
     label: "Visit the new place"
+    ask: "Visit `http://shop.lab/`."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'Hello from web-02'
@@ -84,6 +89,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the old place"
+    ask: "Some people still have the old answer. Visit 10.10.0.20: is somebody still serving them?"
     command: "curl http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     expect: 'Hello from web-01'
@@ -93,6 +99,7 @@ target_connections:
     after: 5
     kind: command
     label: "Raise the number again"
+    ask: "All done? Set the 60 back to 3600, and restart `dnsmasq`."
     command: "sudo sed -i '/shop.lab/s/,60$/,3600/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "A short TTL means more questions and slower visits. Use it for the move, then go back."
@@ -100,6 +107,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look at the result"
+    ask: "Check the final result with `dig`."
     command: "dig shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: 'shop\.lab\.\s+3600\s+IN\s+A\s+10\.10\.0\.30'

@@ -49,6 +49,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Ping the archive"
+    ask: "Send one ping to the archive, 10.30.0.30. Read the message."
     command: "ping -c 1 10.30.0.30"
     match: '^ping\b.*10\.30\.0\.30'
     expect: 'exceeded|Time'
@@ -58,6 +59,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Watch it"
+    ask: "Watch the way with `traceroute`: only numbers, one probe per step (`-q 1`), at most 8 steps (`-m 8`)."
     command: "traceroute -n -q 1 -m 8 10.30.0.30"
     match: '^traceroute\b.*10\.30\.0\.30'
     expect: '10\.20\.0\.30[\s\S]*10\.20\.0\.30'
@@ -66,6 +68,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Ask the first router"
+    ask: "Ask gw-01 where it would send a packet for 10.30.0.30."
     command: "ip route get 10.30.0.30"
     match: '^ip\s+r\w*\s+(get\s+10\.30|show|$)|^ip\s+r\w*$'
     expect: '10\.20\.0\.30'
@@ -74,6 +77,7 @@ target_connections:
     to: gw-02
     kind: command
     label: "Ask the second router"
+    ask: "Ask gw-02 the same thing."
     command: "ip route get 10.30.0.30"
     match: '^ip\s+r\w*\s+get\s+10\.30'
     expect: 'via 10\.20\.0\.20'
@@ -83,6 +87,7 @@ target_connections:
     to: gw-02
     kind: command
     label: "Turn the signpost"
+    ask: "On gw-02, the network 10.30.0.0/24 is really behind 10.40.0.30. Replace the wrong way."
     command: "sudo ip route replace 10.30.0.0/24 via 10.40.0.30"
     match: 'ip\s+r\w*\s+(replace|change|add)\s+10\.30\.0\.0/24\s+via\s+10\.40\.0\.30'
     go: ["ssh gw-01","ssh 10.20.0.30"]
@@ -92,6 +97,7 @@ target_connections:
     after: 5
     kind: command
     label: "Look at the way now"
+    ask: "Look at the way to the archive again."
     command: "traceroute -n -q 1 -m 8 10.30.0.30"
     match: '^traceroute\b.*10\.30\.0\.30'
     expect: '10\.40\.0\.30[\s\S]*\s10\.30\.0\.30\s+\d'
@@ -100,6 +106,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Visit it"
+    ask: "Fetch its page."
     command: "curl -m 3 http://10.30.0.30/"
     match: '^curl\b.*10\.30\.0\.30'
     expect: 'Hello from files-01'

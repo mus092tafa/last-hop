@@ -30,6 +30,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "Compare the first two"
+    ask: "Read `/srv/one.txt` and `/srv/two.txt`. The numbers count each person's changes. Is one of the lists simply newer?"
     command: "cat /srv/one.txt /srv/two.txt"
     match: 'one\.txt.*two\.txt'
     expect: 'sam=1[\s\S]*sam=2'
@@ -38,6 +39,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "Now two and three"
+    ask: "Now `/srv/two.txt` and `/srv/three.txt`. Does either one know everything the other knows?"
     command: "cat /srv/two.txt /srv/three.txt"
     match: 'two\.txt.*three\.txt'
     expect: 'kim=2 sam=2[\s\S]*kim=3 sam=1'
@@ -47,6 +49,7 @@ target_connections:
     after: 2
     kind: command
     label: "The lazy solution"
+    ask: "\"The last one wins\": print the last line of `/srv/three.txt`. What would get lost?"
     command: "tail -n 1 /srv/three.txt"
     match: '^(tail|head|cat)\b.*\s/srv/three\.txt\s*$'
     expect: '^kim=3'
@@ -55,6 +58,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "The kind solution"
+    ask: "Join both: write `kim=3 sam=2 bread milk tea cake` into `/srv/four.txt`."
     command: "echo 'kim=3 sam=2 bread milk tea cake' | sudo tee /srv/four.txt"
     match: '(echo|printf|tee)\b.*four\.txt'
     expect: 'kim=3 sam=2.*tea.*cake'
@@ -63,6 +67,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "When can’t a computer do that?"
+    ask: "Two items can stand side by side. Two prices can't. Write `price 5 or price 7: ask a human` into `/tmp/ask.txt`."
     command: "echo 'price 5 or price 7: ask a human' | tee /tmp/ask.txt"
     match: '(echo|printf|tee)\b.*ask'
     expect: 'human'

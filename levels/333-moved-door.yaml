@@ -24,6 +24,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try it"
+    ask: "Run `hostname` on web-01 through SSH, on port 22."
     command: "ssh -p 22 web-01 hostname"
     match: '^ssh\b.*web-01'
     fails: true
@@ -32,6 +33,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look for other doors"
+    ask: "Scan the ports 22, 80, 443, 2022 and 2222."
     command: "nmap -p 22,80,443,2022,2222 web-01"
     match: '^nmap\b.*web-01'
     expect: '2222/tcp\s+open'
@@ -40,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who lives there?"
+    ask: "Try the open one with SSH (`-p`)."
     command: "ssh -p 2222 web-01 hostname"
     match: '^ssh\b.*-p\s*2222.*web-01'
     expect: 'web-01'
@@ -48,6 +51,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write it down for all time"
+    ask: "Write it into `~/.ssh/config`: `Host web-01`, with `Port 2222`. Show the last line."
     command: "printf 'Host web-01\\n    Port 2222\\n' >> ~/.ssh/config; tail -n 1 ~/.ssh/config"
     match: '\.ssh/config'
     expect: 'Port 2222'
@@ -57,6 +61,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Run `hostname` on web-01, without any extras."
     command: "ssh web-01 hostname"
     match: '^ssh\s+(\w+@)?web-01\s+hostname'
     expect: 'web-01'

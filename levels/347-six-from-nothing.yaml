@@ -45,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What’s open on the new side already?"
+    ask: "web-01 is already reachable at `fd00:10::20`. Knock on port 22 there."
     command: "nc -zv -w 3 fd00:10::20 22"
     match: '^nc\b.*fd00:10::20\s+22'
     expect: 'succeeded|open'
@@ -53,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The guard"
+    ask: "First the guard: with `ip6tables`, drop TCP port 22 for everybody who's *not* `fd00:10::10`."
     command: "sudo ip6tables -A INPUT -p tcp --dport 22 ! -s fd00:10::10 -j DROP"
     match: 'ip6tables\b.*INPUT.*(DROP|REJECT)'
     about: "`ip6tables`: a list of its own. SSH only for you."
@@ -60,14 +62,16 @@ target_connections:
     to: web-01
     kind: command
     label: "The door"
+    ask: "Then the door: after `listen 80;`, add `listen [::]:80;`. Test, and restart `nginx`."
     command: "sudo sed -i 's/listen 80;/listen 80; listen [::]:80;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
-    about: "For both worlds."
+    about: "`[::]` means every IPv6 address of this machine, as `0.0.0.0` does for IPv4."
   - from: laptop
     to: web-01
     after: 3
     kind: command
     label: "Test it before anybody hears of it"
+    ask: "Fetch the page from the new address."
     command: "curl -m 3 http://[fd00:10::20]/"
     match: '^curl\b.*\[fd00:10::20\]'
     expect: 'both worlds'
@@ -76,6 +80,7 @@ target_connections:
     to: dns
     kind: command
     label: "And only now the phone book"
+    ask: "It works, so now announce it: on the DNS server, add `host-record=site.lab,fd00:10::20`, and restart `dnsmasq`."
     command: "echo 'host-record=site.lab,fd00:10::20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "If you enter the address *first*, visitors arrive before the door's open."
@@ -84,6 +89,7 @@ target_connections:
     after: 5
     kind: command
     label: "Be a visitor"
+    ask: "Fetch `http://site.lab/` with IPv6 only."
     command: "curl -6 -m 4 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     expect: 'both worlds'

@@ -34,6 +34,7 @@ target_connections:
     to: news-01
     kind: command
     label: "Look inside the mail"
+    ask: "Read the mail as text: `/srv/mail.html` on news-01. Which address does the picture have?"
     command: "cat /srv/mail.html"
     match: '(cat|grep|less)\b.*mail\.html'
     expect: 'reader=alex'
@@ -42,6 +43,7 @@ target_connections:
     to: news-01
     kind: command
     label: "Open the mail"
+    ask: "Load the picture as Alex's phone would: `/dot.gif?reader=alex&mail=may` on news-01, with the browser name `Phone Mail 9`."
     command: "curl -A 'Phone Mail 9' 'http://news-01/dot.gif?reader=alex&mail=may'"
     match: '^curl\b.*reader=alex'
     about: "Your mail program does just this when it shows the mail. You see nothing."
@@ -50,6 +52,7 @@ target_connections:
     after: 2
     kind: command
     label: "What does the sender see?"
+    ask: "On news-01, read the last line of `/var/log/nginx/access.log`."
     command: "tail -n 1 /var/log/nginx/access.log"
     match: 'access\.log'
     expect: 'reader=alex'
@@ -58,6 +61,7 @@ target_connections:
     to: news-01
     kind: command
     label: "Who hasn’t opened it?"
+    ask: "And Kim? Count the lines with `reader=kim`."
     command: "grep -c 'reader=kim' /var/log/nginx/access.log"
     match: 'grep\b.*kim.*access\.log'
     expect: '^0\s*$'
@@ -66,6 +70,7 @@ target_connections:
     to: news-01
     kind: command
     label: "Make the mail harmless"
+    ask: "Replace `http://news-01/` by `blocked:` in the mail, as careful mail programs do. Print the result."
     command: "sed 's#http://news-01/#blocked:#' /srv/mail.html"
     match: '(sed|grep)\b.*mail\.html'
     expect: 'blocked:dot\.gif'

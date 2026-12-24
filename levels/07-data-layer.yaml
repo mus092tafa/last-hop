@@ -70,7 +70,7 @@ target_connections:
     label: "Read it back, plus one"
     command: redis-cli -h cache-01 incr visits
     match: '^redis-cli\b.*\bincr\b'
-    expect: '\d+'
+    expect: '^\s*(\(integer\)\s*)?\d+\s*$'
     about: "`incr` adds one and returns the result in a single step, so two visitors at the same moment never overwrite each other's count."
   - from: app-01
     to: db-01

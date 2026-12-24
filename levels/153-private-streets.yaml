@@ -31,6 +31,7 @@ target_connections:
     to: laptop
     kind: command
     label: "The big one"
+    ask: "Three blocks of addresses are reserved for private use. Give the biggest, `10.0.0.0/8`, to `ipcalc` and see how many addresses it holds."
     command: "ipcalc 10.0.0.0/8"
     match: '^ipcalc\b.*10\.0\.0\.0/8'
     expect: 'HostMax:\s+10\.255\.255\.254'
@@ -39,6 +40,7 @@ target_connections:
     to: laptop
     kind: command
     label: "The small one"
+    ask: "Do the same with the block most homes use: `192.168.0.0/16`."
     command: "ipcalc 192.168.0.0/16"
     match: '^ipcalc\b.*192\.168\.0\.0/16'
     expect: 'HostMax:\s+192\.168\.255\.254'
@@ -47,6 +49,7 @@ target_connections:
     to: laptop
     kind: command
     label: "The one in the middle"
+    ask: "The third block is `172.16.0.0/12`. Watch where it *ends*: it isn't where most people think."
     command: "ipcalc 172.16.0.0/12"
     match: '^ipcalc\b.*172\.16\.0\.0/12'
     expect: 'HostMax:\s+172\.31\.255\.254'
@@ -55,6 +58,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look at some senders"
+    ask: "The router wrote down where packets from the internet claim to come from. Read `/srv/sources.txt`."
     command: "cat /srv/sources.txt"
     match: '(cat|less|head)\b.*sources\.txt'
     expect: '172\.33'
@@ -63,6 +67,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Pick out the impossible ones"
+    ask: "Private addresses can't arrive from the internet. Use `grep -E` on `/srv/sources.txt` to list only the senders from the three private blocks."
     command: "grep -E '^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)' /srv/sources.txt"
     match: 'grep\b.*sources\.txt'
     expect: '^10\.10\.0\.31\s+172\.20\.4\.9\s+192\.168\.1\.77\s*$'
@@ -71,6 +76,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Close the door to the lies"
+    ask: "Write a firewall rule for passing packets (chain `FORWARD`): drop everything whose source is in `172.16.0.0/12`."
     command: "sudo iptables -A FORWARD -s 172.16.0.0/12 -j DROP"
     match: 'iptables\b.*FORWARD.*172\.16\.0\.0/12.*(DROP|REJECT)'
     about: "We don't use this range ourselves, so nobody will miss it. Real routers have such a rule for each foreign range, on the outside port."

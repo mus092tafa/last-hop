@@ -59,6 +59,7 @@ target_connections:
     to: dns
     kind: command
     label: "The name"
+    ask: "On the DNS server, let `tea.lab` point to front-01, 10.10.0.20, and restart `dnsmasq`."
     command: "echo 'host-record=tea.lab,10.10.0.20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "A name that leads to front-01."
@@ -66,6 +67,7 @@ target_connections:
     to: front-01
     kind: command
     label: "The website and the api"
+    ask: "On front-01, write `/etc/nginx/conf.d/site.conf`: port 80, `Tea house` on `/`, and `/api` passed on to app-01."
     command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location / { return 200 \"Tea house\\\\n\"; }\\n    location /api { proxy_pass http://10.20.0.31; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Two locations are enough."
@@ -73,6 +75,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Switch it on"
+    ask: "Test the settings, and start `nginx`."
     command: "sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "First check, then start."
@@ -80,6 +83,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The guard"
+    ask: "On app-01, drop TCP port 80 for everybody except front-01, 10.20.0.20."
     command: "sudo iptables -A INPUT -p tcp --dport 80 ! -s 10.20.0.20 -j DROP"
     match: 'iptables\b.*INPUT.*(DROP|REJECT)'
     go: ["ssh front-01","ssh app-01"]
@@ -88,23 +92,26 @@ target_connections:
     to: front-01
     kind: command
     label: "Check wish one"
+    ask: "Open `http://tea.lab/`."
     command: "curl http://tea.lab/"
     match: '^curl\b.*tea\.lab/?(\s|$)'
     expect: 'Tea house'
-    about: "Tea house."
+    about: "Tea house. The name, the server and the page fit together."
   - from: laptop
     to: front-01
     kind: command
     label: "Check wish two"
+    ask: "Open `/api`."
     command: "curl http://tea.lab/api"
     match: '^curl\b.*tea\.lab/api'
     expect: 'fresh from the app'
-    about: "From the app."
+    about: "From the app. The visitor never learns that a second machine is involved."
   - from: other-01
     to: app-01
     after: 4
     kind: command
     label: "Check wish three"
+    ask: "From other-01, try 10.20.0.31 directly."
     command: "curl -m 3 http://10.20.0.31/"
     match: '^(curl|nc)\b.*10\.20\.0\.31'
     fails: true

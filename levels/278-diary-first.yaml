@@ -34,6 +34,7 @@ target_connections:
     to: db-01
     kind: command
     label: "The shelf after the crash"
+    ask: "Read `/srv/shelf.txt`: what does the shelf look like after the crash?"
     command: "cat /srv/shelf.txt"
     match: '(cat|less|grep)\b.*shelf\.txt'
     expect: 'paid=none'
@@ -42,6 +43,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Read the diary"
+    ask: "Before each change, the database writes it into a diary. Read `/srv/wal.log`."
     command: "cat /srv/wal.log"
     match: '(cat|less)\b.*wal\.log'
     expect: 'commit order=501'
@@ -50,6 +52,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Which orders were finished?"
+    ask: "An order only counts with `commit`. Find those lines."
     command: "grep commit /srv/wal.log"
     match: 'grep\b.*commit.*wal\.log'
     expect: '^4 commit order=501\s*$'
@@ -58,6 +61,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Repeat what was finished"
+    ask: "Bring the shelf up to date with what was finished: write `stock=9` and `paid=501` into `/srv/shelf.txt`."
     command: "printf 'stock=9\\npaid=501\\n' | sudo tee /srv/shelf.txt"
     match: '(tee|sed|nano|vim?)\b.*shelf\.txt'
     expect: 'stock=9'
@@ -67,6 +71,7 @@ target_connections:
     after: 4
     kind: command
     label: "And what about 502?"
+    ask: "Order 502 (lines 5 and 6) was never finished. Delete those lines from the diary, and show its last one."
     command: "sudo sed -i '/^[56] /d' /srv/wal.log; tail -n 1 /srv/wal.log"
     match: 'wal\.log'
     expect: '^4 commit order=501\s*$'

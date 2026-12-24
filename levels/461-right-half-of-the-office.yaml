@@ -1,0 +1,92 @@
+id: 461-right-half-of-the-office
+title: "Ticket 26: the right half of the office"
+topic: "a static route that is too precise"
+skills: [routing, addressing, troubleshooting]
+proves: "Finds a more specific route that steals part of the local network"
+brief: >
+  **Ticket:** "The shop page opens for me, but not for Kim, right at the next desk. Same cable, same network, same everything." Almost the same everything.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.64/26: 10.10.0.99 }
+  - id: kim-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.70 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "You"
+    ask: "Fetch the page of 10.10.0.20 from your laptop, with 3 seconds of patience."
+    command: "curl -m 3 -s http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    expect: 'Hello from web-01'
+    about: "Works. You're 10.10.0.10."
+  - from: kim-01
+    to: web-01
+    kind: command
+    label: "Kim"
+    ask: "Now the same from Kim's computer, kim-01."
+    command: "curl -m 3 -s http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    fails: true
+    about: "Nothing, not even a \"no\". Kim is 10.10.0.70. Whatever the server has against that number, it's a matter of *addresses*."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Ask the server for the way to Kim"
+    ask: "On web-01, ask which way an answer to 10.10.0.70 would take."
+    command: "ip route get 10.10.0.70"
+    match: 'ip\s+r\w*\s+get\s+10\.10\.0\.70'
+    expect: 'via 10\.10\.0\.99'
+    about: "`via 10.10.0.99`? Kim sits in the same network. No gateway needed. And nobody has ever heard of a .99."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the whole map"
+    ask: "List all of web-01's routes."
+    command: "ip route"
+    match: '^ip\s+r\w*(\s+(show|list))?\s*$'
+    expect: '10\.10\.0\.64/26 via'
+    about: "`10.10.0.64/26 via 10.10.0.99`. It's more precise than the /24, so it wins."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Whom does it hit?"
+    ask: "Calculate which addresses are in `10.10.0.64/26`."
+    command: "ipcalc 10.10.0.64/26"
+    match: '^ipcalc\b.*10\.10\.0\.64/26'
+    expect: 'HostMax:\s+10\.10\.0\.126'
+    about: "65 to 126: exactly the right half of the office. You sit on the left."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Take the signpost down"
+    ask: "Delete this route."
+    command: "sudo ip route del 10.10.0.64/26"
+    match: 'ip\s+r\w*\s+del\w*\s+10\.10\.0\.64/26'
+    about: "Probably a leftover from a time when the network was cut into four. Now find the file from which it comes back at the next start."
+  - from: kim-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Kim again"
+    ask: "Try once more from kim-01."
+    command: "curl -m 3 -s http://10.10.0.20/"
+    match: '^curl\b.*(10\.10\.0\.20|web-01)'
+    expect: 'Hello from web-01'
+    about: "**Closed.** If some addresses in a network work and others don't, write them down in order. The border between them tells you the size of the fault."

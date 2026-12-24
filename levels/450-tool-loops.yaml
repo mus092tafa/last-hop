@@ -1,0 +1,81 @@
+id: 450-tool-loops
+title: "Tool: again, and again"
+topic: "for loops: the same thing for many"
+skills: [logs, ports]
+proves: "Repeats commands for many names or numbers with a for loop"
+brief: >
+  Once is a command. Ten times is a punishment, unless you know this one line: *for each of these, do that*.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/mon.txt: |
+        a
+        b
+        c
+      /srv/tue.txt: |
+        a
+        b
+      /srv/wed.txt: |
+        a
+        b
+        c
+        d
+        e
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Count to three"
+    ask: "Write a loop: `for n in`, then 1 2 3, then `; do`, the command, and `; done`. The command is `echo visit $n`."
+    command: "for n in 1 2 3; do echo visit $n; done"
+    match: '^for\b.*echo'
+    expect: 'visit 1\s+visit 2\s+visit 3'
+    about: "`$n` is the one whose turn it is. Everything between `do` and `done` runs once for each."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Five visits"
+    ask: "You needn't write out the numbers: `{1..5}` is one to five. Fetch the page of web-01 that often (`curl -s`), and count the lines of all the answers together."
+    command: "for n in {1..5}; do curl -s http://web-01/; done | wc -l"
+    match: '^for\b.*curl\b.*web-01.*done'
+    expect: '^\s*5\s*$'
+    about: "5. After `done`, the loop is like one single command: with `|`, you catch everything it says."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Not only numbers"
+    ask: "On web-01, there are `/srv/mon.txt`, `tue.txt` and `wed.txt`. Count the lines of each one in a loop over the three days."
+    command: "for d in mon tue wed; do wc -l /srv/$d.txt; done"
+    match: '^for\b.*wc\b'
+    expect: '5 /srv/wed\.txt'
+    about: "3, 2 and 5. In the middle of a word, `$d` works as well."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Knock on three doors"
+    ask: "From the laptop, test the ports 22, 80 and 443 of web-01 with `nc -zv -w 1`, in a loop."
+    command: "for p in 22 80 443; do nc -zv -w 1 web-01 $p; done"
+    match: '^for\b.*nc\b.*web-01'
+    expect: '80[\s\S]*443[\s\S]*refused'
+    about: "Two open, one refused. A tiny port scanner of your own."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Write three files"
+    ask: "In a loop, write `hello` into `/tmp/card-1.txt`, `card-2.txt` and `card-3.txt`. Then show the third one."
+    command: "for n in 1 2 3; do echo hello > /tmp/card-$n.txt; done; cat /tmp/card-3.txt"
+    match: '^for\b.*card-'
+    expect: 'hello'
+    about: "Now imagine 300. And be careful: a loop also repeats your mistakes 300 times. Put `echo` in front of the command first, and read what *would* happen."

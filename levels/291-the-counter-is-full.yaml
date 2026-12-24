@@ -28,22 +28,25 @@ target_connections:
     to: db-01
     kind: command
     label: "What’s the last number?"
+    ask: "The counter has 32 bits, one of them for the sign: 65536 × 65536, divided by 2, minus 1."
     command: "echo $((65536 * 65536 / 2 - 1))"
     match: 'echo\b.*65536\s*\*\s*65536\s*/\s*2\s*-\s*1'
     expect: '^2147483647\b'
-    about: "2,147,483,647. An `integer` has 32 bits, half of them for negative numbers. After that, there's nothing."
+    about: "2,147,483,647. An `integer` has 32 bits, and half of all its numbers are negative. After that, there's nothing."
   - from: db-01
     to: db-01
     kind: command
     label: "Where are we?"
+    ask: "Read `/srv/orders.txt`: which number are we at?"
     command: "cat /srv/orders.txt"
     match: '(cat|grep|less)\b.*orders\.txt'
     expect: 'today=2147000000'
-    about: "Quite far."
+    about: "2,147,000,000. That's only 483,647 away from the last number."
   - from: db-01
     to: db-01
     kind: command
     label: "How many days are left?"
+    ask: "Yesterday morning we were at 2,147,000,000, and 120,000 orders come in a day. How many days were left?"
     command: "echo $(((2147483647 - 2147000000) / 120000)) days"
     match: 'echo\b.*2147483647\s*-\s*2147000000'
     expect: '^4 days'
@@ -52,6 +55,7 @@ target_connections:
     to: db-01
     kind: command
     label: "And with 64 bits?"
+    ask: "With 64 bits, the largest number is 9223372036854775807. How many years would that last?"
     command: "echo $((9223372036854775807 / 120000 / 365)) years"
     match: 'echo\b.*9223372036854775807'
     expect: '^2\d{11} years'
@@ -60,6 +64,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Put up a warning"
+    ask: "Write a warning into `/tmp/warn.txt`: ring `when 50 percent` of the numbers are used."
     command: "echo 'warn when 50 percent of the numbers are used' | tee /tmp/warn.txt"
     match: '(echo|printf|tee)\b.*(50|percent)'
     expect: '50'

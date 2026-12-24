@@ -1,0 +1,86 @@
+id: 459-wake-up-call
+title: "The wake-up call"
+topic: "Wake-on-LAN, magic packets, MAC addresses"
+skills: [packets, addressing]
+proves: "Builds a Wake-on-LAN packet byte by byte"
+brief: >
+  The computer with the holiday photos is in the cellar, and it's switched off. Its network card isn't, quite: it sleeps with one ear open, and waits for one very special packet. Build it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    files:
+      /home/dev/labels.txt: |
+        photos 00:11:32:ab:cd:ef
+        printer 00:80:77:12:34:56
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Is it awake?"
+    ask: "The computer usually has the address 10.10.0.40. Ping it once."
+    command: "ping -c 1 10.10.0.40"
+    match: '^ping\b.*10\.10\.0\.40'
+    fails: true
+    about: "Asleep. And whoever sleeps has no IP address. How do you call somebody without one?"
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Its name for life"
+    ask: "Before it went to sleep, you wrote down the MAC addresses. Find the line `photos` in `~/labels.txt`."
+    command: "grep photos ~/labels.txt"
+    match: 'labels\.txt'
+    expect: '00:11:32:ab:cd:ef'
+    about: "A MAC address is burned into the network card. It's the only name that a sleeping computer still answers to."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Without the colons"
+    ask: "From that line, show only the address, without its colons (`tr -d`)."
+    command: "grep photos ~/labels.txt | cut -d' ' -f2 | tr -d ':'"
+    match: 'labels\.txt'
+    expect: '^001132abcdef\s*$'
+    about: "Six bytes, twelve characters."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "First, ring the bell"
+    ask: "The packet starts with six times the byte `ff`. Write twelve `f` into `/tmp/magic.txt`, with `printf`, so that no line ends."
+    command: "printf ffffffffffff > /tmp/magic.txt"
+    match: 'printf\b.*magic\.txt'
+    about: "`ff` everywhere means: \"Attention, everybody!\""
+  - from: laptop
+    to: laptop
+    after: 4
+    kind: command
+    label: "Then the name, sixteen times"
+    ask: "Now the MAC address, 16 times in a row, *added* to the file. Use a loop."
+    command: "for n in {1..16}; do printf 001132abcdef; done >> /tmp/magic.txt"
+    match: '^for\b.*001132abcdef.*magic\.txt'
+    about: "Sixteen times, so that it can't happen by accident. A sleeping network card isn't clever. It only waits for this one pattern."
+  - from: laptop
+    to: laptop
+    after: 5
+    kind: command
+    label: "Weigh it"
+    ask: "How many bytes should it be: 6, plus 16 times 6? Calculate it, and count the characters of `/tmp/magic.txt`."
+    command: "echo $((6 + 16 * 6)); wc -c /tmp/magic.txt"
+    match: 'wc\b.*magic\.txt'
+    expect: '204'
+    about: "102 bytes, in 204 characters. Exactly right."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "And where to?"
+    ask: "You can't send it to 10.10.0.40: nobody's there. Look up in your own network (`10.10.0.10/24`) which address reaches everybody."
+    command: "ipcalc 10.10.0.10/24"
+    match: '^ipcalc\b.*10\.10\.0\.\d+/24'
+    expect: '10\.10\.0\.255'
+    about: "The broadcast, 10.10.0.255. All of them hear it, one wakes up. (Tools like `wakeonlan` do both steps for you.) Routers don't pass it on: from outside, you need a helper at home that calls."

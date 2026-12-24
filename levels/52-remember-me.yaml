@@ -45,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask for your account"
+    ask: "Fetch `/account` from web-01."
     command: "curl http://web-01/account"
     match: '^curl\b.*web-01/account'
     expect: 'Who are you'
@@ -53,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Log in"
+    ask: "Log in: send `user=alex` to `/login`, and show the headers. Look for the note: `Set-Cookie`."
     command: "curl -i -d 'user=alex' http://web-01/login"
     match: '^curl\b.*web-01/login'
     expect: 'Set-Cookie: session='
@@ -62,6 +64,7 @@ target_connections:
     after: 2
     kind: command
     label: "Ask again"
+    ask: "Fetch `/account` again. Did `curl` keep the note?"
     command: "curl http://web-01/account"
     match: '^curl\b.*web-01/account'
     expect: 'Who are you'
@@ -70,6 +73,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Keep the note this time"
+    ask: "Log in once more, and tell `curl` to store cookies in `/tmp/jar` (`-c`)."
     command: "curl -c /tmp/jar -d 'user=alex' http://web-01/login"
     match: '^curl\b.*-c\s*\S+.*web-01/login'
     expect: 'Welcome'
@@ -78,6 +82,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look into the jar"
+    ask: "Read `/tmp/jar`."
     command: "cat /tmp/jar"
     match: '/tmp/'
     expect: 'session\s+k7x2'
@@ -86,6 +91,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Show the note"
+    ask: "Fetch `/account`, and show the note from the jar (`-b`)."
     command: "curl -b /tmp/jar http://web-01/account"
     match: '^curl\b.*-b\s*/.*web-01/account'
     expect: '3 orders'
@@ -94,6 +100,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be a thief"
+    ask: "Now without the jar: just claim you have the cookie `session=k7x2`."
     command: "curl -b 'session=k7x2' http://web-01/account"
     match: '^curl\b.*-b\s*[''"]?session=k7x2'
     expect: '3 orders'
@@ -102,6 +109,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Log out"
+    ask: "Fetch `/logout` with the jar and with headers. How does a server take a note back?"
     command: "curl -i -b /tmp/jar http://web-01/logout"
     match: '^curl\b.*web-01/logout'
     expect: 'Max-Age=0'

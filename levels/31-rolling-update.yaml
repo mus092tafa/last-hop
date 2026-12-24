@@ -40,6 +40,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "See both servers at work"
+    ask: "Fetch the page of lb-01 twice in one command. Who answers?"
     command: "curl http://lb-01/ http://lb-01/"
     match: '^curl\b.*lb-01.*lb-01'
     expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
@@ -48,6 +49,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Read the settings"
+    ask: "On lb-01, read `/etc/haproxy/haproxy.cfg`."
     command: "cat /etc/haproxy/haproxy.cfg"
     match: 'haproxy\.cfg'
     expect: 'server web-01'
@@ -57,6 +59,7 @@ target_connections:
     after: 2
     kind: command
     label: "Take web-01 out"
+    ask: "Write `disabled` at the end of web-01's line."
     command: "sudo sed -i 's/server web-01.*/& disabled/' /etc/haproxy/haproxy.cfg"
     match: 'haproxy\.cfg'
     about: "Add the word `disabled` to its line. In `sed`, `&` stands for the text that was found. You can also use `nano` for this."
@@ -65,6 +68,7 @@ target_connections:
     after: 3
     kind: command
     label: "Use the new settings"
+    ask: "Restart `haproxy`."
     command: "sudo systemctl restart haproxy"
     match: 'systemctl\s+re(start|load)\s+haproxy'
     about: "Like most programs, haproxy reads its file when it starts."
@@ -72,6 +76,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Check that it gets no visitors"
+    ask: "Fetch the page twice again."
     command: "curl http://lb-01/ http://lb-01/"
     match: '^curl\b.*lb-01.*lb-01'
     expect: 'web-02[\s\S]*web-02'
@@ -80,6 +85,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Do the update"
+    ask: "Now nobody's on web-01. Do the update there (here: restart `nginx`)."
     command: "sudo systemctl restart nginx"
     match: 'systemctl\s+restart\s+nginx'
     go: ["ssh lb-01","ssh web-01"]
@@ -89,6 +95,7 @@ target_connections:
     after: 6
     kind: command
     label: "Test it before anyone sees it"
+    ask: "From lb-01, test web-01 directly."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'
@@ -98,6 +105,7 @@ target_connections:
     after: 7
     kind: command
     label: "Put it back"
+    ask: "Take the word `disabled` out again."
     command: "sudo sed -i 's/ disabled//' /etc/haproxy/haproxy.cfg"
     match: 'haproxy\.cfg'
     about: "Remove the word again."
@@ -106,6 +114,7 @@ target_connections:
     after: 8
     kind: command
     label: "Use the settings again"
+    ask: "Restart `haproxy`."
     command: "sudo systemctl restart haproxy"
     match: 'systemctl\s+re(start|load)\s+haproxy'
     about: "And web-01 is back in the team."
@@ -114,6 +123,7 @@ target_connections:
     after: 9
     kind: command
     label: "See both servers again"
+    ask: "Check from your laptop that both of them work."
     command: "curl http://lb-01/ http://lb-01/"
     match: '^curl\b.*lb-01.*lb-01'
     expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'

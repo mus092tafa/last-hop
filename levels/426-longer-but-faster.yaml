@@ -1,0 +1,116 @@
+id: 426-longer-but-faster
+title: "Longer, but faster"
+topic: "OSPF, link costs, the cheapest path"
+skills: [routing, addressing]
+proves: "Calculates path costs like OSPF and sets the better route"
+brief: >
+  Two roads lead to the warehouse. One is short, but it's a dirt track. The other one is longer, and a motorway. Routers count neither kilometres nor turns. They count *cost*.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: middle, name: middle, subnet: 10.15.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.21 } }
+  - id: track-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.21, backend: 10.20.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/links.txt: |
+        office track-01 10
+        track-01 backend 10
+        office fast-01 1000
+        fast-01 fast-02 1000
+        fast-02 backend 1000
+  - id: fast-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.22, middle: 10.15.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { 10.20.0.0/24: 10.15.0.23 }
+  - id: fast-02
+    kind: router
+    user: dev
+    networks: { middle: 10.15.0.23, backend: 10.20.0.23 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { 10.10.0.0/24: 10.15.0.22 }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    routes: { 10.10.0.0/24: 10.20.0.23 }
+
+target_connections:
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "Which way now?"
+    ask: "Show the way from the laptop to 10.20.0.31, with numbers only (`-n`)."
+    command: "traceroute -n 10.20.0.31"
+    match: '^traceroute\b.*(10\.20\.0\.31|store-01)'
+    expect: '10\.10\.0\.21'
+    about: "Over 10.10.0.21: one router, then you're there. The short way."
+  - from: track-01
+    to: track-01
+    kind: command
+    label: "How fast are the roads?"
+    ask: "On track-01, read `/srv/links.txt`: from, to, and the speed in megabits per second."
+    command: "cat /srv/links.txt"
+    match: 'links\.txt'
+    expect: 'fast-01 1000'
+    about: "The track has 10. Each piece of the motorway has 1000."
+  - from: track-01
+    to: track-01
+    kind: command
+    label: "The cost of the track"
+    ask: "The cost of a piece is 10000 divided by its speed. Calculate the cost of the track: two pieces with 10."
+    command: "echo $((10000 / 10 + 10000 / 10))"
+    match: '10000\s*/\s*10\b'
+    expect: '^2000'
+    about: "2000. The rule comes from OSPF, a program with which routers tell each other about their roads. (The 10000 is up to you, as long as everybody uses the same.)"
+  - from: track-01
+    to: track-01
+    kind: command
+    label: "The cost of the motorway"
+    ask: "And now the motorway: three pieces with 1000 each."
+    command: "echo $((10000 / 1000 * 3))"
+    match: '10000\s*/\s*1000'
+    expect: '^30'
+    about: "30, against 2000. More stops, and sixty times cheaper."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Take the motorway"
+    ask: "On the laptop, `replace` the route to 10.20.0.0/24: it should go through fast-01, 10.10.0.22."
+    command: "sudo ip route replace 10.20.0.0/24 via 10.10.0.22"
+    match: 'ip\s+r\w*\s+(replace|add|change)\s+10\.20\.0\.0/24\s+via\s+10\.10\.0\.22'
+    about: "OSPF does this by itself, on every router, within a second. And again whenever a road breaks."
+  - from: laptop
+    to: store-01
+    after: 5
+    kind: command
+    label: "Look at the new way"
+    ask: "Show the way to 10.20.0.31 once more."
+    command: "traceroute -n 10.20.0.31"
+    match: '^traceroute\b.*(10\.20\.0\.31|store-01)'
+    expect: '10\.10\.0\.22[\s\S]*10\.15\.0\.23'
+    about: "Over 10.10.0.22 and 10.15.0.23. One stop more, and nobody will complain. (With `traceroute`, you see the stops. You don't see how wide the road is.)"
+  - from: laptop
+    to: store-01
+    after: 6
+    kind: command
+    label: "Arrive"
+    ask: "Fetch the page of 10.20.0.31."
+    command: "curl -s http://10.20.0.31/"
+    match: '^curl\b.*(10\.20\.0\.31|store-01)'
+    expect: 'Hello from store-01'
+    about: "There you are. Navigation systems use the same calculation, invented in 1956 by Edsger Dijkstra, in twenty minutes in a café."

@@ -61,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it as planned"
+    ask: "Follow the link the shop makes: `http://shop.lab/go?to=/cart`. Look at `Location` in the headers."
     command: "curl -i \"http://shop.lab/go?to=/cart\""
     match: '^curl\b.*shop\.lab/go\?to=/cart'
     expect: 'Location: \S*/cart'
@@ -69,6 +70,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send somebody away"
+    ask: "Now put a strange address there: `to=http://sh0p.lab/`. (Look closely: that's a zero.)"
     command: "curl -i \"http://shop.lab/go?to=http://sh0p.lab/\""
     match: '^curl\b.*shop\.lab/go\?to=http'
     expect: 'Location: http://sh0p\.lab'
@@ -77,6 +79,7 @@ target_connections:
     to: evil-01
     kind: command
     label: "Fall for it"
+    ask: "Follow it (`-L`), as a customer would."
     command: "curl -L \"http://shop.lab/go?to=http://sh0p.lab/\""
     match: '^curl\b.*-L.*shop\.lab/go'
     expect: 'type your password'
@@ -85,6 +88,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Allow only your own pages"
+    ask: "In `location /go` of `/etc/nginx/conf.d/site.conf`, return 400 unless `$arg_to` begins with `/` and a letter."
     command: "sudo sed -i 's#location /go {#& if ($arg_to !~ ^/[a-z]) { return 400; }#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The target must start with one slash and a letter. So it stays on this site."
@@ -93,21 +97,24 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "From now on, the server looks at the goal before it sends anybody there."
   - from: laptop
     to: web-01
     kind: command
     label: "Try the trick again"
+    ask: "Try `to=http://sh0p.lab/` again."
     command: "curl -i \"http://shop.lab/go?to=http://sh0p.lab/\""
     match: '^curl\b.*shop\.lab/go\?to=http'
     expect: '\b400\b'
-    about: "`400 Bad Request`."
+    about: "`400 Bad Request`. The thief can no longer borrow your good name for their link."
   - from: laptop
     to: web-01
     kind: command
     label: "Try a cleverer trick"
+    ask: "Browsers read `//sh0p.lab/` as a full address too. Try that."
     command: "curl -i \"http://shop.lab/go?to=//sh0p.lab/\""
     match: '^curl\b.*to=//'
     expect: '\b400\b'
@@ -117,6 +124,7 @@ target_connections:
     after: 5
     kind: command
     label: "Check that customers get home"
+    ask: "Make sure that `to=/cart` still works."
     command: "curl -i \"http://shop.lab/go?to=/cart\""
     match: '^curl\b.*shop\.lab/go\?to=/cart'
     expect: '\b302\b'

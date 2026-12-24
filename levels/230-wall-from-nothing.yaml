@@ -36,6 +36,7 @@ target_connections:
     to: db-01
     kind: command
     label: "How open is it?"
+    ask: "From visitor-01, knock on port 5432 of 10.10.0.40."
     command: "nc -zv -w 3 10.10.0.40 5432"
     match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+5432'
     expect: 'succeeded|open'
@@ -44,6 +45,7 @@ target_connections:
     to: db-01
     kind: command
     label: "First: don’t cut off your own branch"
+    ask: "On db-01, accept packets of existing connections first (`ESTABLISHED,RELATED`), or you'll lock yourself out."
     command: "sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
     match: 'iptables\b.*INPUT.*ESTABLISHED.*ACCEPT'
     about: "Conversations that are already going on may continue. *Your SSH session* is one of them. That's why this always comes first."
@@ -51,6 +53,7 @@ target_connections:
     to: db-01
     kind: command
     label: "The machine may talk to itself"
+    ask: "Accept everything that comes in through `lo`."
     command: "sudo iptables -A INPUT -i lo -j ACCEPT"
     match: 'iptables\b.*INPUT.*-i\s+lo.*ACCEPT'
     about: "Many programs do it without telling you."
@@ -58,13 +61,15 @@ target_connections:
     to: db-01
     kind: command
     label: "Wish 1: SSH from the laptop"
+    ask: "Accept TCP port 22 from the laptop, 10.10.0.10."
     command: "sudo iptables -A INPUT -p tcp --dport 22 -s 10.10.0.10 -j ACCEPT"
     match: 'iptables\b.*INPUT.*--dport\s+22.*ACCEPT'
-    about: "Only from this one address."
+    about: "Only from this one address. Everybody else won't even find a door there."
   - from: db-01
     to: db-01
     kind: command
     label: "Wish 2: the app to the database"
+    ask: "Accept TCP port 5432 from the app, 10.10.0.31."
     command: "sudo iptables -A INPUT -p tcp --dport 5432 -s 10.10.0.31 -j ACCEPT"
     match: 'iptables\b.*INPUT.*--dport\s+5432.*10\.10\.0\.31.*ACCEPT|iptables\b.*INPUT.*10\.10\.0\.31.*--dport\s+5432.*ACCEPT'
     about: "And only this port."
@@ -72,6 +77,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Wish 3: nobody else"
+    ask: "Set the policy of `INPUT` to `DROP`."
     command: "sudo iptables -P INPUT DROP"
     match: 'iptables\b.*-P\s+INPUT\s+DROP'
     about: "The *policy*: whatever hasn't been allowed is forbidden. Only now! If you'd done it first, you'd be sitting outside."
@@ -80,15 +86,17 @@ target_connections:
     after: 6
     kind: command
     label: "Test: the app"
+    ask: "From app-01, knock on 5432."
     command: "nc -zv -w 3 10.10.0.40 5432"
     match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+5432'
     expect: 'succeeded|open'
-    about: "Comes through."
+    about: "It comes through, by the one rule that you wrote for it."
   - from: app-01
     to: db-01
     after: 6
     kind: command
     label: "Test: the app by SSH"
+    ask: "From app-01, knock on 22. That's not on the list."
     command: "nc -zv -w 3 10.10.0.40 22"
     match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+22'
     fails: true
@@ -98,15 +106,17 @@ target_connections:
     after: 6
     kind: command
     label: "Test: the stranger"
+    ask: "From visitor-01, knock on 5432 again."
     command: "nc -zv -w 3 10.10.0.40 5432"
     match: '^nc\b.*(10\.10\.0\.40|db-01)\S*\s+5432'
     fails: true
-    about: "Silence."
+    about: "Silence. No rule fits, so the policy decides, and it says DROP."
   - from: laptop
     to: db-01
     after: 6
     kind: command
     label: "Test: can you get in *again*?"
+    ask: "Your open session proves nothing. From your laptop, start a *new* one, and run `hostname` on db-01."
     command: "ssh db-01 hostname"
     match: '^ssh\b.*db-01'
     expect: 'db-01'

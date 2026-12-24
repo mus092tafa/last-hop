@@ -63,7 +63,7 @@ const http = createServer((req, res) => {
   if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) file = resolve(dist, 'index.html');
   if (!existsSync(file)) {
     res.writeHead(200, { 'content-type': 'text/plain' });
-    res.end('netgame server is running, but the web app isn\'t built. Run `netgame` (or `npm run build -w web`).\n');
+    res.end('Last Hop is running, but the web app isn\'t built. Run `lasthop` (or `npm run build -w web`).\n');
     return;
   }
   res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
@@ -120,7 +120,7 @@ wss.on('connection', (ws) => {
 });
 
 http.on('error', (err: NodeJS.ErrnoException) => {
-  console.error(err.code === 'EADDRINUSE' ? `Port ${port} is already in use (is netgame already running?)` : err.message);
+  console.error(err.code === 'EADDRINUSE' ? `Port ${port} is already in use (is Last Hop already running?)` : err.message);
   process.exit(1);
 });
 

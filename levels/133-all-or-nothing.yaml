@@ -38,6 +38,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Open two accounts"
+    ask: "On db-01, create a table `accounts` with `name` and `euros`. Alex has 100, and Kim 50."
     command: "psql -h db-01 -U app -c \"CREATE TABLE accounts (name text, euros int); INSERT INTO accounts VALUES ('alex', 100), ('kim', 50)\""
     match: '^psql\b.*accounts.*alex'
     about: "Together 150 euros. Keep this number in mind."
@@ -45,6 +46,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Take from Alex"
+    ask: "Take 20 euros from Alex."
     command: "psql -h db-01 -U app -c \"UPDATE accounts SET euros = euros - 20 WHERE name = 'alex'\""
     match: '^psql\b.*UPDATE\s+accounts'
     expect: 'UPDATE 1'
@@ -53,6 +55,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Crash"
+    ask: "Now give them to Kim, but with a typing mistake: write `acounts`. That's our crash."
     command: "psql -h db-01 -U app -c \"UPDATE acounts SET euros = euros + 20 WHERE name = 'kim'\""
     match: '^psql\b.*acounts'
     expect: 'does not exist'
@@ -61,6 +64,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Count the money"
+    ask: "How much money is there altogether? (`sum`) There were 150."
     command: "psql -h db-01 -U app -c \"SELECT sum(euros) FROM accounts\""
     match: '^psql\b.*sum\(euros\)'
     expect: '130'
@@ -70,6 +74,7 @@ target_connections:
     after: 4
     kind: command
     label: "Give it back"
+    ask: "Set Alex back to 100."
     command: "psql -h db-01 -U app -c \"UPDATE accounts SET euros = 100 WHERE name = 'alex'\""
     match: '^psql\b.*euros = 100'
     expect: 'UPDATE 1'
@@ -79,6 +84,7 @@ target_connections:
     after: 5
     kind: command
     label: "Crash again, but in one piece"
+    ask: "Do both steps in one command, with the same mistake, but put `BEGIN;` in front and `COMMIT` at the end."
     command: "psql -h db-01 -U app -c \"BEGIN; UPDATE accounts SET euros = euros - 20 WHERE name = 'alex'; UPDATE acounts SET euros = euros + 20 WHERE name = 'kim'; COMMIT\""
     match: '^psql\b.*BEGIN.*acounts'
     expect: 'does not exist'
@@ -88,6 +94,7 @@ target_connections:
     after: 6
     kind: command
     label: "Count the money again"
+    ask: "Count the money again."
     command: "psql -h db-01 -U app -c \"SELECT sum(euros) FROM accounts\""
     match: '^psql\b.*sum\(euros\)'
     expect: '150'
@@ -97,6 +104,7 @@ target_connections:
     after: 7
     kind: command
     label: "Pay, without a mistake"
+    ask: "Run the correct payment, `/srv/pay.sql`, and show all accounts."
     command: "psql -h db-01 -U app -f /srv/pay.sql; psql -h db-01 -U app -c \"SELECT * FROM accounts\""
     match: '^psql\b.*pay\.sql'
     expect: 'alex \|\s+80[\s\S]*kim\s+\|\s+70|kim\s+\|\s+70[\s\S]*alex \|\s+80'

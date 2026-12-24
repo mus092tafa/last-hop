@@ -50,6 +50,7 @@ target_connections:
     to: labs-01
     kind: command
     label: "Try to visit the labs"
+    ask: "Try to fetch `http://10.20.1.30/`."
     command: "curl -m 3 http://10.20.1.30/"
     match: '^curl\b.*10\.20\.1\.30'
     fails: true
@@ -58,6 +59,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Do it the long way"
+    ask: "Teach your laptop one way: 10.20.1.0/24 goes through 10.10.0.20."
     command: "sudo ip route add 10.20.1.0/24 via 10.10.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.1\.0/24\s+via\s+10\.10\.0\.20'
     about: "One route for one network."
@@ -65,6 +67,7 @@ target_connections:
     to: labs-01
     kind: command
     label: "Visit the labs"
+    ask: "Try the labs again."
     command: "curl -m 3 http://10.20.1.30/"
     match: '^curl\b.*10\.20\.1\.30'
     expect: 'Hello from labs-01'
@@ -73,6 +76,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look at a bigger piece"
+    ask: "Which addresses does `10.20.0.0/22` cover? Ask `ipcalc`."
     command: "ipcalc 10.20.0.0/22"
     match: '^ipcalc\b.*10\.20\.0\.0/22'
     expect: 'HostMax:\s+10\.20\.3\.254'
@@ -81,6 +85,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Remove the small route"
+    ask: "Remove the small way to 10.20.1.0/24 again."
     command: "sudo ip route del 10.20.1.0/24"
     match: 'ip\s+r\w*\s+del\w*\s+10\.20\.1\.0/24'
     about: "Tidy up first."
@@ -88,6 +93,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write one line for all"
+    ask: "Add one line for all three networks: that /22, through the same router."
     command: "sudo ip route add 10.20.0.0/22 via 10.10.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.0\.0/2[0-2]\s+via\s+10\.10\.0\.20'
     about: "This is a *summary route*. Without summaries, the routers of the internet couldn't remember all networks of the world."
@@ -95,6 +101,7 @@ target_connections:
     to: hr-01
     kind: command
     label: "Visit the first"
+    ask: "Visit 10.20.0.30, in the first network."
     command: "curl -m 3 http://10.20.0.30/"
     match: '^curl\b.*10\.20\.0\.30'
     expect: 'Hello from hr-01'
@@ -103,6 +110,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Visit the last"
+    ask: "And 10.20.2.30, in the last."
     command: "curl -m 3 http://10.20.2.30/"
     match: '^curl\b.*10\.20\.2\.30'
     expect: 'Hello from store-01'

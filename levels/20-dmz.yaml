@@ -41,6 +41,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the web server"
+    ask: "Fetch the page of web-01 at 10.20.0.30."
     command: "curl -m 3 http://10.20.0.30/"
     match: '^curl\b.*10\.20\.0\.30'
     expect: 'Hello from web-01'
@@ -49,6 +50,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Reach what you should not"
+    ask: "Knock on port 5432 of the database, 10.30.0.30."
     command: "nc -zv -w 3 10.30.0.30 5432"
     match: '^nc\b.*10\.30\.0\.30\s+5432'
     expect: 'succeeded'
@@ -57,6 +59,7 @@ target_connections:
     to: fw-01
     kind: command
     label: "Accept answers"
+    ask: "On fw-01, let packets of existing connections pass: chain `FORWARD`, states `ESTABLISHED,RELATED`."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
     match: 'iptables\s.*FORWARD.*ESTABLISHED.*ACCEPT'
     about: "On a router, packets that pass through go to the `FORWARD` chain, not `INPUT`. Start with answers of existing connections, as always."
@@ -64,6 +67,7 @@ target_connections:
     to: fw-01
     kind: command
     label: "Path one: office to web"
+    ask: "Allow the office network, 10.10.0.0/24, to reach 10.20.0.30 on TCP port 80."
     command: "sudo iptables -A FORWARD -s 10.10.0.0/24 -d 10.20.0.30 -p tcp --dport 80 -j ACCEPT"
     match: 'iptables\s.*FORWARD.*10\.10\.0\.0/24.*10\.20\.0\.30.*80.*ACCEPT'
     about: "Be exact: from the whole office network, to this one server, on this one port."
@@ -71,6 +75,7 @@ target_connections:
     to: fw-01
     kind: command
     label: "Path two: web to database"
+    ask: "Allow the web server, 10.20.0.30, to reach 10.30.0.30 on TCP port 5432."
     command: "sudo iptables -A FORWARD -s 10.20.0.30 -d 10.30.0.30 -p tcp --dport 5432 -j ACCEPT"
     match: 'iptables\s.*FORWARD.*10\.20\.0\.30.*10\.30\.0\.30.*5432.*ACCEPT'
     about: "Only the web server needs the database, and only its PostgreSQL port."
@@ -78,6 +83,7 @@ target_connections:
     to: fw-01
     kind: command
     label: "Close all other paths"
+    ask: "Everything you didn't list should be dropped: set the policy of `FORWARD`."
     command: "sudo iptables -P FORWARD DROP"
     match: 'iptables\s.*-P\s+FORWARD\s+DROP'
     about: "The policy for everything you didn't list. fw-01 now decides who talks to whom."
@@ -85,6 +91,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Try the database again"
+    ask: "From your laptop, knock on the database again."
     command: "nc -zv -w 3 10.30.0.30 5432"
     match: '^nc\b.*10\.30\.0\.30\s+5432'
     fails: true
@@ -94,6 +101,7 @@ target_connections:
     kind: command
     after: 6
     label: "Make sure visitors get in"
+    ask: "And the website?"
     command: "curl -m 3 http://10.20.0.30/"
     match: '^curl\b.*10\.20\.0\.30'
     expect: 'Hello from web-01'
@@ -102,6 +110,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Make sure the site has its data"
+    ask: "From web-01, ask the database for `SELECT 1`, as user `app`."
     command: "psql -h 10.30.0.30 -U app -c 'SELECT 1'"
     match: '^psql\b.*10\.30\.0\.30'
     expect: '1 row'
@@ -111,6 +120,7 @@ target_connections:
     to: fw-01
     kind: command
     label: "Read the finished plan"
+    ask: "On fw-01, list the chain `FORWARD`, and check it line by line."
     command: "sudo iptables -L FORWARD -n"
     match: 'iptables\s.*-[LS]'
     expect: 'policy DROP|-P FORWARD DROP'

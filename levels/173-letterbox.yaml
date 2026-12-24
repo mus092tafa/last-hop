@@ -80,6 +80,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send a tiny picture"
+    ask: "Send the file `/srv/small.txt` to `/upload` on web-01 (`-d @file`)."
     command: "curl -d @/srv/small.txt http://web-01/upload"
     match: '^curl\b.*small\.txt.*upload'
     expect: 'Thank you'
@@ -88,6 +89,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send a real photo"
+    ask: "Now the real photo: `/srv/photo.txt`."
     command: "curl -d @/srv/photo.txt http://web-01/upload"
     match: '^curl\b.*photo\.txt.*upload'
     expect: '413'
@@ -96,6 +98,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Weigh it"
+    ask: "How many bytes does the photo have?"
     command: "wc -c /srv/photo.txt"
     match: 'wc\b.*photo\.txt'
     expect: '[23]\d{3}'
@@ -104,6 +107,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Measure the letterbox"
+    ask: "On web-01, look for the limit: `grep body` in `/etc/nginx/conf.d/site.conf`."
     command: "grep body /etc/nginx/conf.d/site.conf"
     match: '(grep|cat|less)\b.*site\.conf'
     expect: 'client_max_body_size 1k'
@@ -112,6 +116,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Fit a bigger one, only here"
+    ask: "Allow 10 megabytes, but only at the upload: `client_max_body_size 10m;` inside `location /upload`. Test and reload."
     command: "sudo sed -i 's#location /upload {#& client_max_body_size 10m;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "10 megabytes, for uploads only. The rest of the shop has no business receiving parcels."
@@ -120,15 +125,17 @@ target_connections:
     after: 5
     kind: command
     label: "Send the photo again"
+    ask: "Send the photo again."
     command: "curl -d @/srv/photo.txt http://web-01/upload"
     match: '^curl\b.*photo\.txt.*upload'
     expect: 'Thank you'
-    about: "It fits."
+    about: "It fits. The limit protects the server, but it has to fit what customers really send."
   - from: laptop
     to: web-01
     after: 5
     kind: command
     label: "Try the front door"
+    ask: "Send it to `/` as well. Is the limit still in place there?"
     command: "curl -d @/srv/photo.txt http://web-01/"
     match: '^curl\b.*photo\.txt.*web-01/?(\s|$)'
     expect: '413'

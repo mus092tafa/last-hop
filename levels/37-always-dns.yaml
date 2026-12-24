@@ -43,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Confirm the complaint"
+    ask: "Try to open `http://intranet.lab/`."
     command: "curl -m 3 http://intranet.lab/"
     match: '^curl\b.*intranet\.lab'
     fails: true
@@ -51,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Clear the web server"
+    ask: "Leave the name out: visit 10.10.0.20 directly."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     expect: 'Hello from web-01'
@@ -59,6 +61,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Ask like a program does"
+    ask: "Where does your computer look first? `getent hosts` asks in the same order as every program."
     command: "getent hosts intranet.lab"
     match: '^getent\b.*intranet\.lab'
     expect: '10\.10\.0\.99'
@@ -67,6 +70,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Remove the local fault"
+    ask: "Remove the `intranet` line from your `/etc/hosts`. (Edit a copy, and copy it back.)"
     command: "sed '/intranet/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts"
     match: '(cp|tee)\b.*/etc/hosts'
     about: "Two steps in one line: `;` separates commands."
@@ -74,14 +78,16 @@ target_connections:
     to: dns
     kind: command
     label: "Ask DNS itself"
+    ask: "Now ask the DNS server, 10.10.0.53, directly: one try, one second."
     command: "dig @10.10.0.53 +time=1 +tries=1 intranet.lab"
     match: '^dig\b.*@10\.10\.0\.53'
     expect: 'timed out|no servers could be reached'
-    about: "Silence."
+    about: "Silence, and not a refusal: something's swallowing the question."
   - from: dns
     to: dns
     kind: command
     label: "Remove the second fault"
+    ask: "On the DNS server, a firewall rule drops UDP port 53. Delete it."
     command: "sudo iptables -D INPUT -p udp --dport 53 -j DROP"
     match: 'iptables\s+-(D\s+INPUT|F)\b'
     about: "You know what silence means."
@@ -89,6 +95,7 @@ target_connections:
     to: dns
     kind: command
     label: "Read the answer carefully"
+    ask: "Ask for `intranet.lab`. Is that the right address?"
     command: "dig +short intranet.lab"
     match: '^dig\b.*intranet\.lab'
     expect: '10\.10\.0\.21'
@@ -98,6 +105,7 @@ target_connections:
     after: 7
     kind: command
     label: "Correct the record"
+    ask: "Correct it in `/etc/dnsmasq.conf`: 10.10.0.20 instead of 10.10.0.21."
     command: "sudo sed -i 's/intranet.lab,10.10.0.21/intranet.lab,10.10.0.20/' /etc/dnsmasq.conf"
     match: 'dnsmasq\.conf'
     about: "The third fault is in the list of names on the DNS machine."
@@ -106,6 +114,7 @@ target_connections:
     after: 8
     kind: command
     label: "Make it count"
+    ask: "Restart `dnsmasq`."
     command: "sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "Settings are read at the start."
@@ -113,6 +122,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close the ticket"
+    ask: "Open the intranet."
     command: "curl -m 3 http://intranet.lab/"
     match: '^curl\b.*intranet\.lab'
     expect: 'Hello from web-01'

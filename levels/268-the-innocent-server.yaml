@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Do exactly what they do"
+    ask: "Fetch `http://web-01/Cakes`, exactly as in the ticket."
     command: "curl http://web-01/Cakes"
     match: '^curl\b.*web-01/Cakes'
     expect: 'not found'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What does the manual really say?"
+    ask: "On web-01, read `/srv/manual.txt`. Compare every letter."
     command: "cat /srv/manual.txt"
     match: '(cat|less|grep)\b.*manual\.txt'
     expect: 'web-01/cakes'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try that"
+    ask: "Try the spelling from the manual."
     command: "curl http://web-01/cakes"
     match: '^curl\b.*web-01/cakes'
     expect: 'plum'
@@ -59,6 +62,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write a kind answer"
+    ask: "Write a kind answer into `/tmp/ticket9.txt`: `please use /cakes with a small c`, and promise to make it clearer."
     command: "echo 'please use /cakes with a small c, we will make this clearer' | tee /tmp/ticket9.txt"
     match: '(echo|printf|tee)\b.*(cakes|small)'
     expect: 'cakes'

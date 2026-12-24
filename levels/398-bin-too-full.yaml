@@ -32,6 +32,7 @@ target_connections:
     to: log-01
     kind: command
     label: "When’s it full?"
+    ask: "20,000 MB fit on the disk, 8,000 are used, and 400 come in each day. In how many days is it full?"
     command: "echo in $(((20000 - 8000) / 400)) days"
     match: 'echo\b.*20000\s*-\s*8000'
     expect: 'in 30 days'
@@ -40,6 +41,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Begin a new book"
+    ask: "Copy `/srv/diary.log` to `/srv/diary.1`, empty the original, and count the lines in the copy."
     command: "sudo cp /srv/diary.log /srv/diary.1; echo -n | sudo tee /srv/diary.log; wc -l /srv/diary.1"
     match: '(cp|mv)\b.*diary\.log'
     expect: '^3'
@@ -49,6 +51,7 @@ target_connections:
     after: 2
     kind: command
     label: "Life goes on"
+    ask: "Write the next visit, `thu visit`, into `/srv/diary.log`, and show it."
     command: "echo 'thu visit' | sudo tee -a /srv/diary.log; cat /srv/diary.log"
     match: '(echo|printf|tee)\b.*diary\.log'
     expect: '^thu visit\s+thu visit'
@@ -57,6 +60,7 @@ target_connections:
     to: log-01
     kind: command
     label: "How many may stay?"
+    ask: "You keep 14 days of 400 MB each. How much space is that?"
     command: "echo $((14 * 400)) MB for two weeks"
     match: 'echo\b.*14\s*\*\s*400'
     expect: '^5600'
@@ -65,6 +69,7 @@ target_connections:
     to: log-01
     kind: command
     label: "And a warning"
+    ask: "Write a warning into `/tmp/warn.txt`: `warn at 80 percent`."
     command: "echo 'warn at 80 percent: 16000 MB' | tee /tmp/warn.txt"
     match: '(echo|printf|tee)\b.*(80|warn)'
     expect: '16000'

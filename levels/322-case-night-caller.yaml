@@ -49,6 +49,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Which goals are there?"
+    ask: "On gw-01, column 3 of `/srv/night.log` is the goal. Count each one, the most frequent first."
     command: "awk '{print $3}' /srv/night.log | sort | uniq -c | sort -rn"
     match: 'night\.log.*uniq\s+-c'
     expect: '9 10\.99\.0\.5'
@@ -57,6 +58,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look at the times"
+    ask: "10.99.0.5 isn't one of ours. Look at its lines. What do you notice about the times?"
     command: "grep 10.99.0.5 /srv/night.log"
     match: 'night\.log'
     expect: '02:00[\s\S]*02:10[\s\S]*02:20'
@@ -65,6 +67,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Who’s calling there?"
+    ask: "Who's calling it? Look in `/srv/who.txt`."
     command: "grep 10.99.0.5 /srv/who.txt"
     match: 'who\.txt'
     expect: 'asked by 10\.10\.0\.60'
@@ -73,6 +76,7 @@ target_connections:
     to: till-01
     kind: command
     label: "What starts it?"
+    ask: "On till-01, find the job that calls `10.99` in `/srv/jobs.txt`."
     command: "grep 10.99 /srv/jobs.txt"
     match: 'jobs\.txt'
     expect: '/tmp/\.update'
@@ -81,6 +85,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "First cut the line"
+    ask: "On gw-01, drop everything that goes through to 10.99.0.5."
     command: "sudo iptables -A FORWARD -d 10.99.0.5 -j DROP"
     match: 'iptables\b.*(FORWARD|OUTPUT).*10\.99\.0\.5.*(DROP|REJECT)'
     about: "Before you clean up! If it notices that it's been discovered, it might destroy everything as a farewell."
@@ -88,6 +93,7 @@ target_connections:
     to: till-01
     kind: command
     label: "Then take out the alarm clock"
+    ask: "On till-01, delete the line with `.update` from `/srv/jobs.txt`, and show the file."
     command: "sudo sed -i '/.update/d' /srv/jobs.txt; cat /srv/jobs.txt"
     match: '(sed|nano|vim?)\b.*jobs\.txt'
     expect: '^0 4 \* \* \* backup\s*$'

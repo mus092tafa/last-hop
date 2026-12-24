@@ -31,6 +31,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Look at your own port"
+    ask: "Show the counters of your own network card, `eth0`: `ip` with `-s` for statistics."
     command: "ip -s link show eth0"
     match: '^ip\s+-s\s+l'
     expect: 'RX:[\s\S]*errors'
@@ -39,6 +40,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Look at the switch"
+    ask: "Now the switch: read `/srv/ports.txt`. Whose line has errors?"
     command: "cat /srv/ports.txt"
     match: '(cat|less|grep)\b.*ports\.txt'
     expect: 'errors=19200'
@@ -47,6 +49,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "How bad is it?"
+    ask: "19,200 of Sam's 640,000 packets were broken. How many percent is that?"
     command: "echo $((19200 * 100 / 640000)) percent broken"
     match: 'echo\b.*19200\s*\*\s*100\s*/\s*640000'
     expect: '^3\b'
@@ -55,6 +58,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "And Kim’s one error?"
+    ask: "Kim has an error as well. Look at the line: is it worth worrying about?"
     command: "grep kim /srv/ports.txt"
     match: 'grep\b.*(kim|03).*ports\.txt'
     expect: 'errors=1\s*$'
@@ -63,6 +67,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Change the cable, and compare"
+    ask: "Sam got a new cable. `/srv/later.txt` has the counters from afterwards."
     command: "cat /srv/later.txt"
     match: '(cat|less|diff)\b.*later\.txt'
     expect: 'packets=660000 errors=19200'
@@ -71,6 +76,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Something else looks odd"
+    ask: "One socket runs at `half` duplex: it can't talk and listen at once. Find it in `/srv/ports.txt`."
     command: "grep half /srv/ports.txt"
     match: 'grep\b.*half.*ports\.txt'
     expect: 'printer'

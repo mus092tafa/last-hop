@@ -1,0 +1,81 @@
+id: 464-who-made-you
+title: "Who made you?"
+topic: "MAC addresses: manufacturers and random ones"
+skills: [addressing, logs]
+proves: "Reads the manufacturer from a MAC address and recognises random ones"
+brief: >
+  Eight devices in your wifi, five of them have no name. But each carries a birth certificate: the first half of its MAC address says who made it. Unless it's wearing a mask.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: router-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/wifi.txt: |
+        10.10.0.31 b8:27:eb:12:9a:01
+        10.10.0.32 da:a1:19:7c:40:e2
+        10.10.0.33 00:11:32:ab:cd:ef
+        10.10.0.34 b8:27:eb:77:03:5c
+        10.10.0.35 7e:0c:51:aa:18:b3
+        10.10.0.36 00:80:77:12:34:56
+        10.10.0.37 5c:cf:7f:90:21:0d
+        10.10.0.38 f2:3b:08:6d:e1:77
+      /srv/makers.txt: |
+        b8:27:eb Raspberry Pi
+        00:11:32 Synology
+        00:80:77 Brother
+        5c:cf:7f Espressif
+
+target_connections:
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "Who’s there?"
+    ask: "On router-01, read `/srv/wifi.txt`: the addresses of all devices in the wifi."
+    command: "cat /srv/wifi.txt"
+    match: 'wifi\.txt'
+    expect: 'b8:27:eb'
+    about: "Eight numbers. Not a single name."
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "Look up number 36"
+    ask: "The first three bytes belong to the maker. 10.10.0.36 starts with 00:80:77. Look it up in `/srv/makers.txt`."
+    command: "grep 00:80:77 /srv/makers.txt"
+    match: 'makers\.txt'
+    expect: 'Brother'
+    about: "Brother: that's the printer."
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "Which maker occurs most often?"
+    ask: "From all addresses, take only the first eight characters, and find out which beginning occurs most often."
+    command: "cut -d' ' -f2 /srv/wifi.txt | cut -c1-8 | sort | uniq -c | sort -rn | head -n 1"
+    match: 'wifi\.txt'
+    expect: '^\s*2 b8:27:eb\s*$'
+    about: "Twice b8:27:eb: two Raspberry Pis. Who put up the second one?"
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "Who’s wearing a mask?"
+    ask: "If the *second* character is 2, 6, a or e, the address was made up. Find those devices: after the space any character, then one of the four, then a colon."
+    command: "grep ' .[26ae]:' /srv/wifi.txt"
+    match: 'grep\b.*wifi\.txt'
+    expect: '10\.10\.0\.32[\s\S]*10\.10\.0\.35[\s\S]*10\.10\.0\.38'
+    about: "Three of them: phones. Since 2020, they use a different address in every wifi, so that shops can't recognise them again."
+  - from: router-01
+    to: router-01
+    kind: command
+    label: "And 5c:cf:7f?"
+    ask: "One more: 10.10.0.37 starts with 5c:cf:7f. Who made it?"
+    command: "grep 5c:cf:7f /srv/makers.txt"
+    match: 'makers\.txt'
+    expect: 'Espressif'
+    about: "Espressif makes the tiny chips in lamps, sockets and sprinklers. So there's something \"smart\" in your house. And don't trust a MAC address too much: anybody can change theirs with one command. It's a name tag, not a passport."

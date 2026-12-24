@@ -43,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the tea shop"
+    ask: "Visit `http://tea.lab/`."
     command: "curl http://tea.lab/"
     match: '^curl\b.*tea\.lab'
     expect: 'Tea shop'
@@ -51,6 +52,7 @@ target_connections:
     to: dns
     kind: command
     label: "Give the new shop a name"
+    ask: "On the DNS server, add `host-record=cake.lab,10.10.0.20` to `/etc/dnsmasq.conf` (the same address!), and restart `dnsmasq`."
     command: "echo \"host-record=cake.lab,10.10.0.20\" | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "On the DNS machine. The same address as the tea shop: that's allowed."
@@ -58,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit it too early"
+    ask: "Visit `http://cake.lab/`. Which shop opens?"
     command: "curl http://cake.lab/"
     match: '^curl\b.*cake\.lab'
     expect: 'Tea shop'
@@ -66,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See how it can tell"
+    ask: "Look again with `-v`: which line tells the server the name you want?"
     command: "curl -v http://cake.lab/"
     match: '^curl\b.*-v.*cake\.lab|^curl\b.*cake\.lab.*-v'
     expect: '> Host: cake\.lab'
@@ -74,6 +78,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Copy the settings"
+    ask: "On web-01, make a copy of the tea shop's box with `tea.lab` and `Tea` replaced by `cake.lab` and `Cake`, and add it to the same `/etc/nginx/conf.d/site.conf`."
     command: "sed 's/tea.lab/cake.lab/; s/Tea/Cake/' /etc/nginx/conf.d/site.conf | sudo tee -a /etc/nginx/conf.d/site.conf"
     match: 'cake.*site\.conf|(nano|vim?)\b.*site\.conf'
     about: "Print the settings with other names, and add them at the end of the same file. Now there are two `server` parts."
@@ -82,6 +87,7 @@ target_connections:
     after: 5
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "If this complains, read the line number."
@@ -89,6 +95,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the cake shop"
+    ask: "Visit the cake shop."
     command: "curl http://cake.lab/"
     match: '^curl\b.*cake\.lab'
     expect: 'Cake shop'
@@ -98,6 +105,7 @@ target_connections:
     after: 6
     kind: command
     label: "Check the sister"
+    ask: "And the tea shop? Always check the neighbours."
     command: "curl http://tea.lab/"
     match: '^curl\b.*tea\.lab'
     expect: 'Tea shop'

@@ -24,6 +24,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look at your old key"
+    ask: "Show the fingerprint of your public key, `~/.ssh/id_ed25519.pub`, with `ssh-keygen -l`."
     command: "ssh-keygen -l -f ~/.ssh/id_ed25519.pub"
     match: '^ssh-keygen\b.*-l'
     expect: 'SHA256:.*netgame'
@@ -32,6 +33,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Make a new pair"
+    ask: "Make a new `ed25519` pair as `~/.ssh/new_key`: no password (`-N ''`), and the comment `new-laptop`."
     command: "ssh-keygen -q -t ed25519 -N '' -C new-laptop -f ~/.ssh/new_key"
     match: '^ssh-keygen\b.*-f\s*\S*new_key'
     about: "Two files: `new_key` and `new_key.pub`. In real life, give it a password with `-N`: then a stolen file isn't enough."
@@ -39,6 +41,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try it too early"
+    ask: "Try to run `hostname` on web-01 with the new key (`-i`)."
     command: "ssh -i ~/.ssh/new_key web-01 hostname"
     match: '^ssh\b.*new_key.*web-01'
     expect: 'Permission denied'
@@ -48,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Install the new lock"
+    ask: "The *public* half belongs on the server: add `new_key.pub` to `~/.ssh/authorized_keys` on web-01, with the old key still in your hand."
     command: "cat ~/.ssh/new_key.pub | ssh web-01 'cat >> ~/.ssh/authorized_keys'"
     match: 'new_key\.pub.*authorized_keys|^ssh-copy-id\b.*new_key'
     about: "`authorized_keys` on the server lists the public keys that may come in, one per line. You still get in with the old key, so use it to add the new one. (`ssh-copy-id` does this too.)"
@@ -55,6 +59,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test the new key"
+    ask: "Try the new key again."
     command: "ssh -i ~/.ssh/new_key web-01 hostname"
     match: '^ssh\b.*new_key.*web-01'
     expect: '^web-01$'
@@ -63,6 +68,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Be careless with it"
+    ask: "Allow everybody on your laptop to read the private key (`chmod 644`), and try it once more."
     command: "chmod 644 ~/.ssh/new_key; ssh -i ~/.ssh/new_key web-01 hostname"
     match: 'chmod\b.*new_key'
     expect: 'UNPROTECTED PRIVATE KEY'
@@ -71,6 +77,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Lock it away again"
+    ask: "Make it private again (`chmod 600`)."
     command: "chmod 600 ~/.ssh/new_key"
     match: 'chmod\s+[46]00\b.*new_key'
     about: "600: only you may read and write it."
@@ -79,6 +86,7 @@ target_connections:
     after: 5
     kind: command
     label: "Remove the stolen key"
+    ask: "Now the stolen key has to go. On web-01, delete the line with `netgame` from `~/.ssh/authorized_keys`. Come in with the *new* key."
     command: "ssh -i ~/.ssh/new_key web-01 \"sed -i '/netgame/d' ~/.ssh/authorized_keys\""
     match: '^ssh\b.*new_key.*authorized_keys'
     about: "Log in with the *new* key and delete the line of the old one, by its name."
@@ -86,6 +94,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try the stolen key"
+    ask: "Check that the stolen key, `~/.ssh/id_ed25519`, no longer opens the door."
     command: "ssh -i ~/.ssh/id_ed25519 web-01 hostname"
     match: '^ssh\b.*id_ed25519.*web-01'
     expect: 'Permission denied'

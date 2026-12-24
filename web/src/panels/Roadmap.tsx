@@ -7,6 +7,8 @@ export function Stars({ score }: { score: number }) {
   return <span className="stars" aria-label={`${n} of 3 stars`}>{'★'.repeat(n)}<i>{'★'.repeat(3 - n)}</i></span>;
 }
 
+type View = 'all' | 'todo' | 'repeat';
+
 /** Every stage and level in order, with scores. Nothing is locked; the first unfinished level is suggested. */
 export function Roadmap({ roadmap, progress, current, mode, onPlay, onClose }: {
   roadmap: RoadmapData;
@@ -26,9 +28,34 @@ export function Roadmap({ roadmap, progress, current, mode, onPlay, onClose }: {
 
   // Every word must appear somewhere in the title, the topic or the skills.
   const [search, setSearch] = useState('');
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const fits = (l: LevelSummary) => { const text = `${l.title} ${l.topic} ${l.proves} ${l.skills.join(' ')}`.toLowerCase(); return words.every((w) => text.includes(w)); };
-  const found = levels.filter(fits).length;
+  const plain = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'");
+  const words = plain(search).split(/\s+/).filter(Boolean);
+  const fits = (l: LevelSummary) => { const text = plain(`${l.title} ${l.topic} ${l.proves} ${l.skills.join(' ')}`); return words.every((w) => text.includes(w)); };
+  const [view, setView] = useState<View>('all');
+  const [picked, setPicked] = useState<string | null>(null);
+  const inView: Record<View, (l: LevelSummary) => boolean> = {
+    all: () => true,
+    todo: (l) => !progress.levels[l.id]?.finishedAt,
+    repeat: (l) => !!progress.levels[l.id]?.finishedAt && stars(progress.levels[l.id].best) < 3,
+  };
+  const shows = (l: LevelSummary) => (picked ? l.id === picked : fits(l) && inView[view](l));
+  const found = levels.filter(shows).length;
+  const choose = (v: View) => { setView(v); setPicked(null); body.current?.scrollTo({ top: 0 }); };
+  const surprise = () => {
+    const pool = levels.filter((l) => l.id !== picked && l.id !== current && fits(l));
+    const open = pool.filter(inView[view === 'repeat' ? 'repeat' : 'todo']);
+    const from = open.length ? open : pool;
+    if (from.length) { setPicked(from[Math.floor(Math.random() * from.length)].id); body.current?.scrollTo({ top: 0 }); }
+  };
+  const views: [View, string, string][] = [
+    ['all', 'All', 'Every level'],
+    ['todo', 'Not finished', 'Levels you haven’t finished yet'],
+    ['repeat', 'Worth repeating', 'Finished with fewer than 3 stars: a new attempt can only improve your score'],
+  ];
+  const status = picked ? 'How about this one?'
+    : found ? `${found} level${found === 1 ? '' : 's'} found`
+    : words.length ? `No level matches “${search.trim()}”. Try a shorter word${view === 'all' ? '' : ', or look in all levels'}.`
+    : view === 'todo' ? 'You have finished every level!' : 'Nothing to repeat: every level you finished has 3 stars.';
 
   const card = (l: LevelSummary) => {
     const p = progress.levels[l.id];
@@ -66,20 +93,28 @@ export function Roadmap({ roadmap, progress, current, mode, onPlay, onClose }: {
         <b>ROADMAP</b>
         <span className="muted">{sum.finished} of {sum.levels} levels · {sum.points} of {sum.max} points</span>
         <input className="road-search" type="search" value={search} placeholder="Find a level, e.g. dns or certificate" aria-label="Find a level"
-          onChange={(e) => { setSearch(e.target.value); body.current?.scrollTo({ top: 0 }); }} />
+          onChange={(e) => { setSearch(e.target.value); setPicked(null); body.current?.scrollTo({ top: 0 }); }} />
         <button className="top-btn" onClick={onClose}>BACK TO THE GAME</button>
       </div>
       <div className="page-body road" ref={body}>
-        {!words.length && (
+        <div className="road-views" role="group" aria-label="Which levels to show">
+          {views.map(([id, name, title]) => (
+            <button key={id} className={`chip ${view === id && !picked ? 'main' : ''}`} aria-pressed={view === id && !picked} title={title} onClick={() => choose(id)}>
+              {name} <span className="muted">{levels.filter(inView[id]).length}</span>
+            </button>
+          ))}
+          <button className="chip" title="Picks a level for you, from those you see here" onClick={surprise}>Surprise me</button>
+        </div>
+        {!words.length && view === 'all' && !picked && (
           <nav className="road-jump" aria-label="Stages">
             {roadmap.stages.map((s, i) => (
               <button key={s.id} className="chip" onClick={() => document.getElementById(`stage-${s.id}`)?.scrollIntoView({ behavior: 'smooth' })}>{i + 1}. {s.title}</button>
             ))}
           </nav>
         )}
-        {words.length > 0 && <p className="muted road-foot" role="status">{found ? `${found} level${found === 1 ? '' : 's'} found` : `No level matches “${search.trim()}”. Try a shorter word.`}</p>}
+        {(words.length > 0 || view !== 'all' || picked) && <p className="muted road-foot" role="status">{status}</p>}
         {roadmap.stages.map((s, i) => {
-          const shown = s.levels.filter(fits);
+          const shown = s.levels.filter(shows);
           if (!shown.length) return null;
           const finished = s.levels.filter((l) => progress.levels[l.id]?.finishedAt).length;
           const complete = finished === s.levels.length;

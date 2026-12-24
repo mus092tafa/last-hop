@@ -28,6 +28,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Call through the door"
+    ask: "A command after the machine's name runs over there, and you stay here. Run `hostname` on shop-01."
     command: "ssh shop-01 hostname"
     match: '^ssh\s+(\w+@)?shop-01\s+hostname'
     expect: 'shop-01'
@@ -36,6 +37,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Look at a file"
+    ask: "In the same way, read `/srv/list.txt` on shop-01."
     command: "ssh shop-01 cat /srv/list.txt"
     match: '^ssh\s+(\w+@)?shop-01\s+.*cat\b.*list'
     expect: 'plum\s+tea'
@@ -44,6 +46,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Fetch a file"
+    ask: "`scp machine:/file folder/` copies over SSH. Bring `/srv/list.txt` from shop-01 into your `/tmp/`."
     command: "scp shop-01:/srv/list.txt /tmp/"
     match: '^scp\s+(\w+@)?shop-01:.*list\.txt'
     about: "*Secure copy*: from, to. The `:` says that this side is on another machine. Forget the colon, and you get a local file with a funny name."
@@ -51,6 +54,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Change it here"
+    ask: "Add the line `lemon` to your copy, `/tmp/list.txt`, and show it."
     command: "echo lemon >> /tmp/list.txt; cat /tmp/list.txt"
     match: '/tmp/list\.txt'
     expect: 'plum\s+tea\s+lemon'
@@ -60,6 +64,7 @@ target_connections:
     after: 4
     kind: command
     label: "Take it back"
+    ask: "Copy it back, into `/tmp/` on shop-01. First what, then where to."
     command: "scp /tmp/list.txt shop-01:/tmp/"
     match: '^scp\b.*list\.txt\s+(\w+@)?shop-01:'
     about: "The other way round."
@@ -68,6 +73,7 @@ target_connections:
     after: 5
     kind: command
     label: "Check over there"
+    ask: "Count the lines of `/tmp/list.txt` on shop-01. Put the whole command in quotes, so the pipe runs over there too."
     command: "ssh shop-01 \"cat /tmp/list.txt | wc -l\""
     match: '^ssh\s+(\w+@)?shop-01\b.*list\.txt'
     expect: '^\s*3\s*$'

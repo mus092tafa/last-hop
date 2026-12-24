@@ -73,6 +73,7 @@ target_connections:
     to: front-01
     kind: command
     label: "See what the customer sees"
+    ask: "Send a `POST` to `/pay` on front-01."
     command: "curl -X POST http://front-01/pay"
     match: '^curl\b.*front-01/pay'
     expect: 'Error 7f3a'
@@ -81,6 +82,7 @@ target_connections:
     to: front-01
     kind: command
     label: "First station"
+    ask: "The error has a number: `7f3a`. Look for it in front-01's `/srv/front.log`."
     command: "grep 7f3a /srv/front.log"
     match: 'grep\b.*7f3a.*front\.log'
     expect: '500'
@@ -89,6 +91,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Second station"
+    ask: "Go on to app-01: the same number, in `/srv/app.log`."
     command: "grep 7f3a /srv/app.log"
     match: 'grep\b.*7f3a.*app\.log'
     expect: 'no answer for 5 s'
@@ -98,6 +101,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Last station"
+    ask: "And to db-01: `/srv/db.log`."
     command: "grep 7f3a /srv/db.log"
     match: 'grep\b.*7f3a.*db\.log'
     expect: 'nightly-report'
@@ -107,6 +111,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Is it the only one?"
+    ask: "Who locked the table? Look for `nightly-report` in the same log."
     command: "grep nightly-report /srv/db.log"
     match: 'grep\b.*(nightly|lock).*db\.log'
     expect: 'e4b8'
@@ -116,6 +121,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Check at the door"
+    ask: "How many customers were affected? Count the lines with 500 in front-01's log."
     command: "grep -c 500 /srv/front.log"
     match: 'grep\b.*500.*front\.log'
     expect: '2|e4b8'

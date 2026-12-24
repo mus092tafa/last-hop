@@ -1,0 +1,155 @@
+id: 423-five-stars
+title: "Five stars"
+topic: "cron: reading and repairing schedules"
+skills: [logs, troubleshooting]
+proves: "Reads cron lines and finds jobs that run at the wrong time"
+brief: >
+  `30 3 * * *` isn't a secret code. It's an alarm clock. On every Linux server, a small program called cron wakes up once a minute and looks who's due. On this one, somebody is woken far too often.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/crontab.txt: |
+        # minute hour day month weekday command
+        30 3 * * * /srv/clean-up.sh
+        */5 * * * * /srv/check.sh
+        0 9 * * 1 /srv/weekly-report.sh
+        * 2 * * * /srv/backup.sh
+        0 0 1 * * /srv/invoices.sh
+      /srv/cron.log: |
+        02:00 /srv/backup.sh
+        02:01 /srv/backup.sh
+        02:02 /srv/backup.sh
+        02:03 /srv/backup.sh
+        02:04 /srv/backup.sh
+        02:05 /srv/backup.sh
+        02:06 /srv/backup.sh
+        02:07 /srv/backup.sh
+        02:08 /srv/backup.sh
+        02:09 /srv/backup.sh
+        02:10 /srv/backup.sh
+        02:11 /srv/backup.sh
+        02:12 /srv/backup.sh
+        02:13 /srv/backup.sh
+        02:14 /srv/backup.sh
+        02:15 /srv/backup.sh
+        02:16 /srv/backup.sh
+        02:17 /srv/backup.sh
+        02:18 /srv/backup.sh
+        02:19 /srv/backup.sh
+        02:20 /srv/backup.sh
+        02:21 /srv/backup.sh
+        02:22 /srv/backup.sh
+        02:23 /srv/backup.sh
+        02:24 /srv/backup.sh
+        02:25 /srv/backup.sh
+        02:26 /srv/backup.sh
+        02:27 /srv/backup.sh
+        02:28 /srv/backup.sh
+        02:29 /srv/backup.sh
+        02:30 /srv/backup.sh
+        02:31 /srv/backup.sh
+        02:32 /srv/backup.sh
+        02:33 /srv/backup.sh
+        02:34 /srv/backup.sh
+        02:35 /srv/backup.sh
+        02:36 /srv/backup.sh
+        02:37 /srv/backup.sh
+        02:38 /srv/backup.sh
+        02:39 /srv/backup.sh
+        02:40 /srv/backup.sh
+        02:41 /srv/backup.sh
+        02:42 /srv/backup.sh
+        02:43 /srv/backup.sh
+        02:44 /srv/backup.sh
+        02:45 /srv/backup.sh
+        02:46 /srv/backup.sh
+        02:47 /srv/backup.sh
+        02:48 /srv/backup.sh
+        02:49 /srv/backup.sh
+        02:50 /srv/backup.sh
+        02:51 /srv/backup.sh
+        02:52 /srv/backup.sh
+        02:53 /srv/backup.sh
+        02:54 /srv/backup.sh
+        02:55 /srv/backup.sh
+        02:56 /srv/backup.sh
+        02:57 /srv/backup.sh
+        02:58 /srv/backup.sh
+        02:59 /srv/backup.sh
+        03:30 /srv/clean-up.sh
+        09:00 /srv/weekly-report.sh
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the alarm clocks"
+    ask: "On web-01, show `/srv/crontab.txt`."
+    command: "cat /srv/crontab.txt"
+    match: '(cat|less)\b.*crontab'
+    expect: 'backup'
+    about: "Five columns, then a command: minute, hour, day, month, weekday. A star means \"every\"."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What happens at half past three?"
+    ask: "Find the line that runs at 3:30 at night. The *minute* comes first."
+    command: "grep '^30 3 ' /srv/crontab.txt"
+    match: '(grep|awk)\b.*crontab'
+    expect: '^30 3 .*clean-up'
+    about: "`30 3 * * *`: minute 30, hour 3, every day. Reading it as \"30 March\" is the most common mistake."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What happens every five minutes?"
+    ask: "Find the line that starts with `*/5`. In a search pattern, a star needs a backslash before it."
+    command: "grep '^\\*/5' /srv/crontab.txt"
+    match: '(grep|awk)\b.*crontab'
+    expect: '^\*/5.*check'
+    about: "`*/5`: every minute that can be divided by five."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "And on Mondays?"
+    ask: "Find the line whose fifth column (the weekday, right before the command) is 1."
+    command: "grep ' 1 /srv' /srv/crontab.txt"
+    match: '(grep|awk)\b.*crontab'
+    expect: '^0 9 .*weekly'
+    about: "0 is Sunday, 1 is Monday: 9 o'clock on Mondays. The invoices also have a 1, but in the third column: on the first of the month."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How often did the backup run last night?"
+    ask: "Count the lines with `backup` in `/srv/cron.log`."
+    command: "grep -c backup /srv/cron.log"
+    match: 'cron\.log'
+    expect: '^60'
+    about: "60 times. It was supposed to be once."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Find out why"
+    ask: "Look at the backup's line in the crontab."
+    command: "grep backup /srv/crontab.txt"
+    match: 'grep\b.*crontab'
+    expect: '^\* 2 '
+    about: "`* 2`: *every* minute, as long as the hour is 2. The star at the beginning isn't \"never mind\", it's \"always\"."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Once is enough"
+    ask: "Change the first star of that line into a 0, and look at the line again."
+    command: "sudo sed -i 's/^\\* 2 /0 2 /' /srv/crontab.txt; grep backup /srv/crontab.txt"
+    match: 'crontab'
+    expect: '^0 2 .*backup'
+    about: "At 2:00, once. (With a real one, use `crontab -e`.) And avoid 2 o'clock altogether: when the clocks change, that hour happens twice, or not at all."

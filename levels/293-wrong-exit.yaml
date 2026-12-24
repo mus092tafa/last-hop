@@ -39,6 +39,7 @@ target_connections:
     to: world-01
     kind: command
     label: "No internet?"
+    ask: "Try to open world-01: `http://10.30.0.80/`."
     command: "curl -m 3 http://10.30.0.80/"
     match: '^(curl|ping)\b.*10\.30\.0\.80'
     fails: true
@@ -47,6 +48,7 @@ target_connections:
     to: printer-01
     kind: command
     label: "But the printer?"
+    ask: "And the printer's page, at 10.10.0.60?"
     command: "curl -m 3 http://10.10.0.60/"
     match: '^(curl|ping)\b.*(10\.10\.0\.60|printer-01)'
     expect: 'Hello|1 received'
@@ -55,6 +57,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look at the way out"
+    ask: "Everything in your own street works, and nothing beyond it. Look at your routes."
     command: "ip route"
     match: '^ip\s+r\w*\s*(show|list|ls)?\s*$'
     expect: 'default via 10\.10\.0\.60'
@@ -63,6 +66,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Show it the right door"
+    ask: "The router lives at 10.10.0.20. Replace the default route."
     command: "sudo ip route replace default via 10.10.0.20"
     match: 'ip\s+r\w*\s+(replace|add|change)\s+(default|10\.30\.0\.\S+)\s+via\s+10\.10\.0\.20'
     about: "gw-01 is the exit."
@@ -71,6 +75,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Open world-01 again."
     command: "curl -m 3 http://10.30.0.80/"
     match: '^curl\b.*10\.30\.0\.80'
     expect: 'Hello from world-01'

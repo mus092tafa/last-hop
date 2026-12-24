@@ -67,6 +67,7 @@ target_connections:
     to: front-01
     kind: command
     label: "See it for yourself"
+    ask: "Open `http://shop.lab/`."
     command: "curl -m 3 http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     fails: true
@@ -75,6 +76,7 @@ target_connections:
     to: dns
     kind: command
     label: "Fault 1"
+    ask: "Which address does the name lead to? Correct it on the DNS server, and restart `dnsmasq`."
     command: "sudo sed -i 's/shop.lab,10.10.0.2$/shop.lab,10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "Is the *name* right?"
@@ -82,6 +84,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Fault 2"
+    ask: "front-01 doesn't answer. Look at its firewall, and remove what's in the way."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
     about: "The name is right, and there's silence. What produces silence?"
@@ -89,6 +92,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Fault 3"
+    ask: "There's an error page now. The app's address is 10.20.0.31: compare it with the settings of front-01. Correct it, test, and reload."
     command: "sudo sed -i 's/10.20.0.13/10.20.0.31/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Now you get an error page. Who's the front talking to?"
@@ -96,6 +100,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Fault 4"
+    ask: "app-01 refuses the connection. What isn't running there?"
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -105,6 +110,7 @@ target_connections:
     after: 5
     kind: command
     label: "Show the open shop"
+    ask: "Open the shop."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'The shop is open'
@@ -113,6 +119,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Fault 5"
+    ask: "The shop opens, but slowly, because the cache on cache-01 is asleep. Wake it."
     command: "sudo systemctl start redis"
     match: 'systemctl\s+(re)?start\s+redis'
     go: ["ssh front-01","ssh cache-01"]
@@ -122,6 +129,7 @@ target_connections:
     after: 7
     kind: command
     label: "Prove that all is well"
+    ask: "From front-01, say `ping` to Redis on 10.20.0.41, and fetch the page of 10.20.0.31."
     command: "redis-cli -h 10.20.0.41 ping; curl -s http://10.20.0.31/"
     match: '10\.20\.0\.(41|31)'
     expect: 'PONG\s*The shop is open'

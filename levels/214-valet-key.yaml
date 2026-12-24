@@ -47,6 +47,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Say yes"
+    ask: "You click \"Allow\" on login-01: `/allow?app=photos&scope=calendar:read`. Show the headers. What does the photo service get?"
     command: "curl -i \"http://login-01/allow?app=photos&scope=calendar:read\""
     match: '^curl\b.*login-01/allow'
     expect: '302[\s\S]*code=once-77'
@@ -55,6 +56,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Swap the code for a key"
+    ask: "The service photos-01 trades the code `once-77` for a key at `/token?code=…`."
     command: "curl \"http://login-01/token?code=once-77\""
     match: '^curl\b.*login-01/token\?code=once-77'
     expect: 'valet-5521'
@@ -63,6 +65,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Read the calendar"
+    ask: "Read `/calendar` with this key: `Authorization: Bearer valet-5521`."
     command: "curl -H \"Authorization: Bearer valet-5521\" http://login-01/calendar"
     match: '^curl\b.*valet-5521.*calendar'
     expect: 'dentist'
@@ -71,6 +74,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Try to open the boot"
+    ask: "Try to delete the calendar with it (`-X DELETE`)."
     command: "curl -X DELETE -H \"Authorization: Bearer valet-5521\" http://login-01/calendar"
     match: '^curl\b.*DELETE.*calendar'
     expect: 'may only read'
@@ -79,6 +83,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Take the key away"
+    ask: "You don't want this any more. In login-01's `/etc/nginx/conf.d/site.conf`, replace `Bearer valet-5521` with `Bearer nobody`. Test and reload."
     command: "sudo sed -i 's/Bearer valet-5521/Bearer nobody/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "You don't like the photo service any more? One click in your account settings. You don't have to change your password."
@@ -87,6 +92,7 @@ target_connections:
     after: 5
     kind: command
     label: "Try it once more"
+    ask: "From photos-01, try to read the calendar again."
     command: "curl -H \"Authorization: Bearer valet-5521\" http://login-01/calendar"
     match: '^curl\b.*valet-5521.*calendar'
     expect: 'who are you'

@@ -52,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count the failures"
+    ask: "On web-01, count the lines with `Failed` in `/srv/auth.log`."
     command: "grep -c Failed /srv/auth.log"
     match: 'grep\b.*-c.*Failed.*auth\.log'
     expect: '^24\s*$'
@@ -60,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count by address"
+    ask: "From which addresses? In those lines it's column 11. Count each."
     command: "grep Failed /srv/auth.log | awk '{print $11}' | sort | uniq -c"
     match: 'auth\.log.*uniq\s+-c'
     expect: '4 10\.10\.0\.7\d'
@@ -68,6 +70,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count by name"
+    ask: "And which names were tried? That's column 9."
     command: "grep Failed /srv/auth.log | awk '{print $9}' | sort | uniq -c"
     match: 'auth\.log.*uniq\s+-c'
     expect: '3 maria'
@@ -76,6 +79,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the clock"
+    ask: "Column 3 is the time. Look at the first six failures: how far apart are they?"
     command: "grep Failed /srv/auth.log | awk '{print $3}' | head -n 6"
     match: 'auth\.log.*(head|tail|less|cat)|auth\.log.*\$3'
     expect: '01:00:11[\s\S]*01:10:11'
@@ -84,6 +88,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Was it worth it?"
+    ask: "Did one of them get in? Look for `Accepted`."
     command: "grep Accepted /srv/auth.log"
     match: 'grep\b.*Accepted.*auth\.log'
     expect: 'maria from 10\.10\.0\.74'
@@ -92,6 +97,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Follow Maria"
+    ask: "Read everything about `maria`."
     command: "grep maria /srv/auth.log"
     match: 'grep\b.*maria.*auth\.log'
     expect: 'Failed[\s\S]*Accepted'
@@ -100,6 +106,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Lock out all six"
+    ask: "All six addresses are in 10.10.0.64/28. Drop TCP port 22 from this network."
     command: "sudo iptables -A INPUT -s 10.10.0.64/28 -p tcp --dport 22 -j DROP"
     match: 'iptables\b.*INPUT.*10\.10\.0\.\d+/2\d.*22.*(DROP|REJECT)'
     about: "10.10.0.64/28 covers .64 to .79. Then change Maria's password, and ask her about the night. The real cure: keys instead of passwords."

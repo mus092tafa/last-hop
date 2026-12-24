@@ -39,6 +39,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "See it through the attacker’s eyes"
+    ask: "From screen-01, fetch `/admin` on 10.10.0.20, and then set `order:666` to `free-cakes` in the Redis there."
     command: "curl http://10.10.0.20/admin; redis-cli -h 10.10.0.20 set order:666 free-cakes"
     match: '^(curl|redis-cli)\b.*10\.10\.0\.20'
     expect: 'tea123[\s\S]*OK'
@@ -48,6 +49,7 @@ target_connections:
     after: 1
     kind: command
     label: "Who was at the admin page?"
+    ask: "On shop-01, look for `/admin` in `/var/log/nginx/access.log`."
     command: "grep /admin /var/log/nginx/access.log"
     match: 'access\.log'
     expect: '10\.10\.0\.66'
@@ -57,6 +59,7 @@ target_connections:
     after: 2
     kind: command
     label: "Stop only the attacker"
+    ask: "Drop everything from this address, with a rule at the top."
     command: "sudo iptables -I INPUT 1 -s 10.10.0.66 -j DROP"
     match: 'iptables\b.*INPUT.*10\.10\.0\.66.*(DROP|REJECT)'
     about: "Everybody else goes on shopping. That gives you time, but it isn't the solution: they may come back with another address."
@@ -65,6 +68,7 @@ target_connections:
     after: 3
     kind: command
     label: "Close the hole itself"
+    ask: "Close both holes: `/admin` returns 403, and TCP port 6379 is dropped for everybody but 127.0.0.1. Test and reload."
     command: "sudo sed -i 's/return 200 \"admin password: tea123/return 403 \"no/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx; sudo iptables -A INPUT -p tcp --dport 6379 ! -s 127.0.0.1 -j DROP"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "No more admin page, and the store only talks to its own machine."
@@ -73,6 +77,7 @@ target_connections:
     after: 4
     kind: command
     label: "Clean up"
+    ask: "On shop-01, look at `order:666`, and delete it."
     command: "redis-cli -h localhost get order:666; redis-cli -h localhost del order:666"
     match: 'redis-cli\b.*del\s+order:666'
     expect: 'free-cakes'
@@ -82,6 +87,7 @@ target_connections:
     after: 5
     kind: command
     label: "Is the shop open?"
+    ask: "From your laptop, fetch the page and `/admin`."
     command: "curl http://shop-01/; curl http://shop-01/admin"
     match: '^curl\b.*shop-01.*admin'
     expect: 'Shop\s+no'
@@ -91,6 +97,7 @@ target_connections:
     after: 5
     kind: command
     label: "And the attacker?"
+    ask: "From screen-01, try the shop once more."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     fails: true

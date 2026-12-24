@@ -30,6 +30,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit it directly"
+    ask: "Fetch the page from web-01 directly, at 10.10.0.30."
     command: "curl -m 3 http://10.10.0.30/"
     match: '^curl\b.*10\.10\.0\.30'
     expect: 'Hello from web-01'
@@ -38,6 +39,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "The forwarding"
+    ask: "On gw-01, forward TCP port 80 to `10.10.0.30:80`: a `DNAT` rule in the `nat` table, chain `PREROUTING`."
     command: "sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to-destination 10.10.0.30:80"
     match: 'iptables\b.*-t\s+nat.*PREROUTING.*DNAT'
     about: "\"Whoever knocks on my port 80 really wants web-01.\""
@@ -46,6 +48,7 @@ target_connections:
     after: 2
     kind: command
     label: "Visit the outside address"
+    ask: "Now use the outside address from the inside: 10.10.0.20. Give it 3 seconds."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     fails: true
@@ -54,6 +57,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Make the answer come back this way"
+    ask: "web-01 answers you directly, and your laptop doesn't expect *that* address. On gw-01, add a `MASQUERADE` rule in `POSTROUTING` for TCP to 10.10.0.30 port 80."
     command: "sudo iptables -t nat -A POSTROUTING -p tcp -d 10.10.0.30 --dport 80 -j MASQUERADE"
     match: 'iptables\b.*-t\s+nat.*POSTROUTING.*MASQUERADE'
     about: "The router now writes *itself* as the sender. So web-01 answers the router, and the router answers you. A U-turn, like a hairpin."
@@ -62,15 +66,17 @@ target_connections:
     after: 4
     kind: command
     label: "Try again"
+    ask: "Fetch the page from the outside address once more."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     expect: 'Hello from web-01'
-    about: "There it is."
+    about: "There it is. The page never changed: only the way to it did."
   - from: web-01
     to: web-01
     after: 5
     kind: command
     label: "What does it cost?"
+    ask: "Read the last line of web-01's `/var/log/nginx/access.log`. Who does web-01 think is visiting?"
     command: "tail -n 1 /var/log/nginx/access.log"
     match: '(tail|cat|grep|less)\b.*access\.log'
     expect: '10\.10\.0\.20'

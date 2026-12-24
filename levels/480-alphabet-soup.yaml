@@ -1,0 +1,74 @@
+id: 480-alphabet-soup
+title: "Alphabet soup"
+topic: "reading the names of cipher suites"
+skills: [tls, logs]
+proves: "Reads cipher suite names and picks out the weak ones"
+brief: >
+  `ECDHE-RSA-AES128-GCM-SHA256`. Somebody fell asleep on the keyboard? No: it's a recipe with four ingredients. And some recipes went off years ago.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/ciphers.txt: |
+        ECDHE-RSA-AES128-GCM-SHA256
+        ECDHE-RSA-AES256-GCM-SHA384
+        ECDHE-RSA-CHACHA20-POLY1305
+        AES128-SHA
+        DES-CBC3-SHA
+        RC4-MD5
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What does the server offer?"
+    ask: "On web-01, read `/srv/ciphers.txt`: everything this server would agree to."
+    command: "cat /srv/ciphers.txt"
+    match: 'ciphers\.txt'
+    expect: 'ECDHE-RSA-AES128'
+    about: "Browser and server choose one of them together, before the first letter is sent."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Cut one into pieces"
+    ask: "Take the first line, and turn every `-` into a line break (`tr`)."
+    command: "head -n 1 /srv/ciphers.txt | tr '-' '\\n'"
+    match: 'ciphers\.txt'
+    expect: 'ECDHE\s+RSA\s+AES128\s+GCM\s+SHA256'
+    about: "ECDHE: how you agree on a key. RSA: how the server proves who it is. AES128-GCM: what the letters are locked with. SHA256: how you notice that somebody has changed something."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which ones forget the key?"
+    ask: "The `E` at the end of ECDHE stands for *ephemeral*: a new key each time, thrown away afterwards. Count the lines with `ECDHE`."
+    command: "grep -c ECDHE /srv/ciphers.txt"
+    match: 'grep\b.*ECDHE.*ciphers'
+    expect: '^3'
+    about: "3. With these, a key stolen tomorrow doesn't open the letters of today."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which ones don’t?"
+    ask: "Show the others."
+    command: "grep -v ECDHE /srv/ciphers.txt"
+    match: '(grep|awk)\b.*ciphers\.txt'
+    expect: '^AES128-SHA\s+DES-CBC3-SHA\s+RC4-MD5\s*$'
+    about: "`RC4` and `DES` (here with a 3: the same old lock, three times) can be broken, and `MD5` too. `AES128-SHA` is a good lock, but it keeps using the same key."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Throw out what’s gone off"
+    ask: "Write only the good ones into `/tmp/good.txt`, and count them."
+    command: "grep ECDHE /srv/ciphers.txt > /tmp/good.txt; wc -l /tmp/good.txt"
+    match: 'good\.txt'
+    expect: '^3 '
+    about: "Three are plenty. Only computers from before 2013 are left outside. With TLS 1.3, there are only five recipes in the whole world, all of them good: nobody can choose wrongly any more."

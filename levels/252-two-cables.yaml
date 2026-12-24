@@ -31,6 +31,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Look at both cables"
+    ask: "Read `/srv/bundle.txt`: two cables, and how much goes through each."
     command: "cat /srv/bundle.txt"
     match: '(cat|less)\b.*bundle\.txt'
     expect: 'cable=2 used=3'
@@ -39,6 +40,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Which cable does the backup take?"
+    ask: "The switch picks the cable from the port number: the remainder when divided by 2, plus 1. Work it out for the backup, port 51514."
     command: "echo cable $((51514 % 2 + 1))"
     match: 'echo\b.*51514\s*%\s*2'
     expect: 'cable 1'
@@ -47,6 +49,7 @@ target_connections:
     to: store-01
     kind: command
     label: "And the others?"
+    ask: "Do the same for mail (51515) and web (51517)."
     command: "echo mail $((51515 % 2 + 1)) web $((51517 % 2 + 1))"
     match: 'echo\b.*51515\s*%\s*2.*51517\s*%\s*2'
     expect: 'mail 2 web 2'
@@ -55,6 +58,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Cut the backup in two"
+    ask: "One conversation can't be split, but two can. Write two lines into `/tmp/two.txt`: `backup-a port=51514` and `backup-b port=51519`. (`tee` also shows them.)"
     command: "printf 'backup-a port=51514\\nbackup-b port=51519\\n' | tee /tmp/two.txt"
     match: '(printf|echo|tee)\b.*backup-b'
     about: "Two halves, two connections. Many backup programs have a setting for this: \"parallel streams\"."
@@ -62,6 +66,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Do they take different cables?"
+    ask: "Work out the cable for 51514 and for 51519."
     command: "echo a $((51514 % 2 + 1)) b $((51519 % 2 + 1))"
     match: 'echo\b.*51514\s*%\s*2.*51519\s*%\s*2'
     expect: 'a 1 b 2'
@@ -70,6 +75,7 @@ target_connections:
     to: store-01
     kind: command
     label: "What is the bundle really good for?"
+    ask: "Write the true advantage into `/tmp/why.txt`, for the case that one cable is cut: `slower, but still running`."
     command: "echo 'one cable cut: slower, but still running' | tee /tmp/why.txt"
     match: '(echo|printf|tee)\b.*why'
     expect: 'still running'

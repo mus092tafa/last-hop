@@ -1,0 +1,128 @@
+id: 417-never-seen-this-face
+title: "Never seen this face"
+topic: "SSH host keys, known_hosts, a changed fingerprint"
+skills: [ssh, tls]
+proves: "Checks the identity of a server before logging in, and reacts correctly when it changes"
+brief: >
+  "The authenticity of host web-01 can't be established. Are you sure?" Everybody types `yes`. Nobody has ever been sure. This laptop is stricter: it only talks to servers whose face it knows.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    files:
+      /home/dev/.ssh/config: |
+        Host web-01
+          StrictHostKeyChecking yes
+          UserKnownHostsFile ~/.ssh/known_hosts
+        Host *
+          StrictHostKeyChecking no
+          UserKnownHostsFile /dev/null
+          LogLevel ERROR
+  - id: admin-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Try to log in"
+    ask: "Run `hostname` on web-01 over SSH."
+    command: "ssh web-01 hostname"
+    match: '^ssh\b.*web-01'
+    expect: 'verification failed'
+    fails: true
+    about: "Refused, and not by the server: by *your own* laptop. It has never seen web-01, and won't talk to strangers. (Usually SSH asks you here.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the server’s fingerprint at the source"
+    ask: "Go to web-01 through admin-01, the administrator's computer, which already knows it. There, show the fingerprint of `/etc/ssh/ssh_host_ed25519_key.pub` with `ssh-keygen`: `-l` lists, `-f` names the file."
+    command: "ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub"
+    match: 'ssh-keygen\b.*ssh_host'
+    expect: 'SHA256:'
+    go: ["ssh admin-01","ssh web-01"]
+    about: "Every SSH server has a key pair of its own. The fingerprint is the short form of its public half. Remember the first few characters after `SHA256:`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Ask the network for the same thing"
+    ask: "Back on the laptop: `ssh-keyscan` fetches a server's public key. Ask for the type (`-t`) `ed25519` of web-01, and write the answer into `~/.ssh/known_hosts`."
+    command: "ssh-keyscan -t ed25519 web-01 > ~/.ssh/known_hosts"
+    match: 'ssh-keyscan\b.*web-01.*known_hosts'
+    about: "`known_hosts` is SSH's list of faces: a name, and the key that belongs to it. But this copy came over the network. Anybody on the way could have swapped it."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Compare the two"
+    ask: "Show the fingerprint of the key in `~/.ssh/known_hosts` and compare it with the one you read on the server."
+    command: "ssh-keygen -l -f ~/.ssh/known_hosts"
+    match: 'ssh-keygen\b.*known_hosts'
+    expect: 'SHA256:.*web-01'
+    about: "The same characters: nobody stood in between. *This* comparison is what `yes` skips."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Log in"
+    ask: "Run `hostname` on web-01 once more."
+    command: "ssh web-01 hostname"
+    match: '^ssh\b.*web-01'
+    expect: '^web-01'
+    about: "No question, no warning. From now on, SSH checks the face every single time."
+  - from: web-01
+    to: web-01
+    after: 5
+    kind: command
+    label: "Reinstall the server"
+    ask: "Somebody reinstalls web-01 at night, and it gets a new key. Play that somebody: on web-01, delete `/etc/ssh/ssh_host_ed25519_key` and its `.pub`, and make a new pair of type `ed25519` without a password (`-N ''`)."
+    command: "sudo rm /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub; sudo ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key"
+    match: 'ssh-keygen\b.*-f\s*/etc/ssh/ssh_host'
+    go: ["ssh admin-01","ssh web-01"]
+    about: "Same name, same address, new face."
+  - from: laptop
+    to: web-01
+    after: 6
+    kind: command
+    label: "Log in the next morning"
+    ask: "From the laptop, run `hostname` on web-01."
+    command: "ssh web-01 hostname"
+    match: '^ssh\b.*web-01'
+    expect: 'HAS CHANGED'
+    fails: true
+    about: "`REMOTE HOST IDENTIFICATION HAS CHANGED!` Either somebody reinstalled the server, or somebody is standing between you and it. SSH can't tell which. So *ask*, on the phone, not by mail."
+  - from: laptop
+    to: laptop
+    after: 7
+    kind: command
+    label: "Forget the old face"
+    ask: "The admin says: \"Yes, that was us.\" Remove web-01 from the list: `ssh-keygen` with `-R` and the name."
+    command: "ssh-keygen -R web-01"
+    match: 'ssh-keygen\s+-R\s+web-01'
+    expect: 'updated'
+    about: "Only this one name. Many people delete the whole file: then *every* server is a stranger again."
+  - from: laptop
+    to: web-01
+    after: 8
+    kind: command
+    label: "Learn the new one"
+    ask: "Fetch the new key into `~/.ssh/known_hosts` (with `>>`, to keep the others), and log in for `hostname`."
+    command: "ssh-keyscan -t ed25519 web-01 >> ~/.ssh/known_hosts; ssh web-01 hostname"
+    match: 'ssh-keyscan\b.*web-01.*ssh\s+web-01|^ssh\s+web-01'
+    expect: '^web-01'
+    about: "In again. The admin read the new fingerprint to you on the phone, didn't they? If not, you've just typed `yes` in a complicated way."

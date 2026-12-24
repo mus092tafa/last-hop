@@ -1,0 +1,80 @@
+id: 478-page-that-downloads
+title: "Ticket 31: the page that downloads itself"
+topic: "Content-Type, default_type, pages shown as files"
+skills: [http, troubleshooting]
+proves: "Repairs a wrong Content-Type"
+brief: >
+  **Ticket:** "When I click on *Menu*, the browser doesn't show anything, it *saves* a file. My virus scanner is worried, and so am I." The page is fine. Only the label on the parcel is wrong.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location = / {
+                default_type text/html;
+                return 200 "<h1>Our café</h1>\n";
+            }
+            location = /menu {
+                default_type application/octet-stream;
+                return 200 "<h1>Tea, cake, soup</h1>\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Fetch the menu"
+    ask: "Fetch `/menu` from web-01."
+    command: "curl -s http://web-01/menu"
+    match: '^curl\b.*web-01/menu'
+    expect: 'Tea, cake'
+    about: "Ordinary HTML. curl doesn't care about labels, a browser does."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the label of the menu"
+    ask: "Show only the headers of `/menu`."
+    command: "curl -s -I http://web-01/menu"
+    match: '^curl\b.*-\w*I.*web-01/menu'
+    expect: 'octet-stream'
+    about: "`Content-Type: application/octet-stream`: \"some bytes, no idea what\". So the browser does the careful thing, and saves them."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the label of a healthy page"
+    ask: "Compare it with the headers of the start page."
+    command: "curl -s -I http://web-01/"
+    match: '^curl\b.*-\w*I.*web-01/?\s*$'
+    expect: 'text/html'
+    about: "`text/html`. That's what you want."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Change the label"
+    ask: "In nginx's settings on web-01, replace the wrong type with `text/html`. Test and reload."
+    command: "sudo sed -i 's#application/octet-stream#text/html#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "nginx normally guesses the type from the ending (`.html`, `.png`). `/menu` has none, so it takes the `default_type`."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Read the label again"
+    ask: "Show the headers of `/menu` once more."
+    command: "curl -s -I http://web-01/menu"
+    match: '^curl\b.*-\w*I.*web-01/menu'
+    expect: 'text/html'
+    about: "**Closed.** It also works the other way round: if you *want* something to be saved, say so with `Content-Disposition: attachment`."

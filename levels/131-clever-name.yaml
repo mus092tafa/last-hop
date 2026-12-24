@@ -41,6 +41,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Fill the table"
+    ask: "Run the file `/srv/users.sql` on db-01 (`psql -f`)."
     command: "psql -h db-01 -U app -f /srv/users.sql"
     match: '^psql\b.*users\.sql'
     expect: 'INSERT 0 3'
@@ -49,6 +50,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Log in honestly"
+    ask: "Do what the shop does: select `name, role` from `users` where the name is `alex` and the pin is `4711`."
     command: "psql -h db-01 -U app -c \"SELECT name, role FROM users WHERE name = 'alex' AND pin = '4711'\""
     match: '^psql\b.*alex.*4711'
     expect: '1 row'
@@ -57,6 +59,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Guess wrong"
+    ask: "Try to be `boss`, with the pin `0`."
     command: "psql -h db-01 -U app -c \"SELECT name, role FROM users WHERE name = 'boss' AND pin = '0'\""
     match: '^psql\b.*boss.*pin'
     expect: '0 rows'
@@ -65,6 +68,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Have a clever name"
+    ask: "In SQL, `--` starts a comment. Write the name as `boss' --`, and the check of the pin disappears."
     command: "psql -h db-01 -U app -c \"SELECT name, role FROM users WHERE name = 'boss' --' AND pin = '0'\""
     match: '^psql\b.*boss'' --'
     expect: 'admin'
@@ -73,6 +77,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Take everything"
+    ask: "And a condition that's always true? Select `name, pin` where the name is `''` *or* `'1' = '1'`."
     command: "psql -h db-01 -U app -c \"SELECT name, pin FROM users WHERE name = '' OR '1' = '1'\""
     match: '^psql\b.*OR ''1'' ?= ?''1'''
     expect: '3 rows'
@@ -81,6 +86,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Read the safe way"
+    ask: "Read `/srv/safe.sql`: here, question and values travel separately."
     command: "cat /srv/safe.sql"
     match: '(cat|less|head)\b.*safe\.sql'
     expect: 'PREPARE'
@@ -89,6 +95,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Try the clever name again"
+    ask: "Run that file on db-01."
     command: "psql -h db-01 -U app -f /srv/safe.sql"
     match: '^psql\b.*safe\.sql'
     expect: '0 rows'

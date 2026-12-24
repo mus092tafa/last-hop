@@ -48,6 +48,7 @@ target_connections:
     to: db-01
     kind: command
     label: "The old house"
+    ask: "Through the name `orders-db.lab`, create a table `moving` with `id` and `cake`, and insert 1 apple and 2 plum."
     command: "psql -h orders-db.lab -U app -c \"CREATE TABLE moving (id int, cake text); INSERT INTO moving VALUES (1, 'apple'), (2, 'plum')\""
     match: '^psql\b.*orders-db.*CREATE TABLE moving'
     about: "Two orders, under the common name."
@@ -55,6 +56,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Make a copy"
+    ask: "Save the database of db-01 into `/tmp/copy.sql` with `pg_dump`, and count `plum` in it."
     command: "pg_dump -h db-01 -U app app > /tmp/copy.sql; grep -c plum /tmp/copy.sql"
     match: '^pg_dump\b.*db-01'
     expect: '1'
@@ -63,6 +65,7 @@ target_connections:
     to: db-01
     kind: command
     label: "And then an order comes in"
+    ask: "Life goes on: insert 3, cherry, through `orders-db.lab`. Is that one in your copy?"
     command: "psql -h orders-db.lab -U app -c \"INSERT INTO moving VALUES (3, 'cherry')\""
     match: '^psql\b.*INSERT INTO moving.*cherry'
     expect: 'INSERT'
@@ -71,6 +74,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Lock the old door"
+    ask: "On db-01, reject TCP port 5432 for all but db-01 itself (10.10.0.40), and accept `lo`."
     command: "sudo iptables -I INPUT -p tcp --dport 5432 ! -s 10.10.0.40 -j REJECT; sudo iptables -I INPUT -i lo -j ACCEPT"
     match: 'iptables\b.*5432.*(REJECT|DROP)'
     about: "From now on nobody writes any more. This is the *maintenance window*, and it should be short."
@@ -79,6 +83,7 @@ target_connections:
     after: 4
     kind: command
     label: "Take the last photo"
+    ask: "Nobody can write any more. Take the last copy on db-01, into `/tmp/last.sql`, and count `cherry`."
     command: "pg_dump -h db-01 -U app app > /tmp/last.sql; grep -c cherry /tmp/last.sql"
     match: '^pg_dump\b'
     expect: '^1\s*$'
@@ -87,6 +92,7 @@ target_connections:
     to: db-02
     kind: command
     label: "Unpack it in the new house"
+    ask: "Run that file on db-02."
     command: "psql -h db-02 -U app -f /tmp/last.sql"
     match: 'psql\b.*db-02.*last\.sql|last\.sql.*psql\b.*db-02'
     expect: 'COPY 3|INSERT 0'
@@ -96,6 +102,7 @@ target_connections:
     after: 6
     kind: command
     label: "Count before you switch"
+    ask: "From app-01, count the rows of `moving` on db-02. It should be all three."
     command: "psql -h db-02 -U app -c \"SELECT count(*) FROM moving\""
     match: '^psql\b.*db-02.*count'
     expect: 'count\s+-+\s+3'
@@ -104,6 +111,7 @@ target_connections:
     to: dns
     kind: command
     label: "Move the name"
+    ask: "On the DNS server, let `orders-db.lab` point to 10.10.0.41 instead of 10.10.0.40, and restart `dnsmasq`."
     command: "sudo sed -i 's/orders-db.lab,10.10.0.40/orders-db.lab,10.10.0.41/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "No program has to be changed. That's why you use names, and not addresses."
@@ -112,6 +120,7 @@ target_connections:
     after: 8
     kind: command
     label: "The first order in the new house"
+    ask: "Insert 4, lemon, through the name, and count on db-02."
     command: "psql -h orders-db.lab -U app -c \"INSERT INTO moving VALUES (4, 'lemon')\"; psql -h db-02 -U app -c \"SELECT count(*) FROM moving\""
     match: '^psql\b.*INSERT INTO moving.*lemon'
     expect: 'count\s+-+\s+4'

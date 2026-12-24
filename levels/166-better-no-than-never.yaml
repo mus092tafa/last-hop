@@ -44,6 +44,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Time the shop"
+    ask: "Fetch front-01's page, but print only `%{http_code}` and `%{time_total}`."
     command: "curl -s -o /dev/null -w '%{http_code} after %{time_total} s\\n' http://front-01/"
     match: '^curl\b.*time_total.*front-01/?(\s|$)'
     expect: '200 after 0\.0'
@@ -52,6 +53,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Time the tips"
+    ask: "Do the same with `/tips`."
     command: "curl -s -o /dev/null -w '%{http_code} after %{time_total} s\\n' http://front-01/tips"
     match: '^curl\b.*time_total.*front-01/tips'
     expect: '504 after 5\.'
@@ -60,6 +62,7 @@ target_connections:
     to: laptop
     kind: command
     label: "How many are waiting?"
+    ask: "40 people click each second, and everybody waits for 5 seconds. How many are standing in line at once?"
     command: "echo $((40 * 5)) visitors"
     match: 'echo\b.*40\s*\*\s*5'
     expect: '^200\b'
@@ -68,6 +71,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Be less patient"
+    ask: "On front-01, lower `proxy_connect_timeout` from 5s to 1s. Test and reload."
     command: "sudo sed -i 's/proxy_connect_timeout 5s;/proxy_connect_timeout 1s;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Inside one building, a healthy machine answers in 1 ms. Waiting a whole second is generous."
@@ -76,6 +80,7 @@ target_connections:
     after: 4
     kind: command
     label: "Time the tips again"
+    ask: "Time `/tips` again."
     command: "curl -s -o /dev/null -w '%{http_code} after %{time_total} s\\n' http://front-01/tips"
     match: '^curl\b.*time_total.*front-01/tips'
     expect: '504 after 1\.'
@@ -85,6 +90,7 @@ target_connections:
     after: 5
     kind: command
     label: "Do without"
+    ask: "Even better: for 502 and 504, show a small text of your own, `/no-tips` with `Try our tea!`, and make it a 200. Test and reload."
     command: "sudo sed -i -e 's#location /tips {#& error_page 502 504 =200 /no-tips;#' -e 's#location /tips#location = /no-tips { return 200 \"<p>Try our tea!</p>\\\\n\"; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "If the tips fail, show a fixed sentence. `=200`: for the visitor, this is not an error."
@@ -93,6 +99,7 @@ target_connections:
     after: 6
     kind: command
     label: "See what visitors see"
+    ask: "Fetch `/tips` as a visitor."
     command: "curl http://front-01/tips"
     match: '^curl\b.*front-01/tips'
     expect: 'Try our tea'

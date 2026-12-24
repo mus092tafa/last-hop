@@ -32,6 +32,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ping the red one"
+    ask: "Send 2 pings to web-01, waiting 1 second for each."
     command: "ping -c 2 -W 1 web-01"
     match: '^ping\b.*web-01'
     expect: '100% packet loss'
@@ -41,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use the red one"
+    ask: "Now use it: fetch its page."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'
@@ -49,6 +51,7 @@ target_connections:
     to: web-02
     kind: ping
     label: "Ping the green one"
+    ask: "Send 2 pings to web-02."
     command: "ping -c 2 web-02"
     about: "It answers. But the answer comes from the *operating system*, not from the website."
   - from: laptop
@@ -56,6 +59,7 @@ target_connections:
     port: 80
     kind: refused
     label: "Use the green one"
+    ask: "And fetch *its* page."
     command: "curl -m 3 http://web-02/"
     about: "Refused. The machine is fine and the web server is off. Ping can't see the difference."
   - from: web-02
@@ -63,12 +67,14 @@ target_connections:
     port: 80
     kind: service
     label: "Start the web server"
+    ask: "On web-02, start `nginx`."
     command: "sudo systemctl start nginx"
     about: "The real problem, on the machine that looked healthy."
   - from: web-01
     to: web-01
     kind: command
     label: "Find out why the other is silent"
+    ask: "On web-01, look at the firewall's chain `INPUT`."
     command: "sudo iptables -L INPUT -n"
     match: 'iptables\s.*-[LS]'
     expect: 'DROP\s+(icmp|1)\b|icmp.*DROP'
@@ -77,6 +83,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Let ping in"
+    ask: "Delete the rule that drops `icmp`."
     command: "sudo iptables -D INPUT -p icmp -j DROP"
     match: 'iptables\s+-(D\s+INPUT|F)\b'
     about: "It hides nothing, since port 80 is open anyway. And blocked ICMP also hides useful messages, such as \"packet too big\"."
@@ -84,12 +91,14 @@ target_connections:
     to: web-01
     kind: ping
     label: "Ping it again"
+    ask: "Ping web-01 again."
     command: "ping -c 2 web-01"
     about: "Both answer now."
   - from: laptop
     to: web-02
     kind: command
     label: "Build an honest check"
+    ask: "A better check for the screen: print only the status code of web-02's page."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-02/"
     match: '^curl\b.*http_code.*web-0'
     expect: '^200'

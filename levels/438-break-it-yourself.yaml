@@ -54,6 +54,7 @@ target_connections:
     to: laptop
     kind: command
     label: "First write down what you expect"
+    ask: "An experiment begins with an expectation. Write yours into `/tmp/expect.txt`: `nobody notices` anything."
     command: "echo 'i expect: nobody notices anything' | tee /tmp/expect.txt"
     match: '(echo|printf|tee)\b.*expect'
     expect: 'nobody'
@@ -63,6 +64,7 @@ target_connections:
     after: 1
     kind: command
     label: "Pull the plug on one"
+    ask: "On app-02, stop `nginx`."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-02"]
@@ -72,6 +74,7 @@ target_connections:
     after: 2
     kind: command
     label: "What do the visitors see?"
+    ask: "Fetch front-01's page twice, and show only the lines with `Hello` or `502`."
     command: "curl -s http://front-01/ | grep -E \"Hello|502\"; curl -s http://front-01/ | grep -E \"Hello|502\""
     match: '^curl\b.*front-01.*front-01'
     expect: '502'
@@ -81,6 +84,7 @@ target_connections:
     after: 3
     kind: command
     label: "Find out why, and repair it"
+    ask: "On front-01, `proxy_next_upstream` is `off`. Set it to `error timeout`. Test and reload."
     command: "sudo sed -i 's/proxy_next_upstream off;/proxy_next_upstream error timeout;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Somebody had switched off \"try the next one\", perhaps years ago."
@@ -89,6 +93,7 @@ target_connections:
     after: 4
     kind: command
     label: "Repeat the experiment"
+    ask: "Repeat the experiment."
     command: "curl -s http://front-01/ | grep -E \"Hello|502\"; curl -s http://front-01/ | grep -E \"Hello|502\""
     match: '^curl\b.*front-01.*front-01'
     expect: 'app-01[\s\S]*app-01'
@@ -98,6 +103,7 @@ target_connections:
     after: 5
     kind: command
     label: "Tidy up"
+    ask: "Start `nginx` on app-02 again."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh app-02"]

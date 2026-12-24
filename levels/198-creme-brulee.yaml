@@ -33,6 +33,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the menu"
+    ask: "Fetch `/menu.html` from web-01, and look at the strange characters."
     command: "curl http://web-01/menu.html"
     match: '^curl\b.*menu\.html'
     expect: 'Cr.+me'
@@ -41,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What does the server say about it?"
+    ask: "Look only at the headers of `/menu.html`. What does `Content-Type` say about the alphabet?"
     command: "curl -I http://web-01/menu.html"
     match: '^curl\b.*-\w*[Ii].*menu\.html'
     expect: 'Content-Type: text/html\s'
@@ -49,6 +51,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Why two strange characters?"
+    ask: "How many bytes does one `è` have? Pipe it into `wc -c`."
     command: "printf è | wc -c"
     match: 'printf\b.*è.*wc\s+-c'
     expect: '^\s*2\s*$'
@@ -57,6 +60,7 @@ target_connections:
     to: laptop
     kind: command
     label: "And an ordinary e?"
+    ask: "And a plain `e`?"
     command: "printf e | wc -c"
     match: 'printf\s+.?e.?\s*\|\s*wc\s+-c'
     expect: '^\s*1\s*$'
@@ -65,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Say it"
+    ask: "Add `charset utf-8;` after `listen 80;` in `/etc/nginx/conf.d/site.conf`, test it, and reload `nginx`."
     command: "sudo sed -i 's/listen 80;/& charset utf-8;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "One line for the whole website."
@@ -73,6 +78,7 @@ target_connections:
     after: 5
     kind: command
     label: "Look again"
+    ask: "Look at the headers of `/menu.html` again."
     command: "curl -I http://web-01/menu.html"
     match: '^curl\b.*-\w*[Ii].*menu\.html'
     expect: 'charset=utf-8'

@@ -23,6 +23,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Turn the time into a number"
+    ask: "Take the time 1772791230 (seconds since 1970), and divide it by 30."
     command: "echo $((1772791230 / 30))"
     match: 'echo\b.*1772791230\s*/\s*30'
     expect: '^59093041\b'
@@ -31,6 +32,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Be the phone: mix it with the secret"
+    ask: "Both sides know the secret `paper-boat`. Make an HMAC of 59093041 with it: `openssl dgst -sha256 -hmac`."
     command: "printf 59093041 | openssl dgst -sha256 -hmac paper-boat"
     match: '59093041.*openssl\s+dgst.*-hmac\s+\S*paper-boat'
     expect: '[0-9a-f]{64}'
@@ -39,6 +41,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Be the server: do the same"
+    ask: "On login-01, do exactly the same. Compare."
     command: "printf 59093041 | openssl dgst -sha256 -hmac paper-boat"
     match: '59093041.*openssl\s+dgst.*-hmac\s+\S*paper-boat'
     expect: '[0-9a-f]{64}'
@@ -47,6 +50,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Thirty seconds later"
+    ask: "Half a minute later, the number is 59093042. Mix again."
     command: "printf 59093042 | openssl dgst -sha256 -hmac paper-boat"
     match: '59093042.*openssl\s+dgst.*-hmac'
     expect: '[0-9a-f]{64}'
@@ -55,6 +59,7 @@ target_connections:
     to: laptop
     kind: command
     label: "A phone with a wrong clock"
+    ask: "This phone's clock is 120 seconds fast. Which number does it use?"
     command: "echo $(((1772791230 + 120) / 30))"
     match: 'echo\b.*1772791230\s*\+\s*120'
     expect: '^59093045\b'
@@ -63,6 +68,7 @@ target_connections:
     to: laptop
     kind: command
     label: "How good is guessing?"
+    ask: "There are a million possible codes, and you get 5 attempts per round. How many rounds is that?"
     command: "echo $((1000000 / 5)) rounds of five attempts"
     match: 'echo\b.*1000000\s*/\s*5'
     expect: '^200000\b'

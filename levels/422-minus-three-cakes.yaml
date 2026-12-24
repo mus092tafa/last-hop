@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Buy minus three"
+    ask: "Buy `-3` pieces at `/buy?pieces=` on web-01."
     command: "curl 'http://web-01/buy?pieces=-3'"
     match: '^curl\b.*pieces=-'
     expect: 'sold'
@@ -42,6 +43,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Work it out"
+    ask: "-3 cakes at 5 euros each: what do you have to pay?"
     command: "echo $((-3 * 5)) euros to pay"
     match: 'echo\b.*-3\s*\*\s*5'
     expect: '^-15'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Build in two checks"
+    ask: "At `# checks go here` in the settings, add two: 400 if `$arg_pieces` is empty, and 422 if it begins with a minus. Test and reload."
     command: "sudo sed -i 's|# checks go here|if ($arg_pieces = \"\") { return 400 \"how many?\\\\n\"; }\\n        if ($arg_pieces ~ \"^-\") { return 422 \"pieces must be 1 or more\\\\n\"; }|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "400: I can't read that. 422: I can read it, but it's nonsense."
@@ -58,6 +61,7 @@ target_connections:
     after: 3
     kind: command
     label: "Try again"
+    ask: "Try -3 again, with headers."
     command: "curl -i 'http://web-01/buy?pieces=-3'"
     match: '^curl\b.*pieces=-'
     expect: '422[\s\S]*1 or more'
@@ -67,6 +71,7 @@ target_connections:
     after: 3
     kind: command
     label: "And the honest customers?"
+    ask: "Now buy 3, and then try it without any number."
     command: "curl 'http://web-01/buy?pieces=3'; curl http://web-01/buy"
     match: '^curl\b.*pieces=3.*buy'
     expect: 'sold\s+how many'

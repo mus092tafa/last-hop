@@ -31,6 +31,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Create \"sales\", with cake (text) and pieces (int): plum 12, cherry 30, apple 7"
+    ask: "Use the user `app` on db-01. Create the table, and insert the three rows."
     command: "psql -h db-01 -U app -c \"CREATE TABLE sales (cake text, pieces int)\"; psql -h db-01 -U app -c \"INSERT INTO sales VALUES ('plum', 12), ('cherry', 30), ('apple', 7)\""
     match: '^psql\b.*INSERT INTO sales'
     expect: 'INSERT 0 3'
@@ -39,6 +40,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Which cakes sold more than ten?"
+    ask: "Print only the names."
     command: "psql -h db-01 -U app -c \"SELECT cake FROM sales WHERE pieces > 10\""
     match: '^psql\b.*WHERE pieces\s*>'
     expect: '2 rows'
@@ -47,6 +49,7 @@ target_connections:
     to: db-01
     kind: command
     label: "All of them, the best first"
+    ask: "Print all rows, sorted by `pieces`, the largest first."
     command: "psql -h db-01 -U app -c \"SELECT * FROM sales ORDER BY pieces DESC\""
     match: '^psql\b.*ORDER BY pieces DESC'
     expect: 'cherry[\s\S]*plum[\s\S]*apple'
@@ -55,6 +58,7 @@ target_connections:
     to: db-01
     kind: command
     label: "One more apple cake was sold. Correct it"
+    ask: "Set `pieces` to 8 for `apple`."
     command: "psql -h db-01 -U app -c \"UPDATE sales SET pieces = 8 WHERE cake = 'apple'\""
     match: '^psql\b.*UPDATE sales.*WHERE'
     expect: 'UPDATE 1'
@@ -63,6 +67,7 @@ target_connections:
     to: db-01
     kind: command
     label: "How many kinds are there?"
+    ask: "Let the database count."
     command: "psql -h db-01 -U app -c \"SELECT count(*) FROM sales\""
     match: '^psql\b.*count\(\*\)\s+FROM sales'
     expect: '\b3\b'

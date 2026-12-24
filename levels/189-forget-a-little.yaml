@@ -30,6 +30,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "What do we know about .31?"
+    ask: "Search `/srv/visits.log` for 10.10.0.31. What do you know about this person?"
     command: "grep 10.10.0.31 /srv/visits.log"
     match: 'grep\b.*0\.31.*visits\.log'
     expect: 'illness-help[\s\S]*jobs'
@@ -38,6 +39,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "What do we need it for?"
+    ask: "Actually you only want to know which pages are popular. Take column 2, sort, and count."
     command: "cut -d ' ' -f 2 /srv/visits.log | sort | uniq -c"
     match: 'visits\.log.*uniq\s+-c'
     expect: '3 /shop'
@@ -46,6 +48,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Forget the last number"
+    ask: "Replace the last number of each address with 0, and show the file."
     command: "sudo sed -i 's/^10.10.0.[0-9]*/10.10.0.0/' /srv/visits.log; cat /srv/visits.log"
     match: '(sed|awk|cut)\b.*visits\.log'
     expect: '^10\.10\.0\.0 /illness-help'
@@ -55,6 +58,7 @@ target_connections:
     after: 3
     kind: command
     label: "Search for the visitor again"
+    ask: "How many lines are still about 10.10.0.31? Count."
     command: "grep -c 10.10.0.31 /srv/visits.log"
     match: 'grep\b.*0\.31.*visits\.log'
     expect: '^0\s*$'
@@ -64,6 +68,7 @@ target_connections:
     after: 3
     kind: command
     label: "Throw away what’s old"
+    ask: "Delete all lines that end in 2023, 2024 or 2025, and show the rest."
     command: "sudo sed -i '/202[345]$/d' /srv/visits.log; cat /srv/visits.log"
     match: '(sed|grep)\b.*visits\.log'
     expect: '^(?![\s\S]*202[345])[\s\S]*/jobs 2026'
@@ -73,6 +78,7 @@ target_connections:
     after: 5
     kind: command
     label: "And too little?"
+    ask: "Count what's left. Is it enough for your question?"
     command: "wc -l /srv/visits.log"
     match: 'wc\b.*visits\.log'
     expect: '^2\b'

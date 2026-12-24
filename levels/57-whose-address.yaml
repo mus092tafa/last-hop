@@ -49,6 +49,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Ask who you are"
+    ask: "Fetch the page of front-01. Which address does the app see?"
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'connection from: 10\.20\.0\.20'
@@ -57,6 +58,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Read the proxy settings"
+    ask: "On front-01, read `/etc/nginx/conf.d/site.conf`. Does it say who's asking?"
     command: "cat /etc/nginx/conf.d/site.conf"
     match: 'site\.conf'
     expect: 'proxy_pass'
@@ -66,6 +68,7 @@ target_connections:
     after: 2
     kind: command
     label: "Pass the address on"
+    ask: "After `proxy_pass`, add the header `X-Forwarded-For $proxy_add_x_forwarded_for` (`proxy_set_header`)."
     command: "sudo sed -i 's/proxy_pass .*/& proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;/' /etc/nginx/conf.d/site.conf"
     match: 'site\.conf.*|proxy_add_x_forwarded_for.*'
     about: "A header can carry it: `X-Forwarded-For`. This is the line that most guides on the internet recommend."
@@ -74,6 +77,7 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "Test first, as always."
@@ -81,6 +85,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Ask again"
+    ask: "Fetch the page again."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'forwarded for:\s+10\.10\.0\.10$'
@@ -89,6 +94,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Now lie"
+    ask: "Visitors can send this header themselves. Claim that you're `1.2.3.4`."
     command: "curl -H 'X-Forwarded-For: 1.2.3.4' http://front-01/"
     match: '^curl\b.*X-Forwarded-For'
     expect: '1\.2\.3\.4, 10\.10\.0\.10'
@@ -97,6 +103,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Stop believing visitors"
+    ask: "Use only what front-01 sees with its own eyes: `$remote_addr`."
     command: "sudo sed -i 's/$proxy_add_x_forwarded_for/$remote_addr/' /etc/nginx/conf.d/site.conf"
     match: 'remote_addr.*site\.conf|(nano|vim?)\b.*site\.conf'
     about: "`$remote_addr` is the address of the real connection, which nobody can invent. It *replaces* whatever the visitor wrote."
@@ -105,6 +112,7 @@ target_connections:
     after: 7
     kind: command
     label: "Reload once more"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "The first proxy that visitors meet must do this."
@@ -112,6 +120,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Lie again"
+    ask: "Tell the same lie again."
     command: "curl -H 'X-Forwarded-For: 1.2.3.4' http://front-01/"
     match: '^curl\b.*X-Forwarded-For'
     expect: 'forwarded for:\s+10\.10\.0\.10$'

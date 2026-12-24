@@ -1,0 +1,277 @@
+id: 463-goodbye-unanswered
+title: "Goodbye, unanswered"
+topic: "connection states: TIME-WAIT and CLOSE-WAIT"
+skills: [ports, packets, troubleshooting]
+proves: "Tells from connection states which program forgets to hang up"
+brief: >
+  Every few hours, the ticket shop freezes. A restart helps, until it doesn't. The proof has been in front of everybody all along: telephone lines on which one side has long said goodbye.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/lines.txt: |
+        ESTAB 10.10.0.20:8080 10.10.0.20:40000
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.167:41911
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.114:41222
+        TIME-WAIT 10.10.0.20:8080 10.10.6.61:40533
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.208:42444
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.155:41755
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.102:41066
+        TIME-WAIT 10.10.0.20:8080 10.10.1.49:40377
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.196:42288
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.143:41599
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.90:40910
+        TIME-WAIT 10.10.0.20:8080 10.10.3.37:40221
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.184:42132
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.131:41443
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.78:40754
+        ESTAB 10.10.0.20:8080 10.10.5.25:40065
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.172:41976
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.119:41287
+        TIME-WAIT 10.10.0.20:8080 10.10.4.66:40598
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.213:42509
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.160:41820
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.107:41131
+        TIME-WAIT 10.10.0.20:8080 10.10.6.54:40442
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.201:42353
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.148:41664
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.95:40975
+        TIME-WAIT 10.10.0.20:8080 10.10.1.42:40286
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.189:42197
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.136:41508
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.83:40819
+        ESTAB 10.10.0.20:8080 10.10.3.30:40130
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.177:42041
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.124:41352
+        TIME-WAIT 10.10.0.20:8080 10.10.2.71:40663
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.218:42574
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.165:41885
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.112:41196
+        TIME-WAIT 10.10.0.20:8080 10.10.4.59:40507
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.206:42418
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.153:41729
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.100:41040
+        TIME-WAIT 10.10.0.20:8080 10.10.6.47:40351
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.194:42262
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.141:41573
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.88:40884
+        TIME-WAIT 10.10.0.20:8080 10.10.1.35:40195
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.182:42106
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.129:41417
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.76:40728
+        ESTAB 10.10.0.20:8080 10.10.3.23:40039
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.170:41950
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.117:41261
+        TIME-WAIT 10.10.0.20:8080 10.10.2.64:40572
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.211:42483
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.158:41794
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.105:41105
+        TIME-WAIT 10.10.0.20:8080 10.10.4.52:40416
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.199:42327
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.146:41638
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.93:40949
+        TIME-WAIT 10.10.0.20:8080 10.10.6.40:40260
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.187:42171
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.134:41482
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.81:40793
+        ESTAB 10.10.0.20:8080 10.10.1.28:40104
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.175:42015
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.122:41326
+        TIME-WAIT 10.10.0.20:8080 10.10.0.69:40637
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.216:42548
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.163:41859
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.110:41170
+        TIME-WAIT 10.10.0.20:8080 10.10.2.57:40481
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.204:42392
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.151:41703
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.98:41014
+        TIME-WAIT 10.10.0.20:8080 10.10.4.45:40325
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.192:42236
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.139:41547
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.86:40858
+        TIME-WAIT 10.10.0.20:8080 10.10.6.33:40169
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.180:42080
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.127:41391
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.74:40702
+        ESTAB 10.10.0.20:8080 10.10.1.21:40013
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.168:41924
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.115:41235
+        TIME-WAIT 10.10.0.20:8080 10.10.0.62:40546
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.209:42457
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.156:41768
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.103:41079
+        TIME-WAIT 10.10.0.20:8080 10.10.2.50:40390
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.197:42301
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.144:41612
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.91:40923
+        TIME-WAIT 10.10.0.20:8080 10.10.4.38:40234
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.185:42145
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.132:41456
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.79:40767
+        ESTAB 10.10.0.20:8080 10.10.6.26:40078
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.173:41989
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.120:41300
+        TIME-WAIT 10.10.0.20:8080 10.10.5.67:40611
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.214:42522
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.161:41833
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.108:41144
+        TIME-WAIT 10.10.0.20:8080 10.10.0.55:40455
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.202:42366
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.149:41677
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.96:40988
+        TIME-WAIT 10.10.0.20:8080 10.10.2.43:40299
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.190:42210
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.137:41521
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.84:40832
+        ESTAB 10.10.0.20:8080 10.10.4.31:40143
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.178:42054
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.125:41365
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.72:40676
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.219:42587
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.166:41898
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.113:41209
+        TIME-WAIT 10.10.0.20:8080 10.10.5.60:40520
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.207:42431
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.154:41742
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.101:41053
+        TIME-WAIT 10.10.0.20:8080 10.10.0.48:40364
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.195:42275
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.142:41586
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.89:40897
+        TIME-WAIT 10.10.0.20:8080 10.10.2.36:40208
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.183:42119
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.130:41430
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.77:40741
+        ESTAB 10.10.0.20:8080 10.10.4.24:40052
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.171:41963
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.118:41274
+        TIME-WAIT 10.10.0.20:8080 10.10.3.65:40585
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.212:42496
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.159:41807
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.106:41118
+        TIME-WAIT 10.10.0.20:8080 10.10.5.53:40429
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.200:42340
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.147:41651
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.94:40962
+        TIME-WAIT 10.10.0.20:8080 10.10.0.41:40273
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.188:42184
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.135:41495
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.82:40806
+        ESTAB 10.10.0.20:8080 10.10.2.29:40117
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.176:42028
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.123:41339
+        TIME-WAIT 10.10.0.20:8080 10.10.1.70:40650
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.217:42561
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.164:41872
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.111:41183
+        TIME-WAIT 10.10.0.20:8080 10.10.3.58:40494
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.205:42405
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.152:41716
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.99:41027
+        TIME-WAIT 10.10.0.20:8080 10.10.5.46:40338
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.193:42249
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.140:41560
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.87:40871
+        TIME-WAIT 10.10.0.20:8080 10.10.0.34:40182
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.181:42093
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.128:41404
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.75:40715
+        ESTAB 10.10.0.20:8080 10.10.2.22:40026
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.169:41937
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.116:41248
+        TIME-WAIT 10.10.0.20:8080 10.10.1.63:40559
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.210:42470
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.157:41781
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.104:41092
+        TIME-WAIT 10.10.0.20:8080 10.10.3.51:40403
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.198:42314
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.145:41625
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.92:40936
+        TIME-WAIT 10.10.0.20:8080 10.10.5.39:40247
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.186:42158
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.133:41469
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.80:40780
+        ESTAB 10.10.0.20:8080 10.10.0.27:40091
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.174:42002
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.121:41313
+        TIME-WAIT 10.10.0.20:8080 10.10.6.68:40624
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.215:42535
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.162:41846
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.109:41157
+        TIME-WAIT 10.10.0.20:8080 10.10.1.56:40468
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.203:42379
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.150:41690
+        CLOSE-WAIT 10.10.0.20:8080 10.10.0.97:41001
+        TIME-WAIT 10.10.0.20:8080 10.10.3.44:40312
+        CLOSE-WAIT 10.10.0.20:8080 10.10.3.191:42223
+        CLOSE-WAIT 10.10.0.20:8080 10.10.6.138:41534
+        CLOSE-WAIT 10.10.0.20:8080 10.10.2.85:40845
+        TIME-WAIT 10.10.0.20:8080 10.10.5.32:40156
+        CLOSE-WAIT 10.10.0.20:8080 10.10.5.179:42067
+        CLOSE-WAIT 10.10.0.20:8080 10.10.1.126:41378
+        CLOSE-WAIT 10.10.0.20:8080 10.10.4.73:40689
+
+target_connections:
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "How many lines are open?"
+    ask: "On shop-01, somebody has saved all connections in `/srv/lines.txt`. Count them."
+    command: "wc -l /srv/lines.txt"
+    match: 'lines\.txt'
+    expect: '^200'
+    about: "200, for a small shop."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "In which state?"
+    ask: "The first column is the state. Count how often each one occurs."
+    command: "cut -d' ' -f1 /srv/lines.txt | sort | uniq -c | sort -rn"
+    match: 'lines\.txt'
+    expect: '148 CLOSE-WAIT'
+    about: "Only 12 people are really talking (`ESTAB`)."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "The harmless one"
+    ask: "Count only the lines with `TIME-WAIT`."
+    command: "grep -c TIME-WAIT /srv/lines.txt"
+    match: 'grep\b.*TIME-WAIT.*lines\.txt'
+    expect: '^40'
+    about: "40. *We* hung up first, and are waiting for a minute in case something is still on its way. It goes away by itself. Nothing to repair."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "The dangerous one"
+    ask: "And with `CLOSE-WAIT`."
+    command: "grep -c CLOSE-WAIT /srv/lines.txt"
+    match: 'grep\b.*CLOSE-WAIT.*lines\.txt'
+    expect: '^148'
+    about: "148. The *visitor* said goodbye, and our own program hasn't hung up. It never will: it has forgotten the line. Linux can't do it for the program."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "When does it freeze?"
+    ask: "The program may have 1024 lines at once. 200 are in use, and every hour 148 forgotten ones are added. Calculate how many hours are left."
+    command: "echo $(((1024 - 200) / 148))"
+    match: '1024.*148'
+    expect: '^5'
+    about: "5. So it freezes about every five hours. A restart cures it, and the clock starts again."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Write the ticket"
+    ask: "Not a job for the network team. Write a sentence with `CLOSE-WAIT` into `/tmp/ticket.txt` for the developers, and show it."
+    command: "echo 'shop-01: 148 CLOSE-WAIT on 8080, the program does not close its connections' > /tmp/ticket.txt; cat /tmp/ticket.txt"
+    match: 'ticket\.txt'
+    expect: 'CLOSE-WAIT'
+    about: "A state, a number, a port: with that, a developer finds the missing `close()` in minutes. Remember: many `CLOSE-WAIT` is *always* the fault of the machine you're on."

@@ -46,14 +46,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the times"
+    ask: "Read `/srv/times.txt` on web-01."
     command: "cat /srv/times.txt"
     match: '^(cat|less|head|tail)\b.*times\.txt'
     expect: '0\.0\d\d GET'
-    about: "Twenty visits."
+    about: "Twenty visits. Look for the pattern first, before you calculate anything."
   - from: web-01
     to: web-01
     kind: command
     label: "Add them up"
+    ask: "Add up column 1. Divided by 20 pages, that's the famous average."
     command: "awk '{s += $1} END {print s}' /srv/times.txt"
     match: 'awk\b.*\+=.*times\.txt'
     expect: '^14\.\d+'
@@ -62,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Put them in order"
+    ask: "Sort the times as numbers."
     command: "sort -n /srv/times.txt"
     match: '^sort\b.*times\.txt'
     expect: '4\.100[\s\S]*9\.800'
@@ -70,6 +73,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the middle"
+    ask: "Find the one in the middle: the 10th of 20 (`head`, then `tail`)."
     command: "sort -n /srv/times.txt | head -n 10 | tail -n 1"
     match: 'sort\b.*times\.txt.*head\s+-n\s*10.*tail'
     expect: '^0\.05\d'
@@ -78,6 +82,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the unlucky ones"
+    ask: "And the two slowest?"
     command: "sort -n /srv/times.txt | tail -n 2"
     match: 'sort\b.*times\.txt.*tail\s+-n\s*[1-4]\b'
     expect: '9\.800'
@@ -86,6 +91,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See what they have in common"
+    ask: "Look at their addresses. What do they have in common? Search for it."
     command: "grep 'all=1' /srv/times.txt"
     match: 'grep\b.*all=1.*times\.txt'
     expect: '4\.100|9\.800'
@@ -94,6 +100,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check without them"
+    ask: "Add up the times again, without those pages."
     command: "grep -v 'all=1' /srv/times.txt | awk '{s += $1} END {print s}'"
     match: 'grep\b.*-v.*times\.txt.*awk'
     expect: '^1\.0|^0\.9'

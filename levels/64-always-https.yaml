@@ -55,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use the door"
+    ask: "Fetch `https://shop.lab/`. The game's authority is in `/etc/netgame/ca.crt` (`--cacert`)."
     command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'over https'
@@ -63,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use the window"
+    ask: "Now without the lock: `http://shop.lab/`."
     command: "curl http://shop.lab/"
     match: '^curl\b.*http://shop\.lab'
     expect: 'over http<'
@@ -71,6 +73,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Turn the window into a sign"
+    ask: "In the first server box of `/etc/nginx/conf.d/site.conf` (port 80), let `location /` return 301 to `https://$host$request_uri`."
     command: "sudo sed -i '0,/location .*/s##location / { return 301 https://$host$request_uri; }#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "The first `location` in the file belongs to port 80. It should only say: go to https, same address. (`0,/…/` limits sed to the first match. `nano` works as well.)"
@@ -79,13 +82,15 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "From now on, port 80 doesn't show the shop any more. It only sends people on."
   - from: laptop
     to: web-01
     kind: command
     label: "Try the window again"
+    ask: "Look at the headers of `http://shop.lab/tea`. Where does the sign point?"
     command: "curl -I http://shop.lab/tea"
     match: '^curl\b.*http://shop\.lab'
     expect: 'Location: https://shop\.lab'
@@ -95,6 +100,7 @@ target_connections:
     after: 5
     kind: command
     label: "Let browsers remember it"
+    ask: "In the HTTPS box, add the header `Strict-Transport-Security \"max-age=31536000\"`, and mark the cookie with `Secure; HttpOnly`."
     command: "sudo sed -i 's/add_header Set-Cookie \"session=k7x2\";/add_header Strict-Transport-Security \"max-age=31536000\"; add_header Set-Cookie \"session=k7x2; Secure; HttpOnly\";/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "HSTS tells browsers: for a year, use only HTTPS here, whatever anybody types. And `Secure` keeps the cookie from ever travelling over plain HTTP."
@@ -103,6 +109,7 @@ target_connections:
     after: 6
     kind: command
     label: "Reload once more"
+    ask: "Reload `nginx`."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "Start with a short `max-age` in real life. If HTTPS breaks, browsers won't go back."
@@ -110,6 +117,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the promise"
+    ask: "Read the headers of `https://shop.lab/`."
     command: "curl -I --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'Strict-Transport-Security[\s\S]*Secure'

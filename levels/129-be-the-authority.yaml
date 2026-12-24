@@ -43,6 +43,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Open the passport office"
+    ask: "On your laptop, make the certificate of your own authority: `/tmp/ca.key` and `/tmp/ca.crt`, name `Our-Office-CA`, 3650 days."
     command: "openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=Our-Office-CA -keyout /tmp/ca.key -out /tmp/ca.crt"
     match: 'openssl\s+req\b.*-x509.*ca\.crt'
     about: "A CA (*certificate authority*) is just a key and a certificate that others trust. Whoever has ca.key can sign anything, so the real ones lie in a safe."
@@ -50,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Apply for a passport"
+    ask: "On web-01, make a key `/etc/nginx/tls/wiki.key` and a *request* `/tmp/wiki.csr` for `wiki.lab` (also as `subjectAltName`): `openssl req` without `-x509`."
     command: "sudo openssl req -newkey rsa:2048 -nodes -subj /CN=wiki.lab -addext subjectAltName=DNS:wiki.lab -keyout /etc/nginx/tls/wiki.key -out /tmp/wiki.csr"
     match: 'openssl\s+req\b(?!.*-x509).*wiki\.csr'
     about: "Without `-x509` you get only a *request* (CSR): my name and my public key. The secret key stays on web-01 and never travels."
@@ -58,6 +60,7 @@ target_connections:
     after: 2
     kind: command
     label: "Take the request to the office"
+    ask: "Copy the request to your laptop's `/tmp/`. The key stays where it is!"
     command: "scp web-01:/tmp/wiki.csr /tmp/"
     match: '^scp\b.*wiki\.csr'
     about: "There's nothing secret in it."
@@ -66,6 +69,7 @@ target_connections:
     after: 3
     kind: command
     label: "Sign it"
+    ask: "Sign it with your authority: `openssl x509 -req -in …`, with `-CA`, `-CAkey`, `-CAcreateserial`, `-copy_extensions copy`, 90 days, into `/tmp/wiki.crt`."
     command: "openssl x509 -req -in /tmp/wiki.csr -CA /tmp/ca.crt -CAkey /tmp/ca.key -CAcreateserial -copy_extensions copy -days 90 -out /tmp/wiki.crt"
     match: 'openssl\s+x509\s+-req\b.*wiki'
     about: "Before signing, a real authority checks that you really own wiki.lab. This check is the whole value of its signature."
@@ -73,6 +77,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Read the passport"
+    ask: "Read `subject` and `issuer` of the finished passport."
     command: "openssl x509 -noout -subject -issuer -in /tmp/wiki.crt"
     match: 'openssl\s+x509\b.*wiki\.crt'
     expect: 'issuer=CN ?= ?Our-Office-CA'
@@ -81,6 +86,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send it back"
+    ask: "Copy it to `/tmp/` on web-01."
     command: "scp /tmp/wiki.crt web-01:/tmp/"
     match: '^scp\b.*wiki\.crt\s+web-01'
     about: "By now, web-01 has both halves."
@@ -89,6 +95,7 @@ target_connections:
     after: 6
     kind: command
     label: "Switch on TLS"
+    ask: "In `/etc/nginx/conf.d/site.conf`, add `listen 443 ssl;` with this certificate and its key. Test, and restart `nginx`."
     command: "sudo sed -i 's#listen 80;#listen 80; listen 443 ssl; ssl_certificate /tmp/wiki.crt; ssl_certificate_key /etc/nginx/tls/wiki.key;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "A new port needs a restart."
@@ -97,6 +104,7 @@ target_connections:
     after: 7
     kind: command
     label: "Trust the office, not the passport"
+    ask: "Fetch `https://wiki.lab/`, trusting only your authority, `/tmp/ca.crt`."
     command: "curl --cacert /tmp/ca.crt https://wiki.lab/"
     match: '^curl\b.*ca\.crt.*https://wiki\.lab'
     expect: 'over https'

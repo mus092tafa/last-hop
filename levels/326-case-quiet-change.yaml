@@ -50,6 +50,7 @@ target_connections:
     to: till-01
     kind: command
     label: "Compare the sizes"
+    ask: "Count the bytes of `/srv/till.txt` on till-01, till-02 and till-03, all through SSH."
     command: "ssh till-01 wc -c /srv/till.txt; ssh till-02 wc -c /srv/till.txt; ssh till-03 wc -c /srv/till.txt"
     match: 'ssh\b.*till-0\d.*wc'
     expect: '32[\s\S]*32[\s\S]*32'
@@ -58,6 +59,7 @@ target_connections:
     to: till-02
     kind: command
     label: "Compare the fingerprints"
+    ask: "All the same! Now their `sha256sum`."
     command: "ssh till-01 sha256sum /srv/till.txt; ssh till-02 sha256sum /srv/till.txt; ssh till-03 sha256sum /srv/till.txt"
     match: 'ssh\b.*till-0\d.*sha256sum'
     expect: '([0-9a-f]{64})\s+\S+\s+(?!\1)[0-9a-f]{64}\s+\S+\s+\1'
@@ -66,6 +68,7 @@ target_connections:
     to: till-02
     kind: command
     label: "Fetch both"
+    ask: "Copy the file from till-01 as `/tmp/good.txt`, and the one from till-02 as `/tmp/odd.txt`."
     command: "scp till-01:/srv/till.txt /tmp/good.txt; scp till-02:/srv/till.txt /tmp/odd.txt"
     match: '^scp\b.*till-02:'
     about: "Look at them side by side."
@@ -73,6 +76,7 @@ target_connections:
     to: laptop
     kind: command
     label: "What exactly is different?"
+    ask: "Compare the two."
     command: "diff /tmp/good.txt /tmp/odd.txt"
     match: '^diff\b'
     expect: 'bank-0l'
@@ -81,6 +85,7 @@ target_connections:
     to: till-02
     kind: command
     label: "Put it right"
+    ask: "On till-02, correct `bank-0l` (with the letter l) to `bank-01`, and make the fingerprint again."
     command: "sudo sed -i 's/bank-0l/bank-01/' /srv/till.txt; sha256sum /srv/till.txt"
     match: '(sed|nano|vim?|tee|cp)\b.*till\.txt'
     about: "Now it has the same fingerprint as the others. Save the false file as evidence, though (you've still got it: /tmp/odd.txt)."
@@ -88,6 +93,7 @@ target_connections:
     to: laptop
     kind: command
     label: "A guard for the future"
+    ask: "Write into `/tmp/guard.txt`: `every night: compare all fingerprints`, and ring if one is different."
     command: "echo 'every night: compare all fingerprints, ring if one is different' | tee /tmp/guard.txt"
     match: '(echo|printf|tee)\b.*fingerprint'
     expect: 'fingerprint'

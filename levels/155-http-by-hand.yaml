@@ -40,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Say hello"
+    ask: "Send the text of a request to web-01 port 80 yourself: `printf` it into `nc`. Lines end with `\\r\\n`: `GET / HTTP/1.1`, `Host: web-01`, `Connection: close`, and an empty line."
     command: "printf 'GET / HTTP/1.1\\r\\nHost: web-01\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
     match: '^printf\b.*GET / HTTP.*web-01.*nc\b'
     expect: '200 OK[\s\S]*Hello, whoever'
@@ -48,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask for another page"
+    ask: "The same text, but ask for `/tea` in the first line."
     command: "printf 'GET /tea HTTP/1.1\\r\\nHost: web-01\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
     match: '^printf\b.*GET /tea'
     expect: 'Tea: 4 euros'
@@ -56,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask for something that isn’t there"
+    ask: "Now ask for `/coffee`. Read the first line of the answer."
     command: "printf 'GET /coffee HTTP/1.1\\r\\nHost: web-01\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
     match: '^printf\b.*GET /\w+'
     expect: '404 Not Found'
@@ -64,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Same server, another name"
+    ask: "Ask for `/` again, but write `blog.lab` after `Host:`. The server is the same one."
     command: "printf 'GET / HTTP/1.1\\r\\nHost: blog.lab\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
     match: '^printf\b.*Host: blog\.lab'
     expect: 'This is the blog'
@@ -72,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Forget the name"
+    ask: "Leave the `Host:` line out altogether. In HTTP/1.1, that's not allowed."
     command: "printf 'GET / HTTP/1.1\\r\\nConnection: close\\r\\n\\r\\n' | nc web-01 80"
     match: '^printf\b(?!.*Host).*nc\b'
     expect: '400 Bad Request'
@@ -80,6 +85,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Compare with a real tool"
+    ask: "Let `curl -v` fetch the page, and compare the lines marked with `>` with what you typed."
     command: "curl -v http://web-01/"
     match: '^curl\b.*-\w*v.*web-01'
     expect: '> GET / HTTP/1\.1'

@@ -34,6 +34,7 @@ target_connections:
     to: camera-01
     kind: command
     label: "Visit the camera"
+    ask: "Visit the camera at 10.10.0.60, without a name."
     command: "curl http://10.10.0.60/"
     match: '^curl\b.*(10\.10\.0\.60|camera-01)'
     expect: 'X200'
@@ -42,6 +43,7 @@ target_connections:
     to: camera-01
     kind: command
     label: "Try page 3 of the manual"
+    ask: "Most devices come with `admin` as name *and* password. Try it."
     command: "curl -u admin:admin http://10.10.0.60/"
     match: '^curl\b.*-u\s*admin:admin'
     expect: 'Live picture'
@@ -50,6 +52,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Prepare a better one"
+    ask: "The camera wants `name:password` in base64. Encode `admin:blue-tea-pot-71`."
     command: "printf admin:blue-tea-pot-71 | base64"
     match: 'admin:.*base64'
     expect: '^YWRtaW46Ymx1ZS10ZWEtcG90LTcx'
@@ -58,6 +61,7 @@ target_connections:
     to: camera-01
     kind: command
     label: "Set it"
+    ask: "In the camera's `/etc/nginx/conf.d/site.conf`, replace `YWRtaW46YWRtaW4=` with your new text. Test and reload."
     command: "sudo sed -i 's/YWRtaW46YWRtaW4=/YWRtaW46Ymx1ZS10ZWEtcG90LTcx/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "On a real camera, this is a form with two boxes."
@@ -66,14 +70,16 @@ target_connections:
     after: 4
     kind: command
     label: "Try the manual again"
+    ask: "Try the factory password again."
     command: "curl -u admin:admin http://10.10.0.60/"
     match: '^curl\b.*-u\s*admin:admin'
     expect: 'please log in'
-    about: "\"please log in\"."
+    about: "\"please log in\". The page from the manual no longer opens your camera."
   - from: camera-01
     to: camera-01
     kind: command
     label: "And who needs it at all?"
+    ask: "Only your laptop needs this page. On the camera, drop TCP port 80 for everybody who is *not* (`!`) 10.10.0.10."
     command: "sudo iptables -A INPUT -p tcp --dport 80 ! -s 10.10.0.10 -j DROP"
     match: 'iptables\b.*INPUT.*--dport\s+80.*(DROP|REJECT)|iptables\b.*(DROP|REJECT)'
     about: "Only the person who looks after it. Best of all, cameras, printers and heaters live in a network of their own, from where they can't get to the internet."
@@ -82,6 +88,7 @@ target_connections:
     after: 6
     kind: command
     label: "Check that you still get in"
+    ask: "Log in with the new password."
     command: "curl -u admin:blue-tea-pot-71 http://10.10.0.60/"
     match: '^curl\b.*blue-tea-pot-71'
     expect: 'Live picture'

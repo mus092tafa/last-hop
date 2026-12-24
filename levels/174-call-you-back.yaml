@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Order the report"
+    ask: "Order it with the method `POST` at `/reports`, and show the headers. Look at the code, and at `Location`."
     command: "curl -i -X POST http://web-01/reports"
     match: '^curl\b.*POST.*web-01/reports'
     expect: '202[\s\S]*/jobs/42'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask how it’s going"
+    ask: "Ask at `/jobs/42` how far it is."
     command: "curl -i http://web-01/jobs/42"
     match: '^curl\b.*jobs/42'
     expect: '"percent": 40'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be the worker, and finish"
+    ask: "Be the worker: in `/etc/nginx/conf.d/site.conf`, let the job answer 303 with the address `http://web-01/files/report.csv`, and add that file. Test and reload."
     command: "sudo sed -i 's#return 200 .*#return 303 http://web-01/files/report.csv; }\\n    location = /files/report.csv { return 200 \"month,cakes\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The slip now leads to the finished report. `303 See Other`: \"What you want is over there.\""
@@ -59,6 +62,7 @@ target_connections:
     after: 3
     kind: command
     label: "Ask again"
+    ask: "Ask at `/jobs/42` again, with headers."
     command: "curl -i http://web-01/jobs/42"
     match: '^curl\b.*jobs/42'
     expect: '303[\s\S]*Location: http://web-01/files/report\.csv'
@@ -68,6 +72,7 @@ target_connections:
     after: 3
     kind: command
     label: "Pick it up"
+    ask: "Fetch `/jobs/42`, and let `curl` follow the way to the finished report."
     command: "curl -L http://web-01/jobs/42"
     match: '^curl\b.*-\w*L.*jobs/42'
     expect: 'month,cakes'

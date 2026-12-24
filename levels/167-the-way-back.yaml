@@ -32,6 +32,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Copy"
+    ask: "Before you change `/etc/nginx/conf.d/site.conf` on web-01, copy it to `/tmp/site.conf.before`."
     command: "cp /etc/nginx/conf.d/site.conf /tmp/site.conf.before"
     match: 'cp\b.*site\.conf\s+\S+'
     about: "Two seconds that you'll be thankful for one day."
@@ -39,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Change"
+    ask: "Change the heading `Shop` to `Spring sale!`. And, just because you're there, rename `location /cart` to `/basket`."
     command: "sudo sed -i 's#<h1>Shop</h1>#<h1>Spring sale!</h1>#; s#location /cart#location /basket#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The sale needs a new headline. The colleague's command does a little more than that..."
@@ -46,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Compare"
+    ask: "Compare the copy with the new file: `diff`. Is everything there intended?"
     command: "diff /tmp/site.conf.before /etc/nginx/conf.d/site.conf"
     match: 'diff\b.*site\.conf'
     expect: 'basket'
@@ -55,6 +58,7 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "The test says ok. It only checks the grammar, and not whether it makes sense."
@@ -63,6 +67,7 @@ target_connections:
     after: 4
     kind: command
     label: "Look, as a customer"
+    ask: "Look at `/` and at `/cart`, as a customer would."
     command: "curl http://web-01/ http://web-01/cart"
     match: '^curl\b.*web-01.*/cart'
     expect: 'Spring sale[\s\S]*Spring sale'
@@ -72,6 +77,7 @@ target_connections:
     after: 5
     kind: command
     label: "Back"
+    ask: "Something's broken. Don't search: copy the old file back, test, and reload."
     command: "sudo cp /tmp/site.conf.before /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: 'cp\b.*before.*site\.conf'
     about: "No searching under pressure, and no repairing of the repair. Go back to what worked."
@@ -80,6 +86,7 @@ target_connections:
     after: 6
     kind: command
     label: "Look again"
+    ask: "Look at both pages again."
     command: "curl http://web-01/ http://web-01/cart"
     match: '^curl\b.*web-01.*/cart'
     expect: 'Shop[\s\S]*Your cart'
@@ -89,6 +96,7 @@ target_connections:
     after: 7
     kind: command
     label: "Change only what you wanted"
+    ask: "Now change *only* the heading, compare with the copy, test, and reload."
     command: "sudo sed -i 's#<h1>Shop</h1>#<h1>Spring sale!</h1>#' /etc/nginx/conf.d/site.conf; diff /tmp/site.conf.before /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: 'site\.conf.*'
     expect: 'Spring sale'

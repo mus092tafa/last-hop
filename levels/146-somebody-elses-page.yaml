@@ -52,6 +52,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Be Alex"
+    ask: "Fetch `/me` from front-01, with the cookie `user=alex`."
     command: "curl -b user=alex http://front-01/me"
     match: '^curl\b.*user=alex.*front-01/me'
     expect: 'Hello alex'
@@ -60,6 +61,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Be Kim"
+    ask: "Now with the cookie `user=kim`."
     command: "curl -b user=kim http://front-01/me"
     match: '^curl\b.*user=kim.*front-01/me'
     expect: 'Hello alex'
@@ -68,6 +70,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Keep out everything personal"
+    ask: "On front-01, after `proxy_cache shop;`: neither read from the cache nor store in it when there's a cookie (`proxy_cache_bypass` and `proxy_no_cache` with `$http_cookie`). Test and reload."
     command: "sudo sed -i 's#proxy_cache shop;#& proxy_cache_bypass $http_cookie; proxy_no_cache $http_cookie;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "\"If the visitor has a cookie: don't answer from the cache (`bypass`), and don't keep the answer (`no_cache`).\" You need both."
@@ -76,15 +79,17 @@ target_connections:
     after: 3
     kind: command
     label: "Be Kim again"
+    ask: "Be Kim again."
     command: "curl -b user=kim http://front-01/me"
     match: '^curl\b.*user=kim.*front-01/me'
     expect: 'Hello kim'
-    about: "Hello kim."
+    about: "Hello kim. Whoever has a cookie now gets a page of their own, straight from the app."
   - from: front-01
     to: front-01
     after: 3
     kind: command
     label: "Throw the old copies away"
+    ask: "The old, wrong copies are still lying around. Delete `/var/lib/nginx/shop`, and restart `nginx`."
     command: "sudo rm -rf /var/lib/nginx/shop; sudo systemctl restart nginx"
     match: 'rm\b.*nginx/shop'
     about: "Alex's page is still lying in there, for whoever comes without a cookie! After such a mistake, always empty the cache."
@@ -93,6 +98,7 @@ target_connections:
     after: 5
     kind: command
     label: "Come without a cookie"
+    ask: "Fetch `/me` without a cookie."
     command: "curl http://front-01/me"
     match: '^curl\b(?!.*user=).*front-01/me'
     expect: 'Hello <'
@@ -101,6 +107,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Be careful at the source, too"
+    ask: "On app-01, mark `/me` itself as private: the header `Cache-Control \"private, no-store\"`. Test and reload."
     command: "sudo sed -i 's#location /me {#& add_header Cache-Control \"private, no-store\";#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh app-01"]
@@ -110,6 +117,7 @@ target_connections:
     after: 7
     kind: command
     label: "See the label"
+    ask: "Fetch `/me` as Kim, with headers."
     command: "curl -i -b user=kim http://front-01/me"
     match: '^curl\b.*-\w*[iIv].*front-01/me'
     expect: 'Cache-Control: private, no-store'

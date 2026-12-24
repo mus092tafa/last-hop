@@ -59,6 +59,7 @@ target_connections:
     to: front-01
     kind: command
     label: "The road inside"
+    ask: "On front-01, add the way to 10.30.0.0/24, through gw-01, 10.20.0.30."
     command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.30\.0\.0/24\s+via\s+10\.20\.0\.30'
     about: "By way of the router. The way back is already there."
@@ -66,6 +67,7 @@ target_connections:
     to: front-01
     kind: command
     label: "The reception"
+    ask: "On front-01, write `/etc/nginx/conf.d/site.conf`: port 80, everything goes to the app, 10.30.0.31, with `proxy_connect_timeout 2s`. Test, and start `nginx`."
     command: "printf 'server {\\n    listen 80;\\n    location / {\\n        proxy_connect_timeout 2s;\\n        proxy_pass http://10.30.0.31;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "It passes everything on to the app."
@@ -74,6 +76,7 @@ target_connections:
     after: 2
     kind: command
     label: "Does it work as a whole?"
+    ask: "Open the page of front-01."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'from the inside'
@@ -82,6 +85,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "What does the front see too much of?"
+    ask: "From front-01, knock on the store: port 6379 of 10.30.0.41."
     command: "nc -zv -w 3 10.30.0.41 6379"
     match: '^(nc|redis-cli)\b.*10\.30\.0\.41'
     expect: 'succeeded|open|PONG'
@@ -90,6 +94,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "The wall between the floors"
+    ask: "On gw-01, let existing connections pass, and new ones only from 10.20.0.20 to TCP port 80 of 10.30.0.31. Set the policy of `FORWARD` to `DROP`."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; sudo iptables -A FORWARD -s 10.20.0.20 -d 10.30.0.31 -p tcp --dport 80 -j ACCEPT; sudo iptables -P FORWARD DROP"
     match: 'iptables\b.*FORWARD.*10\.30\.0\.31.*ACCEPT.*DROP|iptables\b.*-P\s+FORWARD\s+DROP'
     go: ["ssh front-01","ssh 10.20.0.30"]
@@ -99,15 +104,17 @@ target_connections:
     after: 5
     kind: command
     label: "Prove the wall"
+    ask: "Knock on the store from front-01 again."
     command: "nc -zv -w 3 10.30.0.41 6379"
     match: '^(nc|redis-cli)\b.*10\.30\.0\.41'
     fails: true
-    about: "Silence."
+    about: "Silence. The front can talk to the app, and to nobody else in there."
   - from: laptop
     to: front-01
     after: 5
     kind: command
     label: "Prove the road"
+    ask: "Open the page of front-01 again."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'from the inside'

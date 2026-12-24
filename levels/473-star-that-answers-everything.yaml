@@ -1,0 +1,101 @@
+id: 473-star-that-answers-everything
+title: "Ticket 28: the star that answers everything"
+topic: "wildcard DNS records that hide typing errors"
+skills: [dns, ports, troubleshooting]
+proves: "Finds a typing error that a wildcard record covers up"
+brief: >
+  **Ticket:** "The new cash system at `cash.shop.lab` is unreachable. But the name is fine, we've checked: it has an address!" In this DNS, *every* name has an address. Even `xyz123.shop.lab`.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+    files:
+      /etc/dnsmasq.conf: |
+        no-resolv
+        no-hosts
+        local=/lab/
+        address=/shop.lab/10.10.0.20
+        host-record=cahs.shop.lab,10.10.0.30
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: cash-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    port: 6379
+    kind: command
+    label: "Knock at the cash system"
+    ask: "Test port 6379 of `cash.shop.lab`."
+    command: "nc -zv -w 3 cash.shop.lab 6379"
+    match: '^(nc|telnet)\b.*cash\.shop\.lab\s+6379'
+    expect: '10\.10\.0\.20|refused'
+    fails: true
+    about: "Refused, by 10.10.0.20. The cash system should be 10.10.0.30."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look up the name"
+    ask: "Ask the DNS for `cash.shop.lab`, short."
+    command: "dig +short cash.shop.lab"
+    match: '^dig\b.*cash\.shop\.lab'
+    expect: '^10\.10\.0\.20'
+    about: "An address, and the wrong one. Where does it come from?"
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Look up nonsense"
+    ask: "Now ask for a name that surely doesn't exist: `xyz123.shop.lab`."
+    command: "dig +short xyz123.shop.lab"
+    match: '^dig\b.*xyz123'
+    expect: '^10\.10\.0\.20'
+    about: "The same address! There's a star in this DNS: everything it doesn't know goes to the web server. So \"it has an address\" proves nothing here."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Read the records"
+    ask: "On dns, read `/etc/dnsmasq.conf`."
+    command: "cat /etc/dnsmasq.conf"
+    match: 'dnsmasq\.conf'
+    expect: 'cahs\.shop\.lab'
+    about: "`cahs`. Two letters swapped. Without the star, the first test would have said \"no such name\", and somebody would have looked for a typing error at once."
+  - from: dns
+    to: dns
+    kind: command
+    label: "Swap them back"
+    ask: "Correct the name, and restart `dnsmasq`."
+    command: "sudo sed -i 's/cahs/cash/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
+    match: 'systemctl\s+re\w+\s+dnsmasq|(sed|nano|vim?)\b.*dnsmasq\.conf'
+    about: "The precise record beats the star."
+  - from: laptop
+    to: cash-01
+    after: 5
+    port: 6379
+    kind: command
+    label: "Knock again"
+    ask: "Test port 6379 of `cash.shop.lab` once more."
+    command: "nc -zv -w 3 cash.shop.lab 6379"
+    match: '^(nc|telnet)\b.*cash\.shop\.lab\s+6379'
+    expect: '10\.10\.0\.30.*succeeded'
+    about: "**Closed.** A star is convenient: for every customer a name, without any work. The price is that nobody ever says \"I don't know\" again."

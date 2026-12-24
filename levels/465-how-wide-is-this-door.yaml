@@ -1,0 +1,93 @@
+id: 465-how-wide-is-this-door
+title: "How wide is this door?"
+topic: "firewall rules for exactly the right addresses"
+skills: [firewalls, addressing]
+proves: "Limits a firewall rule to the smallest network that fits"
+brief: >
+  "Only the office may use the till's page." There's a rule for that, everybody's happy. Then a guest shows a photo of the day's takings around. The rule works. It's only a little too wide.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: till-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    firewall: { rules: ['-A INPUT -s 10.10.0.0/24 -p tcp --dport 80 -j ACCEPT', '-A INPUT -p tcp --dport 80 -j DROP'] }
+  - id: guest-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.40 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: guest-01
+    to: till-01
+    kind: command
+    label: "Be the guest"
+    ask: "Go to guest-01 and fetch the page of till-01, with 3 seconds of patience."
+    command: "curl -m 3 -s http://till-01/"
+    match: '^curl\b.*till-01'
+    expect: 'Hello from till-01'
+    about: "It opens. It shouldn't."
+  - from: till-01
+    to: till-01
+    kind: command
+    label: "Read the rule"
+    ask: "On till-01, list the rules for incoming packets, with numbers."
+    command: "sudo iptables -L INPUT -n --line-numbers"
+    match: 'iptables\b.*-L'
+    expect: '10\.10\.0\.0/24'
+    about: "`ACCEPT` from 10.10.0.0/24. The author thought: \"10.10.0-something, that's us.\""
+  - from: till-01
+    to: till-01
+    kind: command
+    label: "How many is that?"
+    ask: "Calculate how many addresses `10.10.0.0/24` has."
+    command: "ipcalc 10.10.0.0/24"
+    match: '^ipcalc\b.*10\.10\.0\.0/24'
+    expect: 'Hosts/Net:\s+254'
+    about: "254: the office, the guests, the printer, and everything that will ever be plugged in."
+  - from: till-01
+    to: till-01
+    kind: command
+    label: "Find the right size"
+    ask: "The office computers have 10.10.0.9 to 10.10.0.14. Try `10.10.0.8/29`."
+    command: "ipcalc 10.10.0.8/29"
+    match: '^ipcalc\b.*10\.10\.0\.8/29'
+    expect: 'HostMax:\s+10\.10\.0\.14'
+    about: "9 to 14, exactly. Your laptop, 10.10.0.10, is in it, and the guest with 40 isn't."
+  - from: till-01
+    to: till-01
+    kind: command
+    label: "First the narrow door, then close the wide one"
+    ask: "Insert (`-I INPUT 1`) a rule that accepts TCP port 80 from 10.10.0.8/29. After that, delete the one for the /24."
+    command: "sudo iptables -I INPUT 1 -s 10.10.0.8/29 -p tcp --dport 80 -j ACCEPT; sudo iptables -D INPUT -s 10.10.0.0/24 -p tcp --dport 80 -j ACCEPT"
+    match: 'iptables\b.*10\.10\.0\.(8/29|0/24)'
+    about: "In this order, nobody is locked out in between."
+  - from: guest-01
+    to: till-01
+    after: 5
+    kind: command
+    label: "The guest again"
+    ask: "Try again from guest-01."
+    command: "curl -m 3 -s http://till-01/"
+    match: '^curl\b.*till-01'
+    fails: true
+    about: "Closed."
+  - from: laptop
+    to: till-01
+    after: 6
+    kind: command
+    label: "And you?"
+    ask: "From the laptop."
+    command: "curl -m 3 -s http://till-01/"
+    match: '^curl\b.*till-01'
+    expect: 'Hello from till-01'
+    about: "Open. When you write a rule, always ask: \"Who else fits through here?\""

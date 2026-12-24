@@ -54,6 +54,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Hear the first witness"
+    ask: "Read `/srv/app.log` on app-01."
     command: "cat /srv/app.log"
     match: '(cat|less|tail|head)\b.*app\.log'
     expect: '/cake'
@@ -62,14 +63,16 @@ target_connections:
     to: app-01
     kind: command
     label: "Count its lines"
+    ask: "Count its lines."
     command: "wc -l /srv/app.log"
     match: 'wc\b.*app\.log'
     expect: '5'
-    about: "Five."
+    about: "Five. Remember the number: the other witness was at the same place."
   - from: front-01
     to: front-01
     kind: command
     label: "Count the other"
+    ask: "Now count the lines of `/srv/front.log` on front-01. Both should have seen the same visits."
     command: "wc -l /srv/front.log"
     match: 'wc\b.*front\.log'
     expect: '8'
@@ -78,6 +81,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Fetch the first witness"
+    ask: "Copy the app's log to front-01, into `/tmp/app.log`."
     command: "scp app-01:/srv/app.log /tmp/app.log"
     match: '^scp\b.*app-01:/srv/app\.log'
     about: "Work on a copy, and never on the original."
@@ -85,6 +89,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Compare them"
+    ask: "Compare both files."
     command: "diff /tmp/app.log /srv/front.log"
     match: 'diff\b.*app\.log.*front\.log|diff\b.*front\.log.*app\.log'
     expect: 'delete-log'
@@ -93,6 +98,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Follow the stranger"
+    ask: "Look up everything that 10.10.0.66 did, in the front's log."
     command: "grep 10.10.0.66 /srv/front.log"
     match: 'grep\b.*10\.10\.0\.66.*front\.log'
     expect: '/admin/users'
@@ -101,6 +107,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Seal the evidence"
+    ask: "Make a fingerprint of the evidence: `sha256sum` of `/srv/front.log`."
     command: "sha256sum /srv/front.log"
     match: 'sha256sum\b.*front\.log'
     expect: '[0-9a-f]{64}'
@@ -109,6 +116,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Keep a copy elsewhere"
+    ask: "Copy the file to `/tmp/` on vault-01, where the burglar can't get at it."
     command: "scp /srv/front.log vault-01:/tmp/front.log"
     match: '^scp\b.*front\.log\s+vault-01:'
     about: "The lesson: a burglar deletes the logs of the house they're in. So send all logs to another machine at once, where that house's keys don't fit."

@@ -1,0 +1,104 @@
+id: 467-prove-that-you-live-here
+title: "Prove that you live here"
+topic: "ACME, HTTP and DNS challenges, dotfiles"
+skills: [tls, http, dns]
+proves: "Explains how a certificate is issued automatically, and repairs a blocked challenge"
+brief: >
+  Free certificates, in one minute, without talking to anybody? How does the authority know that the shop is yours? It sets you a task: "Put this note into your window. I'll come by and look."
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "the shop\n"; }
+            location ~ /\. { return 403 "nothing to see here\n"; }
+        }
+  - id: ca-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.90 }
+    services:
+      - { name: sshd, port: 22 }
+    hosts: { shop.lab: 10.10.0.20 }
+
+dns_records:
+  shop.lab: 10.10.0.20
+dns_extra:
+  - { name: _acme-challenge.shop.lab, type: TXT, value: "cake-0815" }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put the note into the window"
+    ask: "The authority says: \"Write `tea-4711.proof` into a file called `tea-4711`.\" On web-01, make the folder `/var/www/shop/.well-known/acme-challenge` and write the file."
+    command: "sudo mkdir -p /var/www/shop/.well-known/acme-challenge; echo tea-4711.proof | sudo tee /var/www/shop/.well-known/acme-challenge/tea-4711"
+    match: 'tea-4711'
+    expect: 'tea-4711\.proof'
+    about: "The place is always the same, on every website in the world: `/.well-known/acme-challenge/`."
+  - from: ca-01
+    to: web-01
+    kind: command
+    label: "The authority comes by"
+    ask: "Be the authority: from ca-01, fetch `/.well-known/acme-challenge/tea-4711` from `http://shop.lab`."
+    command: "curl -s http://shop.lab/.well-known/acme-challenge/tea-4711"
+    match: '^curl\b.*acme-challenge'
+    expect: 'nothing to see'
+    about: "\"Nothing to see here.\" No proof, no certificate. In two months, the old one runs out."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who’s in the way?"
+    ask: "Read nginx's settings on web-01."
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '(cat|less)\b.*site\.conf'
+    expect: 'nothing to see'
+    about: "`location ~ /\\.` blocks everything with a dot at the beginning. That's a good rule: it protects `.git` and `.env`. But `.well-known` has a dot, too."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "One exception"
+    ask: "Before `location / {`, add a rule of its own: `location ^~ /.well-known/acme-challenge/` with `root /var/www/shop;` inside. Test and reload."
+    command: "sudo sed -i 's#location / {#location ^~ /.well-known/acme-challenge/ { root /var/www/shop; }\\n    location / {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`^~` means: \"If this beginning fits, don't even look at the patterns.\" The other dots stay blocked."
+  - from: ca-01
+    to: web-01
+    after: 4
+    kind: command
+    label: "The authority comes back"
+    ask: "From ca-01, look into the window again."
+    command: "curl -s http://shop.lab/.well-known/acme-challenge/tea-4711"
+    match: '^curl\b.*acme-challenge'
+    expect: 'tea-4711\.proof'
+    about: "The proof! Whoever can put a file there runs the website, and gets the certificate. This happens every two months, at night, without anybody noticing. That's the idea."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "Without a website"
+    ask: "There's a second way, for machines that nobody can reach from outside: the note goes into the DNS. From the laptop, ask for the `TXT` record of `_acme-challenge.shop.lab`."
+    command: "dig +short TXT _acme-challenge.shop.lab"
+    match: '^dig\b.*_acme-challenge'
+    expect: 'cake-0815'
+    about: "Only the owner of the name can write there. For a certificate with a star (`*.shop.lab`), this is the only way."

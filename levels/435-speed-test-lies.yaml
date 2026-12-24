@@ -29,6 +29,7 @@ target_connections:
     to: home-01
     kind: command
     label: "All the sections of the way"
+    ask: "Read `/srv/way.txt`: each section of the way, and its speed."
     command: "cat /srv/way.txt"
     match: '^(cat|less)\b.*way\.txt'
     expect: 'router-to-provider 500'
@@ -37,6 +38,7 @@ target_connections:
     to: home-01
     kind: command
     label: "Which is the narrowest?"
+    ask: "Sort by column 2 as numbers, and take the first line. That's the narrowest."
     command: "sort -k 2 -n /srv/way.txt | head -n 1"
     match: 'sort\b.*way\.txt'
     expect: '^tv-to-router 40\s*$'
@@ -45,6 +47,7 @@ target_connections:
     to: home-01
     kind: command
     label: "What would \"1000\" from the provider bring?"
+    ask: "You buy 1000 instead of 500 from the provider. How fast is the film now? Print the narrowest number."
     command: "echo $((40)) as before, for 20 euros more"
     match: 'echo\b.*40.*before|echo\b.*\(\(\s*40'
     expect: '^40'
@@ -53,6 +56,7 @@ target_connections:
     to: home-01
     kind: command
     label: "A cable to the TV"
+    ask: "Lay a cable to the TV: change `tv-to-router 40` to `tv-to-router 1000`. Which section is the narrowest now?"
     command: "sudo sed -i 's/tv-to-router 40/tv-to-router 1000/' /srv/way.txt; sort -k 2 -n /srv/way.txt | head -n 1"
     match: '(sed|nano|vim?|tee)\b.*way\.txt'
     expect: 'film-server 300'
@@ -61,6 +65,7 @@ target_connections:
     to: home-01
     kind: command
     label: "How do you measure properly?"
+    ask: "Write into `/tmp/measure.txt` how to measure: `by cable at the router`, by wifi where the TV is, and at different times."
     command: "printf 'by cable at the router\\nby wifi where the tv is\\nat 3 and at 9 in the evening\\n' | tee /tmp/measure.txt"
     match: '(printf|echo|tee)\b.*(cable|wifi)'
     expect: 'router'

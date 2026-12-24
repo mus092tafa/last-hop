@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look where finders look first"
+    ask: "There's an agreed place for this. Fetch `/.well-known/security.txt` from web-01."
     command: "curl http://web-01/.well-known/security.txt"
     match: '^curl\b.*security\.txt'
     expect: '404'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Write it"
+    ask: "Write it, into `/var/www/shop/.well-known/security.txt`: three lines, `Contact: mailto:…`, `Expires:` with a date, and `Preferred-Languages:`."
     command: "printf 'Contact: mailto:security@shop.lab\\nExpires: 2027-01-01T00:00:00Z\\nPreferred-Languages: en, de\\n' | sudo tee /var/www/shop/.well-known/security.txt"
     match: '(tee|nano|vim?)\b.*security\.txt'
     about: "Three lines: whom to tell, until when this is valid, and in which languages. An address that somebody really reads!"
@@ -51,6 +53,7 @@ target_connections:
     after: 2
     kind: command
     label: "Read it like a finder"
+    ask: "Fetch it as a finder would."
     command: "curl http://web-01/.well-known/security.txt"
     match: '^curl\b.*security\.txt'
     expect: 'Contact: mailto:security@shop\.lab'
@@ -60,6 +63,7 @@ target_connections:
     after: 2
     kind: command
     label: "Check the date"
+    ask: "Pick out the `Expires` line."
     command: "curl -s http://web-01/.well-known/security.txt | grep Expires"
     match: '^curl\b.*security\.txt.*grep\s+-?\w*\s*.?Expires'
     expect: 'Expires: 2027'
@@ -68,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Prepare the answer"
+    ask: "Write the first answer now, while you're calm, into `/tmp/answer.txt`: that you'll reply `within 2 days`, and won't take legal action."
     command: "echo 'Thank you! We will answer within 2 days and will not take legal action.' | tee /tmp/answer.txt"
     match: '(echo|tee|printf|nano|vim?)\b.*answer'
     expect: 'Thank you'

@@ -48,6 +48,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Ask the program directly"
+    ask: "From front-01, ask the program itself: `/orders` on 10.20.0.31."
     command: "curl http://10.20.0.31/orders"
     match: 'curl\b.*10\.20\.0\.31/orders'
     expect: 'two cakes'
@@ -56,6 +57,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask through the reception"
+    ask: "From your laptop, ask the reception front-01 for `/api/orders`. What address does the program see?"
     command: "curl http://front-01/api/orders"
     match: '^curl\b.*front-01/api/orders'
     expect: 'nothing at /api/orders'
@@ -64,6 +66,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Add one character"
+    ask: "A `/` at the end of `proxy_pass http://10.20.0.31` takes the front part away. Add it in `/etc/nginx/conf.d/site.conf`, test, and reload."
     command: "sudo sed -i 's#proxy_pass http://10.20.0.31;#proxy_pass http://10.20.0.31/;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "A `/` at the end. It means: \"*Replace* what the location says (`/api/`) by this (`/`).\""
@@ -72,15 +75,17 @@ target_connections:
     after: 3
     kind: command
     label: "Ask again"
+    ask: "Ask the reception for `/api/orders` again."
     command: "curl http://front-01/api/orders"
     match: '^curl\b.*front-01/api/orders'
     expect: 'two cakes'
-    about: "Two cakes."
+    about: "Two cakes, now by the front door, too. The two addresses fit together again."
   - from: front-01
     to: front-01
     after: 4
     kind: command
     label: "Now forget the other slash"
+    ask: "Now make the famous mistake: change `location /api/ {` to `location /api {`, test, and reload."
     command: "sudo sed -i 's#location /api/ {#location /api {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The one in the *first* line. It looks harmless."
@@ -89,6 +94,7 @@ target_connections:
     after: 5
     kind: command
     label: "What arrives now?"
+    ask: "Ask for `/api/nothing`, and look closely at the slashes in the answer."
     command: "curl http://front-01/api/nothing"
     match: '^curl\b.*front-01/api/nothing'
     expect: 'nothing at //?nothing'
@@ -98,6 +104,7 @@ target_connections:
     after: 6
     kind: command
     label: "Put it right for good"
+    ask: "Put the `/` after `/api` back, test, and reload."
     command: "sudo sed -i 's#location /api {#location /api/ {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The rule to remember: **either both with a slash, or both without.**"

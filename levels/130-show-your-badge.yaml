@@ -44,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open the safe"
+    ask: "Fetch `https://shop.lab/`, trusting `/etc/netgame/ca.crt`."
     command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'open for:\s*$'
@@ -52,6 +53,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Make yourself a badge"
+    ask: "Make a self-signed certificate for yourself: `/tmp/alex.key` and `/tmp/alex.crt`, name `alex`, 90 days."
     command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=alex -keyout /tmp/alex.key -out /tmp/alex.crt"
     match: 'openssl\s+req\b.*alex\.crt'
     about: "A certificate for a person, not for a website."
@@ -59,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Hand in the public half"
+    ask: "Copy only the certificate to web-01's `/tmp/`."
     command: "scp /tmp/alex.crt web-01:/tmp/"
     match: '^scp\b.*alex\.crt\s+web-01'
     about: "Only the certificate! The key never leaves your laptop. That's the advantage over a password: the server doesn't know anything worth stealing."
@@ -67,6 +70,7 @@ target_connections:
     after: 3
     kind: command
     label: "Ask for badges"
+    ask: "In `/etc/nginx/conf.d/site.conf`, after `listen 443 ssl;`, add `ssl_client_certificate /tmp/alex.crt;` and `ssl_verify_client on;`. Test and reload."
     command: "sudo sed -i 's#listen 443 ssl;#& ssl_client_certificate /tmp/alex.crt; ssl_verify_client on;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The file lists whom to trust. In a company it would be the certificate of its own authority, and then every badge it signed would work."
@@ -75,6 +79,7 @@ target_connections:
     after: 4
     kind: command
     label: "Come without a badge"
+    ask: "Try to open the safe as before."
     command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b(?!.*--cert).*https://shop\.lab'
     expect: 'No required SSL certificate'
@@ -84,6 +89,7 @@ target_connections:
     after: 4
     kind: command
     label: "Come with your badge"
+    ask: "Show your badge: `--cert` and `--key`."
     command: "curl --cacert /etc/netgame/ca.crt --cert /tmp/alex.crt --key /tmp/alex.key https://shop.lab/"
     match: '^curl\b.*--cert.*alex.*https://shop\.lab'
     expect: 'CN=alex'
@@ -93,6 +99,7 @@ target_connections:
     after: 6
     kind: command
     label: "Forge a badge"
+    ask: "Make a second badge with the same name, `/tmp/fake.key` and `/tmp/fake.crt`, and try that one."
     command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=alex -keyout /tmp/fake.key -out /tmp/fake.crt; curl --cacert /etc/netgame/ca.crt --cert /tmp/fake.crt --key /tmp/fake.key https://shop.lab/"
     match: 'curl\b.*--cert.*fake.*https://shop\.lab'
     expect: 'SSL certificate error'

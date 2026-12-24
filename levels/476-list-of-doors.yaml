@@ -1,0 +1,86 @@
+id: 476-list-of-doors
+title: "The list of doors"
+topic: "a baseline of open ports, finding what changed"
+skills: [ports, logs, firewalls]
+proves: "Compares open ports with a list and closes the ones that do not belong"
+brief: >
+  Every evening, a museum guard walks past every door with a list. Not because one is open, but because one *might* be. You don't need to know what's bad. It's enough to know what's normal.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    files:
+      /home/dev/normal.txt: |
+        22
+        80
+  - id: museum-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "What’s normal?"
+    ask: "Read the list of doors that should be open, `~/normal.txt`."
+    command: "cat ~/normal.txt"
+    match: 'normal\.txt'
+    expect: '22\s+80'
+    about: "SSH and the website. Nothing else."
+  - from: laptop
+    to: museum-01
+    kind: command
+    label: "Try every door"
+    ask: "Scan the ports 1 to 9000 of museum-01 with `nmap`."
+    command: "nmap -p 1-9000 museum-01"
+    match: '^nmap\b.*museum-01'
+    expect: '6379/tcp\s+open'
+    about: "Three are open. (Only scan machines that belong to you.)"
+  - from: laptop
+    to: museum-01
+    kind: command
+    label: "Turn it into a list"
+    ask: "Scan again, keep only the lines with `open`, and only the number before the `/`. Write that into `/tmp/now.txt`, and show it."
+    command: "nmap -p 1-9000 museum-01 | grep open | cut -d/ -f1 > /tmp/now.txt; cat /tmp/now.txt"
+    match: '^nmap\b.*now\.txt'
+    expect: '22\s+80\s+6379'
+    about: "The same form as the list of what's normal. Now a machine can compare them."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Compare"
+    ask: "Let `diff` compare the two lists."
+    command: "diff ~/normal.txt /tmp/now.txt"
+    match: '^diff\b'
+    expect: '> 6379'
+    fails: true
+    about: "`> 6379`: only in the new one. That's Redis: a store without a password, open to everybody."
+  - from: museum-01
+    to: museum-01
+    kind: command
+    label: "Close it"
+    ask: "Nobody needs it. On museum-01, stop the service `redis`."
+    command: "sudo systemctl stop redis"
+    match: 'systemctl\s+stop\s+redis'
+    about: "Best of all are doors that don't exist. If somebody does need it, let it listen on 127.0.0.1 only."
+  - from: laptop
+    to: museum-01
+    after: 5
+    kind: command
+    label: "The next round"
+    ask: "Scan once more into `/tmp/now.txt`, compare, and if there's no difference, say `all doors as usual`."
+    command: "nmap -p 1-9000 museum-01 | grep open | cut -d/ -f1 > /tmp/now.txt; diff ~/normal.txt /tmp/now.txt && echo all doors as usual"
+    match: '^nmap\b.*diff\b'
+    expect: '^all doors'
+    about: "Every evening, by itself, and it only calls when something's different. Attackers do exactly the same with your network. Be faster."

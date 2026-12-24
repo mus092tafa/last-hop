@@ -30,6 +30,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "Look at the facts"
+    ask: "Read `/srv/facts.txt`."
     command: "cat /srv/facts.txt"
     match: 'facts\.txt'
     expect: 'backup_every_hours=24'
@@ -38,6 +39,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "What’s lost in the worst case?"
+    ask: "120 orders an hour, 25 euros each, and a backup once a day. How many orders are lost in the worst case, and how many euros?"
     command: "echo $((120 * 24)) orders, $((120 * 24 * 25)) euros"
     match: 'echo\b.*120\s*\*\s*24'
     expect: '^2880 orders, 72000'
@@ -46,6 +48,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "And with a copy every hour?"
+    ask: "And with a copy every hour?"
     command: "echo $((120 * 1 * 25)) euros"
     match: 'echo\b.*120\s*\*\s*1\b'
     expect: '^3000'
@@ -54,6 +57,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "How long does restoring take?"
+    ask: "Restoring means moving 720 gigabytes, at 60 an hour. How long is the shop closed?"
     command: "echo $((720 / 60)) hours closed"
     match: 'echo\b.*720\s*/\s*60'
     expect: '^12'
@@ -62,6 +66,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "Write down the plan"
+    ask: "Write the plan into `/tmp/plan.txt`: `lose at most 1 hour`, be back within 2 hours, practise it twice a year."
     command: "printf 'lose at most 1 hour\\nbe back within 2 hours\\npractise it twice a year\\n' | tee /tmp/plan.txt"
     match: '(printf|echo|tee)\b.*hour'
     expect: 'practise'

@@ -33,6 +33,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the error"
+    ask: "Fetch web-01's page and see what the visitors see."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: '503'
@@ -41,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try to start the website"
+    ask: "On web-01, try to start `nginx` with `systemctl`. It will fail: read why."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     expect: 'Address already in use'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find out who sits there"
+    ask: "Port 80 is taken. List the listening TCP sockets with their programs to see by whom."
     command: "sudo ss -tlnp"
     match: 'ss\b.*p'
     expect: ':80\b.*haproxy'
@@ -58,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find out what it was for"
+    ask: "Before you stop a program, know what it does. Read its settings: `/etc/haproxy/haproxy.cfg`."
     command: "cat /etc/haproxy/haproxy.cfg"
     match: 'haproxy\.cfg'
     expect: 'old-web'
@@ -66,6 +70,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Free the port"
+    ask: "Stop `haproxy`, so that port 80 becomes free."
     command: "sudo systemctl stop haproxy"
     match: '(systemctl\s+stop\s+haproxy|pkill.*haproxy)'
     about: "Nobody needs it any more."
@@ -74,13 +79,15 @@ target_connections:
     after: 5
     kind: command
     label: "Start the website"
+    ask: "Start `nginx` again. This time, nothing is in the way."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
-    about: "The seat is free."
+    about: "The port is free, so nginx can take it. Only one program at a time can listen on the same address and port."
   - from: laptop
     to: web-01
     kind: command
     label: "Visit it"
+    ask: "Fetch the page again as a visitor."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'

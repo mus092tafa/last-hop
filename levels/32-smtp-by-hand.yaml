@@ -24,6 +24,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Let the server speak first"
+    ask: "Connect to port 25 of mail-01 with `nc`, and just listen for 2 seconds."
     command: "nc -w 2 mail-01 25"
     match: '^nc\b.*25'
     expect: '^220 mail-01'
@@ -32,6 +33,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Say hello"
+    ask: "Send `HELO laptop` and `QUIT`, with `\\r\\n` at the end of each line."
     command: "printf 'HELO laptop\\r\\nQUIT\\r\\n' | nc mail-01 25"
     match: 'HELO|EHLO'
     expect: '^250 mail-01'
@@ -40,6 +42,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Say something odd"
+    ask: "Send `GOOD MORNING` instead of a proper command."
     command: "printf 'GOOD MORNING\\r\\nQUIT\\r\\n' | nc mail-01 25"
     match: 'nc\b.*25'
     expect: '^502'
@@ -48,6 +51,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Send a letter"
+    ask: "Send a whole letter: `HELO`, `MAIL FROM:<me@office.lab>`, `RCPT TO:<kim@office.lab>`, `DATA`, a `Subject:`, an empty line, the text, a single dot, and `QUIT`."
     command: "printf 'HELO laptop\\r\\nMAIL FROM:<me@office.lab>\\r\\nRCPT TO:<kim@office.lab>\\r\\nDATA\\r\\nSubject: Lunch?\\r\\n\\r\\nAt twelve.\\r\\n.\\r\\nQUIT\\r\\n' | nc mail-01 25"
     match: 'MAIL FROM.*RCPT TO.*DATA'
     expect: 'queued'
@@ -56,6 +60,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Open the mailbox"
+    ask: "On mail-01, read `/var/mail/inbox`."
     command: "cat /var/mail/inbox"
     match: '/var/mail/'
     expect: 'Subject: Lunch'
@@ -64,6 +69,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Pretend to be the boss"
+    ask: "Now write as the sender `boss@office.lab`. Will anybody check?"
     command: "printf 'HELO laptop\\r\\nMAIL FROM:<boss@office.lab>\\r\\nRCPT TO:<kim@office.lab>\\r\\nDATA\\r\\nFrom: The Boss\\r\\nSubject: Day off\\r\\n\\r\\nEverybody go home.\\r\\n.\\r\\nQUIT\\r\\n' | nc mail-01 25"
     match: 'MAIL FROM:<boss'
     expect: 'queued'
@@ -73,6 +79,7 @@ target_connections:
     after: 6
     kind: command
     label: "See how real it looks"
+    ask: "How many letters have arrived? Count the lines with `Subject`."
     command: "grep -c Subject /var/mail/inbox"
     match: '/var/mail/'
     expect: '^2$'

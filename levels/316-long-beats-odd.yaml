@@ -26,6 +26,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "How fast do thieves guess?"
+    ask: "Read `/srv/speed.txt`: how many passwords can a thief try per second?"
     command: "cat /srv/speed.txt"
     match: 'speed\.txt'
     expect: '100000000000'
@@ -34,6 +35,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "8 odd characters"
+    ask: "8 characters out of 95: multiply 95 by itself eight times, divide by 100,000,000,000 guesses per second, and then by 3600. How many hours?"
     command: "echo $((95 * 95 * 95 * 95 * 95 * 95 * 95 * 95 / 100000000000 / 3600)) hours"
     match: 'echo\b.*95\s*\*\s*95.*3600'
     expect: '^18 hours'
@@ -42,6 +44,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "12 simple small letters"
+    ask: "12 small letters: 26 to the power of 12, divided by the same speed, and by 86400. How many days?"
     command: "echo $((26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 * 26 / 100000000000 / 86400)) days"
     match: 'echo\b.*26\s*\*\s*26.*86400'
     expect: '^11 days'
@@ -50,6 +53,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "4 random words"
+    ask: "4 random words from a list of 7776, in hours. And 5 words, in years?"
     command: "echo $((7776 * 7776 * 7776 * 7776 / 100000000000 / 3600)) hours, 5 words: $((7776 * 7776 * 7776 * 7776 / 100000000000 * 7776 / 86400 / 365)) years"
     match: 'echo\b.*7776\s*\*\s*7776'
     expect: '^10 hours, 5 words: (8|9) years'
@@ -58,6 +62,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The rule for real life"
+    ask: "Write your rule into `/tmp/rule.txt`: long, different everywhere, kept by a `password manager`."
     command: "echo 'long, different everywhere, kept by a password manager' | tee /tmp/rule.txt"
     match: '(echo|printf|tee)\b.*different'
     expect: 'different'

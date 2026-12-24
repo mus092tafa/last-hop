@@ -1,0 +1,197 @@
+id: 458-same-birthday
+title: "Same birthday"
+topic: "random IDs, collisions, how long is long enough"
+skills: [data, logs]
+proves: "Estimates when random IDs collide, and chooses their length"
+brief: >
+  Every order gets a random code with four digits. 10,000 possibilities, and only 120 orders a day. That'll never go wrong! On the first evening, two customers fight over the same cake.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: shop-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/codes.txt: |
+        1925
+        3203
+        6644
+        2354
+        7659
+        4923
+        8934
+        5055
+        4935
+        2224
+        3891
+        7560
+        5429
+        8564
+        5838
+        0933
+        6057
+        3138
+        4760
+        8659
+        0920
+        1691
+        4399
+        9396
+        6018
+        0013
+        8543
+        2621
+        2970
+        8943
+        5009
+        4062
+        6686
+        8788
+        3585
+        9124
+        5192
+        6451
+        8881
+        6434
+        0103
+        8083
+        3864
+        7698
+        8048
+        5151
+        1120
+        2885
+        4945
+        3281
+        2921
+        4761
+        9762
+        0823
+        4403
+        3835
+        5630
+        0888
+        6287
+        7503
+        2396
+        4120
+        0849
+        3162
+        1313
+        6331
+        6170
+        8101
+        3772
+        5952
+        6999
+        4972
+        3143
+        0302
+        8174
+        4507
+        8844
+        5515
+        3692
+        7469
+        4786
+        7418
+        8371
+        2392
+        9681
+        1237
+        2287
+        4062
+        1449
+        6744
+        2951
+        7932
+        6852
+        2399
+        7429
+        0558
+        1325
+        9594
+        5006
+        0753
+        6977
+        0652
+        5277
+        0476
+        0636
+        7575
+        2028
+        7109
+        6626
+        2446
+        9405
+        5972
+        9113
+        3032
+        7518
+        8968
+        2665
+        1637
+        4675
+        4661
+
+target_connections:
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "How many orders?"
+    ask: "On shop-01, count the lines of `/srv/codes.txt`."
+    command: "wc -l /srv/codes.txt"
+    match: 'codes\.txt'
+    expect: '^120'
+    about: "120, as every day."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Find the twins"
+    ask: "Count how often each code occurs, and show the most frequent one."
+    command: "sort /srv/codes.txt | uniq -c | sort -rn | head -n 1"
+    match: 'codes\.txt'
+    expect: '^\s*2 \d{4}\s*$'
+    about: "One code exists twice."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Why so soon?"
+    ask: "It isn't about *one* order meeting another, but about *any two*. Calculate how many pairs there are: 120 times 119, divided by 2."
+    command: "echo $((120 * 119 / 2))"
+    match: '120\s*\*\s*119'
+    expect: '^7140'
+    about: "7140 pairs, and each one has a chance of 1 in 10,000. On most days, that means trouble. In a class of 23 children, two probably have the same birthday, for the same reason."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Two digits more?"
+    ask: "With six digits, there are 1,000,000 codes. Divide by the number of pairs: about how many days until the next twins?"
+    command: "echo $((1000000 / 7140))"
+    match: '1000000\s*/\s*7140'
+    expect: '^140'
+    about: "140. Better, but not good."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "Do it properly"
+    ask: "Let `openssl rand` make a random number of 16 bytes, in hexadecimal."
+    command: "openssl rand -hex 16"
+    match: 'openssl\s+rand\b'
+    expect: '^[0-9a-f]{32}\s*$'
+    about: "As long as a UUID. You could hand out a billion every second for a hundred years, and probably never see one twice."
+  - from: shop-01
+    to: shop-01
+    kind: command
+    label: "And if it has to be short?"
+    ask: "People have to read codes out loud, too. Then the code may be short, but the database must say no to twins. One more trap: count the codes that begin with a 0."
+    command: "grep -c '^0' /srv/codes.txt"
+    match: 'codes\.txt'
+    expect: '^\d+\s*$'
+    about: "Treat them as numbers, and `0042` becomes 42. Codes aren't numbers, even if they look like it. The same goes for postcodes and telephone numbers."

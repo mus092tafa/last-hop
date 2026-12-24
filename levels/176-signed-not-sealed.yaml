@@ -32,6 +32,7 @@ target_connections:
     to: maker-01
     kind: command
     label: "Be the maker: get two keys"
+    ask: "On maker-01, make a private RSA key, `/tmp/maker.key` (`openssl genpkey`), and get its public half, `/tmp/maker.pub` (`openssl pkey -pubout`)."
     command: "openssl genpkey -algorithm RSA -out /tmp/maker.key; openssl pkey -in /tmp/maker.key -pubout -out /tmp/maker.pub"
     match: 'openssl\s+genpkey\b'
     about: "What the secret key signs, the public one can check. It never works the other way round."
@@ -39,6 +40,7 @@ target_connections:
     to: maker-01
     kind: command
     label: "Sign the update"
+    ask: "Sign `/srv/public/update.txt` with the private key: `openssl dgst -sha256 -sign`, into `/tmp/update.sig`."
     command: "openssl dgst -sha256 -sign /tmp/maker.key -out /tmp/update.sig /srv/public/update.txt"
     match: 'openssl\s+dgst\b.*-sign\b.*update'
     about: "The signature fits exactly this file, and only the owner of the secret key can make it."
@@ -46,6 +48,7 @@ target_connections:
     to: maker-01
     kind: command
     label: "Be the customer: fetch everything"
+    ask: "On your laptop, download `http://maker-01/update.txt` to `/tmp/update.txt`, and copy the signature from maker-01."
     command: "curl -s -o /tmp/update.txt http://maker-01/update.txt; scp maker-01:/tmp/update.sig maker-01:/tmp/maker.pub /tmp/ || scp maker-01:/tmp/update.sig /tmp/"
     match: 'scp\b.*maker-01'
     about: "The update may come over any way at all. The public key must come over a way that you trust, and just once. Usually it's already built into the program."
@@ -53,6 +56,7 @@ target_connections:
     to: maker-01
     kind: command
     label: "Fetch the public key"
+    ask: "Copy `/tmp/maker.pub` as well. In real life, you'd get it in another way than the update."
     command: "scp maker-01:/tmp/maker.pub /tmp/"
     match: '^scp\b.*maker\.pub'
     about: "This is the one thing you have to believe in."
@@ -60,15 +64,17 @@ target_connections:
     to: laptop
     kind: command
     label: "Check"
+    ask: "Check: `openssl dgst -sha256 -verify` with the public key, the `-signature`, and the file."
     command: "openssl dgst -sha256 -verify /tmp/maker.pub -signature /tmp/update.sig /tmp/update.txt"
     match: 'openssl\s+dgst\b.*-verify\b'
     expect: 'Verified OK'
-    about: "`Verified OK`."
+    about: "`Verified OK`: these bytes come from whoever has the private key, and nobody has changed them."
   - from: laptop
     to: laptop
     after: 5
     kind: command
     label: "Change one letter"
+    ask: "Change `better` to `bitter` in your file, and check again."
     command: "sed -i 's/better/bitter/' /tmp/update.txt; openssl dgst -sha256 -verify /tmp/maker.pub -signature /tmp/update.sig /tmp/update.txt"
     match: 'openssl\s+dgst\b.*-verify\b'
     expect: 'failure'
@@ -78,6 +84,7 @@ target_connections:
     after: 6
     kind: command
     label: "Was it secret?"
+    ask: "Read the update. Did the signature hide anything?"
     command: "cat /tmp/update.txt"
     match: '(cat|less)\b.*update\.txt'
     expect: 'bitter cakes'

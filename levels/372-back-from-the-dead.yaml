@@ -31,6 +31,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "Who still has Alex?"
+    ask: "Which of the copies `/srv/a.txt`, `/srv/b.txt` and `/srv/c.txt` still contain `alex`? `grep -l` only shows file names."
     command: "grep -l alex /srv/a.txt /srv/b.txt /srv/c.txt"
     match: 'grep\b.*alex.*c\.txt'
     expect: '^/srv/c\.txt\s*$'
@@ -39,6 +40,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "Now they compare notes"
+    ask: "Copy c was asleep. Put a and c together, each line once. Who's back?"
     command: "cat /srv/a.txt /srv/c.txt | sort | uniq"
     match: 'a\.txt.*c\.txt.*(uniq|sort)'
     expect: 'alex Road 1'
@@ -47,6 +49,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "Leave a gravestone instead"
+    ask: "Deleted things need a mark: add the line `alex DELETED` to `/srv/a.txt`."
     command: "echo 'alex DELETED' | sudo tee -a /srv/a.txt"
     match: '(echo|tee|printf)\b.*a\.txt'
     expect: 'DELETED'
@@ -56,6 +59,7 @@ target_connections:
     after: 3
     kind: command
     label: "Compare notes again"
+    ask: "Compare a and c again, only Alex's lines (`grep -h`), sorted, and take the first."
     command: "grep -h alex /srv/a.txt /srv/c.txt | sort | head -n 1"
     match: 'grep\b.*alex.*a\.txt.*c\.txt.*sort'
     expect: '^alex DELETED\s*$'
@@ -64,6 +68,7 @@ target_connections:
     to: sync-01
     kind: command
     label: "When may the stone go?"
+    ask: "A copy sleeps for at most 10 days. After how many days may the mark go?"
     command: "echo after $((10 + 1)) days, if no copy sleeps longer than 10"
     match: 'echo\b.*10\s*\+\s*1'
     expect: 'after 11'

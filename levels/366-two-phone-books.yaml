@@ -45,6 +45,7 @@ target_connections:
     to: dns
     kind: command
     label: "What does the inside book say?"
+    ask: "Ask for `shop.lab` from your laptop, short answer only. Is that an inside address?"
     command: "dig +short shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: '203\.0\.113\.20'
@@ -53,6 +54,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "And the outside one?"
+    ask: "The outside book is `/srv/outside.txt` on desk-01. What does it say about `shop.lab`?"
     command: "grep shop.lab /srv/outside.txt"
     match: 'outside\.txt'
     expect: '10\.10\.0\.20'
@@ -61,6 +63,7 @@ target_connections:
     to: dns
     kind: command
     label: "Repair the inside"
+    ask: "On the DNS server, change 203.0.113.20 to 10.10.0.20 in `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "sudo sed -i 's/203.0.113.20/10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "Inside people get the inside address."
@@ -68,6 +71,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Repair the outside"
+    ask: "In `/srv/outside.txt`, give `shop.lab` its public address, 203.0.113.20, and show the file."
     command: "sudo sed -i 's/shop.lab 10.10.0.20/shop.lab 203.0.113.20/' /srv/outside.txt; cat /srv/outside.txt"
     match: '(sed|nano|vim?|tee)\b.*outside\.txt'
     expect: 'shop\.lab 203'
@@ -77,6 +81,7 @@ target_connections:
     after: 3
     kind: command
     label: "Try it"
+    ask: "Fetch `http://shop.lab/` from your laptop."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'Hello from web-01'

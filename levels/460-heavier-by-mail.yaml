@@ -1,0 +1,78 @@
+id: 460-heavier-by-mail
+title: "Heavier by mail"
+topic: "attachments, base64, why they grow"
+skills: [logs, http]
+proves: "Explains why attachments grow, and calculates what fits into a mail"
+brief: >
+  The photo has 8 megabytes, the mail server allows 10. "Too big", says the server. Has it forgotten how to count?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: mail-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/photo.txt: |
+        pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel pixel
+
+target_connections:
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Weigh the photo"
+    ask: "On mail-01, there's a tiny \"photo\": `/srv/photo.txt`. Count its bytes."
+    command: "wc -c /srv/photo.txt"
+    match: 'photo\.txt'
+    expect: '^300'
+    about: "300."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Pack it for the mail"
+    ask: "Mail was made for letters, not for pictures. So attachments are written as letters: `base64`. Count how many come out (`-w0`: no line breaks)."
+    command: "base64 -w0 /srv/photo.txt | wc -c"
+    match: 'base64\b.*photo\.txt'
+    expect: '^400'
+    about: "400. A third more, without a single new pixel."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Why a third?"
+    ask: "base64 only uses 64 different characters, so each one carries 6 bits instead of 8. Calculate 3 times 8, and 4 times 6."
+    command: "echo $((3 * 8)) bits, $((4 * 6)) bits"
+    match: '3\s*\*\s*8.*4\s*\*\s*6'
+    expect: '24.*24'
+    about: "The same: three bytes become four characters."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "What do 8 megabytes weigh?"
+    ask: "Now the real photo: 8 megabytes, times 4, divided by 3."
+    command: "echo $((8 * 4 / 3))"
+    match: '8\s*\*\s*4\s*/\s*3'
+    expect: '^10'
+    about: "10 and a bit (the shell cuts off the rest: 10.67). *That's* why it's too big for 10."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "And what fits?"
+    ask: "The other way round: 10 megabytes, times 3, divided by 4."
+    command: "echo $((10 * 3 / 4))"
+    match: '10\s*\*\s*3\s*/\s*4'
+    expect: '^7'
+    about: "About 7 and a half. Remember it: of the limit in the settings, three quarters are left for people."
+  - from: mail-01
+    to: mail-01
+    kind: command
+    label: "Does the picture survive it?"
+    ask: "Pack the photo, unpack it again (`base64 -d`), and compare its fingerprint with the original's (`sha256sum`)."
+    command: "base64 -w0 /srv/photo.txt | base64 -d | sha256sum; sha256sum /srv/photo.txt"
+    match: 'base64\b.*-d.*sha256sum'
+    expect: '([0-9a-f]{64})[\s\S]*\1'
+    about: "The same fingerprint. Nothing's lost, it was only bulky. For big things, send a link instead of an attachment."

@@ -28,6 +28,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "What does the phone hear from its DNS?"
+    ask: "Read the `AAAA` answers in `/srv/answers.txt`. The shop has no IPv6 at all!"
     command: "grep AAAA /srv/answers.txt"
     match: '(grep|cat|less)\b.*answers\.txt'
     expect: 'made by dns64'
@@ -36,6 +37,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "Look into the envelope"
+    ask: "Cut out only the invented address, which begins with `64:ff9b::`."
     command: "grep -o '64:ff9b::.*' /srv/answers.txt | cut -d ' ' -f 1"
     match: 'answers\.txt'
     expect: '^64:ff9b::a0a:14\s*$'
@@ -44,6 +46,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "Take it out"
+    ask: "At its end stands `0a0a:0014`: an IPv4 address in hexadecimal. Work out the four numbers, with dots."
     command: "echo $((10 * 16 / 16)).$((10)).$((0)).$((1 * 16 + 4))"
     match: 'echo\b.*16\s*\+\s*4'
     expect: '^10\.10\.0\.20\s*$'
@@ -52,6 +55,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "Who translates on the way?"
+    ask: "Write the way into `/tmp/way.txt`: phone (ipv6), `nat64 router`, shop (ipv4)."
     command: "echo 'phone (ipv6) - nat64 router - shop (ipv4)' | tee /tmp/way.txt"
     match: '(echo|printf|tee)\b.*way'
     expect: 'nat64'
@@ -60,6 +64,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "When does it break?"
+    ask: "The trick needs a name that DNS can answer. Write into `/tmp/trap.txt` which address has none: `http://10.10.0.20/ has no name`."
     command: "echo 'http://10.10.0.20/ has no name' | tee /tmp/trap.txt"
     match: '(echo|printf|tee)\b.*trap'
     expect: 'no name'

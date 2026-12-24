@@ -37,6 +37,7 @@ target_connections:
     to: wages-01
     kind: command
     label: "From the screen in the hall"
+    ask: "From screen-01, fetch the wages at `http://10.10.0.20/`."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     expect: 'kim 3000'
@@ -45,6 +46,7 @@ target_connections:
     to: wages-01
     kind: command
     label: "Who may even knock?"
+    ask: "On wages-01, reject TCP port 80 for everybody who is *not* (`!`) 10.10.0.10."
     command: "sudo iptables -A INPUT -p tcp --dport 80 ! -s 10.10.0.10 -j REJECT"
     match: 'iptables\b.*INPUT.*(DROP|REJECT)'
     about: "Only the laptop of the wages office. That's the first lock."
@@ -52,6 +54,7 @@ target_connections:
     to: wages-01
     kind: command
     label: "And who are you?"
+    ask: "The address isn't proof either. In `location /`, return 401 if `$http_authorization` isn't `Bearer kim-7`. Test and reload."
     command: "sudo sed -i 's#location / {#location / { if ($http_authorization != \"Bearer kim-7\") { return 401 \"who are you?\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The second lock: the right machine isn't enough, it takes the right *person*, too."
@@ -60,15 +63,17 @@ target_connections:
     after: 3
     kind: command
     label: "The screen tries again"
+    ask: "Let the screen try again."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     fails: true
-    about: "Doesn't even get to the door."
+    about: "It doesn't even get to the door: the wrong network can't start a conversation at all."
   - from: laptop
     to: wages-01
     after: 3
     kind: command
     label: "You, without saying who you are"
+    ask: "Now you, from your laptop, without showing anything."
     command: "curl http://wages-01/"
     match: '^curl\b(?!.*Bearer).*wages-01'
     expect: 'who are you'
@@ -78,6 +83,7 @@ target_connections:
     after: 3
     kind: command
     label: "You, properly"
+    ask: "And with the header `Authorization: Bearer kim-7`."
     command: "curl -H 'Authorization: Bearer kim-7' http://wages-01/"
     match: '^curl\b.*Bearer.*wages-01'
     expect: 'kim 3000'

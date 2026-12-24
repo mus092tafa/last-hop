@@ -42,6 +42,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Write down who comes first"
+    ask: "Write `/etc/nginx/conf.d/site.conf` on front-01: an `upstream` with 10.20.0.31, and 10.20.0.32 marked as `backup`. A server on port 80 passes everything on to it, with `proxy_connect_timeout 1s;`."
     command: "printf 'upstream shop {\\n    server 10.20.0.31;\\n    server 10.20.0.32 backup;\\n}\\n\\nserver {\\n    listen 80;\\n    location / {\\n        proxy_connect_timeout 1s;\\n        proxy_pass http://shop;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`backup`: only if the others can't. `1s`: don't wait long for somebody who's gone."
@@ -49,6 +50,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Start it"
+    ask: "Test, and start `nginx`."
     command: "sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "The normal case first."
@@ -56,6 +58,7 @@ target_connections:
     to: front-01
     kind: command
     label: "On a normal day"
+    ask: "From your laptop, fetch the page twice."
     command: "curl -s http://front-01/; curl -s http://front-01/"
     match: '^curl\b.*front-01.*front-01'
     expect: 'app-01[\s\S]*app-01'
@@ -64,6 +67,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Pull the plug"
+    ask: "Stop `nginx` on app-01."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -73,6 +77,7 @@ target_connections:
     after: 4
     kind: command
     label: "And now?"
+    ask: "Fetch the page again."
     command: "curl -s http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'Hello from app-02'
@@ -82,6 +87,7 @@ target_connections:
     after: 5
     kind: command
     label: "Put the plug back in"
+    ask: "Start `nginx` on app-01 again."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -90,6 +96,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Would you have noticed?"
+    ask: "Customers noticed nothing. Did you? Count 10.20.0.31 in front-01's `/var/log/nginx/error.log`."
     command: "sudo grep -c 10.20.0.31 /var/log/nginx/error.log"
     match: 'error\.log'
     expect: '^[1-9]\d*\s*$'

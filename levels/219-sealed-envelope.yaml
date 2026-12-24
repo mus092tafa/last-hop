@@ -36,6 +36,7 @@ target_connections:
     to: listener-01
     kind: command
     label: "Try to read the letter"
+    ask: "`/srv/cafe.txt` was recorded in a café. Look for `encrypted`: can you read anything?"
     command: "grep encrypted /srv/cafe.txt"
     match: 'grep\b.*encrypted.*cafe\.txt'
     expect: 'encrypted 420'
@@ -44,6 +45,7 @@ target_connections:
     to: listener-01
     kind: command
     label: "Look at the address"
+    ask: "Before each visit, there's a question to DNS. Find it."
     command: "grep dns /srv/cafe.txt"
     match: 'grep\b.*dns.*cafe\.txt'
     expect: 'question clinic\.lab'
@@ -52,6 +54,7 @@ target_connections:
     to: listener-01
     kind: command
     label: "And in the greeting?"
+    ask: "The greeting (`hello`) isn't encrypted either. What's written in it?"
     command: "grep hello /srv/cafe.txt"
     match: 'grep\b.*hello.*cafe\.txt'
     expect: 'name=clinic\.lab'
@@ -60,6 +63,7 @@ target_connections:
     to: listener-01
     kind: command
     label: "Weigh the envelopes"
+    ask: "Look at the sizes: find all lines that go *to* 10.10.0.31 (`> 10.10.0.31`)."
     command: "grep '> 10.10.0.31' /srv/cafe.txt"
     match: 'grep\b.*10\.10\.0\.31.*cafe\.txt'
     expect: '91740'
@@ -68,6 +72,7 @@ target_connections:
     to: listener-01
     kind: command
     label: "Compare with the public pages"
+    ask: "One answer had 91740 bytes. Which public page is that big? Look in `/srv/sizes.txt`."
     command: "grep 91740 /srv/sizes.txt"
     match: 'grep\b.*91740.*sizes\.txt'
     expect: 'pregnancy'
@@ -76,6 +81,7 @@ target_connections:
     to: listener-01
     kind: command
     label: "And with a VPN?"
+    ask: "Write into `/tmp/vpn.txt` what the neighbour would see with a VPN: `10.10.0.31 > vpn.lab encrypted`."
     command: "echo '10.10.0.31 > vpn.lab encrypted' | tee /tmp/vpn.txt"
     match: '(echo|printf|tee)\b.*vpn'
     expect: 'vpn\.lab'

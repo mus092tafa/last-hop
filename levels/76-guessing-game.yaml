@@ -45,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Guess five times"
+    ask: "Try five passwords at once: `/login.html?password=[1-5]` on web-01. Print only the status codes."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' 'http://web-01/login.html?password=[1-5]'"
     match: '^curl\b.*login\.html.*\[1-\d+\]'
     expect: '200\s+200\s+200'
@@ -53,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read what your colleague wrote"
+    ask: "On web-01, read `/etc/nginx/conf.d/site.conf`. A limit is prepared at the top, but nobody uses it."
     command: "cat /etc/nginx/conf.d/site.conf"
     match: '(cat|less|grep|head)\b.*site\.conf'
     expect: 'limit_req_zone'
@@ -61,6 +63,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it"
+    ask: "Inside `location = /login.html`, use it: `limit_req zone=login;` and `limit_req_status 429;`."
     command: "sudo sed -i 's/index index.html;/limit_req zone=login; limit_req_status 429;/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Only for the login, not for the whole shop. Without the second part nginx would say 503, which sounds as if the shop were broken. `429` means: too many requests."
@@ -69,13 +72,15 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "The counting starts now. Earlier attempts don't matter."
   - from: laptop
     to: web-01
     kind: command
     label: "Guess five times again"
+    ask: "Try the five passwords again."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' 'http://web-01/login.html?password=[1-5]'"
     match: '^curl\b.*login\.html.*\[1-\d+\]'
     expect: '429\s+429\s+429'
@@ -84,6 +89,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be somebody else"
+    ask: "Open the login page once from visitor-01. Does somebody else suffer?"
     command: "curl http://web-01/login.html"
     match: '^curl\b.*login\.html'
     expect: 'Wrong password'
@@ -92,6 +98,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Go shopping"
+    ask: "And the rest of the shop?"
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'Shop'
@@ -100,6 +107,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at it from the inside"
+    ask: "On web-01, count the lines with ` 429 ` in `/var/log/nginx/access.log`."
     command: "grep -c ' 429 ' /var/log/nginx/access.log"
     match: 'grep\b.*429.*access\.log'
     expect: '^[1-9]'

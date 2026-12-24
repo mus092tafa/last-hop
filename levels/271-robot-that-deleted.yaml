@@ -40,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the night"
+    ask: "On web-01, look for `delete` in `/srv/night.log`. Who was it, and which method did they use?"
     command: "grep delete /srv/night.log"
     match: 'night\.log'
     expect: 'GET /delete/3 SearchBot'
@@ -48,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Do it yourself, by only looking"
+    ask: "Follow such a link yourself: fetch `/delete/4`. You only looked... didn't you?"
     command: "curl http://web-01/delete/4"
     match: '^curl\b.*web-01/delete/4'
     expect: 'deleted /delete/4'
@@ -56,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Only on a real order"
+    ask: "Inside `location /delete/` of `/etc/nginx/conf.d/site.conf`, answer 405 when `$request_method` isn't `POST`. Test and reload."
     command: "sudo sed -i 's#location /delete/ {#& if ($request_method != POST) { return 405 \"looking does not delete\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`GET` looks, and `POST` changes something. The whole web relies on that agreement: browsers, caches, robots."
@@ -64,6 +67,7 @@ target_connections:
     after: 3
     kind: command
     label: "Look again"
+    ask: "Fetch `/delete/5` the normal way, with headers."
     command: "curl -i http://web-01/delete/5"
     match: '^curl\b(?!.*POST).*web-01/delete/5'
     expect: '405'
@@ -73,6 +77,7 @@ target_connections:
     after: 3
     kind: command
     label: "And on purpose"
+    ask: "Now really order it: the same address, with the method `POST` (`-X`)."
     command: "curl -X POST http://web-01/delete/5"
     match: '^curl\b.*POST.*web-01/delete/5'
     expect: 'deleted /delete/5'

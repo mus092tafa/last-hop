@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Collect the facts"
+    ask: "Read `/srv/load.txt` on web-01."
     command: "cat /srv/load.txt"
     match: '(cat|less)\b.*load\.txt'
     expect: '600'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How many are in the shop at once?"
+    ask: "600 requests a second, and each one takes 250 ms. How many are there at the same time?"
     command: "echo $((600 * 250 / 1000))"
     match: 'echo\b.*600\s*\*\s*250\s*/\s*1000'
     expect: '^150\b'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How many servers is that?"
+    ask: "One server manages 30 at once. How many do you need?"
     command: "echo $((150 / 30))"
     match: 'echo\b.*150\s*/\s*30'
     expect: '^5\b'
@@ -59,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add some air"
+    ask: "One may fail, and Friday may be worse. Take half as many again, plus one."
     command: "echo $((5 * 3 / 2 + 1))"
     match: 'echo\b.*5\s*\*\s*3\s*/\s*2'
     expect: '^8\b'
@@ -67,6 +71,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Or be faster"
+    ask: "What if a request only took 100 ms?"
     command: "echo $((600 * 100 / 1000 / 30))"
     match: 'echo\b.*600\s*\*\s*100'
     expect: '^2\b'
@@ -75,6 +80,7 @@ target_connections:
     to: web-01
     kind: command
     label: "After Friday: how was it?"
+    ask: "Read `/srv/friday.txt` afterwards: sort by column 2, the largest first, and take one line."
     command: "sort -rn -k 2 /srv/friday.txt | head -n 1"
     match: '(sort|awk|grep)\b.*friday\.txt'
     expect: '^20:00 910'

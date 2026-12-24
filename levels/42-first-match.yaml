@@ -26,12 +26,14 @@ target_connections:
     port: 80
     kind: timeout
     label: "Knock on the open port"
+    ask: "Knock on port 80 of web-01 with `nc`, and wait at most 3 seconds."
     command: "nc -zv -w 3 web-01 80"
     about: "Silence, so a firewall drops you."
   - from: web-01
     to: web-01
     kind: command
     label: "Read the rules in order"
+    ask: "On web-01, list the chain `INPUT` with line numbers. Read it from the top, as a packet would."
     command: "sudo iptables -L INPUT -n --line-numbers"
     match: 'iptables\s.*-[LS]'
     expect: '^3\s+ACCEPT.*dpt:80'
@@ -40,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add it at the end again"
+    ask: "Do what your colleague did: append (`-A`) a rule that lets 10.10.0.10 reach TCP port 80."
     command: "sudo iptables -A INPUT -s 10.10.0.10 -p tcp --dport 80 -j ACCEPT"
     match: 'iptables\s+-A\s+INPUT.*ACCEPT'
     about: "Try what most people try: one more rule, more exact this time. `-A` appends it at the end."
@@ -49,12 +52,14 @@ target_connections:
     port: 80
     kind: timeout
     label: "Be none the wiser"
+    ask: "Knock again."
     command: "nc -zv -w 3 web-01 80"
     about: "No change. Being more exact doesn't help here. In a routing table the most specific line wins; in a firewall it's the first."
   - from: web-01
     to: web-01
     kind: command
     label: "Tidy up"
+    ask: "That rule stands at the end, where no packet ever gets. Delete it by its number."
     command: "sudo iptables -D INPUT 4"
     match: 'iptables\s+-D\s+INPUT'
     about: "Delete a rule by its number. Rules that do nothing only confuse the next person."
@@ -62,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Insert it in the right place"
+    ask: "Now insert (`-I`) a rule for TCP port 80 as number 2, *above* the one that drops everything."
     command: "sudo iptables -I INPUT 2 -p tcp --dport 80 -j ACCEPT"
     match: 'iptables\s+-I\s+INPUT.*80.*ACCEPT'
     about: "`-I` inserts at a position. The new rule becomes number 2, and the DROP moves down."
@@ -69,12 +75,14 @@ target_connections:
     to: web-01
     port: 80
     label: "Knock again"
+    ask: "Fetch the page."
     command: "curl -m 3 http://web-01/"
     about: "Same rules, different order, different result."
   - from: web-01
     to: web-01
     kind: command
     label: "Check the final list"
+    ask: "List the rules once more, and read them from the top."
     command: "sudo iptables -L INPUT -n --line-numbers"
     match: 'iptables\s.*-[LS]'
     expect: '^2\s+ACCEPT.*dpt:80'

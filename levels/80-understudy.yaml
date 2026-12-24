@@ -38,6 +38,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Fill a shopping basket"
+    ask: "From app-01, put `cake` into `basket:7` on cache-01."
     command: "redis-cli -h cache-01 set basket:7 cake"
     match: '^redis-cli\b.*cache-01.*set\s+basket'
     expect: 'OK'
@@ -46,6 +47,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Hire the understudy"
+    ask: "Tell cache-02 to copy from cache-01: `replicaof`, with the address 10.20.0.41 and the port 6379."
     command: "redis-cli -h cache-02 replicaof 10.20.0.41 6379"
     match: '^redis-cli\b.*cache-02.*replicaof\s+(10\.20\.0\.41|cache-01)\s+6379'
     expect: 'OK'
@@ -54,6 +56,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Test the memory"
+    ask: "Read `basket:7` from cache-02."
     command: "redis-cli -h cache-02 get basket:7"
     match: '^redis-cli\b.*cache-02.*get\s+basket'
     expect: 'cake'
@@ -62,6 +65,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Try to change the copy"
+    ask: "Try to write `tea` into `basket:7` on cache-02."
     command: "redis-cli -h cache-02 set basket:7 tea"
     match: '^redis-cli\b.*cache-02.*set'
     expect: 'READONLY'
@@ -70,6 +74,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "The star falls ill"
+    ask: "On cache-01, stop `redis`."
     command: "sudo systemctl stop redis"
     match: 'systemctl\s+stop\s+redis'
     go: ["ssh app-01","ssh cache-01"]
@@ -78,6 +83,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Look for the basket"
+    ask: "From app-01, ask cache-01 for the basket."
     command: "redis-cli -h cache-01 get basket:7"
     match: '^redis-cli\b.*cache-01.*get\s+basket'
     expect: 'refused'
@@ -87,6 +93,7 @@ target_connections:
     after: 5
     kind: command
     label: "Call the understudy"
+    ask: "Give cache-02 the main role: `replicaof no one`."
     command: "redis-cli -h cache-02 replicaof no one"
     match: '^redis-cli\b.*cache-02.*replicaof\s+no\s+one'
     expect: 'OK'
@@ -96,6 +103,7 @@ target_connections:
     after: 7
     kind: command
     label: "Write to it"
+    ask: "Write `cake-and-tea` into `basket:7` there."
     command: "redis-cli -h cache-02 set basket:7 cake-and-tea"
     match: '^redis-cli\b.*cache-02.*set\s+basket'
     expect: 'OK'
@@ -105,6 +113,7 @@ target_connections:
     after: 7
     kind: command
     label: "The star comes back"
+    ask: "On cache-01, start `redis` again, and let it copy from 10.20.0.42 from now on."
     command: "sudo systemctl start redis; redis-cli -h 10.20.0.41 replicaof 10.20.0.42 6379"
     match: 'redis-cli\b.*replicaof\s+(10\.20\.0\.42|cache-02)'
     expect: 'OK'
@@ -114,6 +123,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Check what it learned"
+    ask: "Ask cache-01 for `basket:7`. Whose version does it have?"
     command: "redis-cli -h cache-01 get basket:7"
     match: '^redis-cli\b.*cache-01.*get\s+basket'
     expect: 'cake-and-tea'

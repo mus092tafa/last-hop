@@ -38,6 +38,7 @@ target_connections:
     to: dns
     kind: command
     label: "Step 1: who takes the mail?"
+    ask: "Ask DNS for the `MX` of `shop.lab`."
     command: "dig +short MX shop.lab"
     match: '^dig\b.*MX.*shop\.lab|^dig\b.*shop\.lab.*MX'
     expect: 'mail\.shop\.lab'
@@ -46,6 +47,7 @@ target_connections:
     to: dns
     kind: command
     label: "Step 2: where does it live?"
+    ask: "Ask for the address of `mail.shop.lab`. The plan says 10.10.0.25."
     command: "dig +short mail.shop.lab"
     match: '^dig\b.*mail\.shop\.lab'
     expect: '10\.10\.0\.52'
@@ -54,13 +56,15 @@ target_connections:
     to: dns
     kind: command
     label: "Repair it"
+    ask: "Correct it on the DNS server, and restart `dnsmasq`."
     command: "sudo sed -i 's/10.10.0.52/10.10.0.25/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
-    about: "Fault one."
+    about: "Fault one. Two digits were the wrong way round."
   - from: laptop
     to: mail-01
     kind: command
     label: "Step 3: knock"
+    ask: "Knock on port 25 of 10.10.0.25."
     command: "nc -zv -w 3 10.10.0.25 25"
     match: '^nc\b.*(10\.10\.0\.25|mail)\S*\s+25'
     fails: true
@@ -69,6 +73,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Open the way"
+    ask: "On mail-01, delete the first rule of `INPUT`."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
     about: "Fault two: the firewall."
@@ -76,6 +81,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "And wake up the postman"
+    ask: "Start the mail service, `smtpd`."
     command: "sudo systemctl start smtpd"
     match: 'systemctl\s+(re)?start\s+smtpd'
     about: "Fault three: behind the closed door, nobody was at home either."
@@ -84,6 +90,7 @@ target_connections:
     after: 6
     kind: command
     label: "Close the ticket"
+    ask: "Play the partner: say `HELO partner` and `QUIT` to `mail.shop.lab`, port 25."
     command: "printf 'HELO partner\\r\\nQUIT\\r\\n' | nc -w 3 mail.shop.lab 25"
     match: '\bnc\b.*(mail|10\.10\.0\.25)\S*\s+25'
     expect: '220'

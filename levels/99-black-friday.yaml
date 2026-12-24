@@ -68,6 +68,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "See what the customers see"
+    ask: "Fetch the page of lb-01."
     command: "curl -s http://lb-01/"
     match: '^curl\b.*lb-01'
     expect: '503'
@@ -76,6 +77,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask both servers"
+    ask: "Knock on port 80 of web-01, and of web-02. Compare the two messages."
     command: "nc -zv -w 3 web-01 80; nc -zv -w 3 web-02 80"
     match: '^nc\b.*web-02\s+80'
     expect: 'succeeded'
@@ -84,6 +86,7 @@ target_connections:
     to: web-02
     kind: command
     label: "Search web-02"
+    ask: "Silence means a firewall. On web-02, list the chain `INPUT` with line numbers."
     command: "sudo iptables -L INPUT -n --line-numbers"
     match: 'iptables\b.*-\w*[LS]'
     expect: '10\.10\.0\.20'
@@ -92,6 +95,7 @@ target_connections:
     to: web-02
     kind: command
     label: "Let the load balancer in"
+    ask: "Delete rule number 1."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\s+-(D\s+INPUT|F)\b'
     about: "The quickest repair comes first."
@@ -99,6 +103,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Is the shop back?"
+    ask: "Give the load balancer 3 seconds, and visit it again."
     command: "sleep 3; curl -s http://lb-01/"
     match: 'curl\b.*lb-01'
     expect: 'Black Friday on web-02'
@@ -107,6 +112,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search web-01"
+    ask: "On web-01, let `nginx` check its settings."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'emerg'
@@ -115,6 +121,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Repair and start it"
+    ask: "A quotation mark is missing after `web-01\\n`. Repair the line, test, and start `nginx`."
     command: "sudo sed -i 's/web-01.n\" }/web-01\\\\n\"; }/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "One semicolon, on the busiest day of the year."
@@ -122,6 +129,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Count the legs"
+    ask: "Wait 3 seconds, and visit four times: `/?n=[1-4]`. Do both of them answer?"
     command: "sleep 3; curl -s 'http://lb-01/?n=[1-4]'"
     match: 'curl\b.*lb-01'
     expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
@@ -130,6 +138,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Wake the cache"
+    ask: "On cache-01, start `redis`."
     command: "sudo systemctl start redis"
     match: 'systemctl\s+(re)?start\s+redis'
     about: "It wasn't running at all. The shop asked the slow database for every price."
@@ -137,6 +146,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Give it an understudy"
+    ask: "On cache-02, make it a copy of cache-01: 10.10.0.41, port 6379."
     command: "redis-cli -h cache-02 replicaof 10.10.0.41 6379"
     match: '^redis-cli\b.*cache-02.*replicaof\s+(10\.10\.0\.41|cache-01)'
     expect: 'OK'
@@ -145,6 +155,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Test the understudy"
+    ask: "Store `price:tea` as 2 on cache-01, wait 2 seconds, and read it on cache-02."
     command: "redis-cli -h cache-01 set price:tea 2; sleep 2; redis-cli -h cache-02 get price:tea"
     match: '^redis-cli\b.*cache-02.*get\s+price'
     expect: '2'

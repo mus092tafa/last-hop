@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Write the first link"
+    ask: "Write `/etc/nginx/conf.d/site.conf` on web-01: port 80, `location = /tea` returns 302 to `http://shop.lab/tea?from=poster`, and everything else 404 with a friendly sentence."
     command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location = /tea { return 302 http://shop.lab/tea?from=poster; }\\n    location / { return 404 \"We do not know this link\\\\n\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "302 and not 301: \"for now\". Browsers remember a 301 for ever, and then you could never change the goal of a printed poster."
@@ -46,6 +47,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Start it"
+    ask: "Test, and start `nginx`."
     command: "sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "Your service is running."
@@ -53,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Scan the poster"
+    ask: "Fetch `http://go.lab/tea` with headers."
     command: "curl -i http://go.lab/tea"
     match: '^curl\b.*go\.lab/tea'
     expect: 'Location: http://shop\.lab/tea\?from=poster'
@@ -61,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Mistype it"
+    ask: "Mistype it: `/tee`."
     command: "curl http://go.lab/tee"
     match: '^curl\b.*go\.lab/te(?!a)'
     expect: 'do not know'
@@ -70,6 +74,7 @@ target_connections:
     after: 4
     kind: command
     label: "Change the goal"
+    ask: "The posters are printed, but the goal may change. Let `/tea` lead to `shop.lab/green-tea?from=poster`. Test and reload."
     command: "sudo sed -i 's#shop.lab/tea?from=poster#shop.lab/green-tea?from=poster#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "All posters in the city now lead somewhere else."
@@ -78,6 +83,7 @@ target_connections:
     after: 5
     kind: command
     label: "Scan again"
+    ask: "Scan the poster again."
     command: "curl -i http://go.lab/tea"
     match: '^curl\b.*go\.lab/tea'
     expect: 'green-tea'

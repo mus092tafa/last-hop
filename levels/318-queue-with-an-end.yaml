@@ -31,6 +31,7 @@ target_connections:
     to: app-01
     kind: command
     label: "How long is the wait?"
+    ask: "2400 orders are waiting, and the baker manages 10 a minute. How long does the last one wait?"
     command: "echo $((2400 / 10)) minutes"
     match: 'echo\b.*2400\s*/\s*10'
     expect: '^240'
@@ -39,6 +40,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Who’s still waiting then?"
+    ask: "Customers give up after 5 minutes. How many orders make sense, at 10 a minute?"
     command: "echo 'customers wait 5 minutes, so only' $((10 * 5)) 'orders make sense'"
     match: 'echo\b.*10\s*\*\s*5'
     expect: '50'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Three orders come in"
+    ask: "Put `a`, `b` and `c` into the queue `line` on cache-01 (`rpush`)."
     command: "redis-cli -h cache-01 rpush line a b c"
     match: 'redis-cli\b.*[rl]push\s+line'
     expect: '3'
@@ -55,6 +58,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Our end (for the test): 3"
+    ask: "Our limit for the test is 3. Is there room for one more? Let the shell work out whether 3 is less than 3."
     command: "echo $((3 < 3)) means: sorry, full, please try again in a minute"
     match: 'echo\b.*3\s*<\s*3'
     expect: '^0\b'
@@ -64,6 +68,7 @@ target_connections:
     after: 3
     kind: command
     label: "The baker finishes one"
+    ask: "The baker finishes one: take the newest out with `rpop`."
     command: "redis-cli -h cache-01 rpop line"
     match: 'redis-cli\b.*[rl]pop\s+line'
     expect: '[abc]'

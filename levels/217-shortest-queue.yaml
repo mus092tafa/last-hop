@@ -40,6 +40,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Look at the checkouts"
+    ask: "Read `/srv/round.txt` on lb-01: how long is each queue, when everybody takes turns?"
     command: "cat /srv/round.txt"
     match: '(cat|less|sort)\b.*round\.txt'
     expect: 'web-2 busy=61'
@@ -48,6 +49,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Find the bag of coins"
+    ask: "What's going on at web-2? Look in `/srv/slow.log`."
     command: "grep web-2 /srv/slow.log"
     match: 'grep\b.*(web-2|report).*slow\.log'
     expect: '/report 9000'
@@ -56,6 +58,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Give the employee another rule"
+    ask: "In `/srv/lb.cfg`, change `roundrobin` to `leastconn`: the shortest queue. Show the file."
     command: "sudo sed -i 's/roundrobin/leastconn/' /srv/lb.cfg; cat /srv/lb.cfg"
     match: '(sed|nano|vim?)\b.*lb\.cfg'
     expect: 'leastconn'
@@ -64,14 +67,16 @@ target_connections:
     to: lb-01
     kind: command
     label: "Look again"
+    ask: "Read `/srv/least.txt`: the queues with the new rule."
     command: "cat /srv/least.txt"
     match: '(cat|less|sort)\b.*least\.txt'
     expect: 'web-2 busy=24'
-    about: "23, 24, 23."
+    about: "23, 24, 23. Whoever's stuck with a bag of coins simply gets fewer new customers."
   - from: lb-01
     to: lb-01
     kind: command
     label: "Careful: the broken checkout"
+    ask: "A trap: a broken checkout refuses everybody within 1 ms, so its queue is always short. In 5000 ms, how many customers are lost there?"
     command: "echo $((5000 / 1)) errors per second"
     match: 'echo\b.*5000\s*/\s*1\b'
     expect: '^5000\b'
@@ -80,6 +85,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "And with many employees?"
+    ask: "Many employees don't see each other's queues. Pick some at random, and take the shorter: how many, if you need one less than three?"
     command: "echo $((3 - 1)) random queues, take the shorter one"
     match: 'echo\b.*3\s*-\s*1'
     expect: '^2\b'

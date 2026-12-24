@@ -31,6 +31,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search for tea"
+    ask: "Fetch `/search` on web-01 with `q=tea` and `page=2`. After the `?`, values are joined by `&`. Put the address in single quotes."
     command: "curl 'http://web-01/search?q=tea&page=2'"
     match: '^curl\b.*search\?q=tea'
     expect: '\[tea\] on page \[2\]'
@@ -39,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search for tea&cake"
+    ask: "Now search for `tea&cake`, typed just like that. What does the server take as the search word?"
     command: "curl 'http://web-01/search?q=tea&cake&page=2'"
     match: '^curl\b.*q=tea&cake'
     expect: '\[tea\]'
@@ -47,6 +49,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Find the number of the character"
+    ask: "Every character has a number. Send `&` through `od -An -tx1` to see its hexadecimal one."
     command: "printf '&' | od -An -tx1"
     match: 'printf\b.*&.*od\b'
     expect: '26'
@@ -55,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search in disguise"
+    ask: "Write the `&` inside the search word as `%` and its number, and search again."
     command: "curl 'http://web-01/search?q=tea%26cake&page=2'"
     match: '^curl\b.*q=tea%26cake'
     expect: '\[tea%26cake\] on page \[2\]'
@@ -63,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "And a space?"
+    ask: "A space has the number 20. Search for `tea pot`."
     command: "curl 'http://web-01/search?q=tea%20pot'"
     match: '^curl\b.*q=tea(%20|\+)pot'
     expect: '\[tea(%20|\+)pot\]'
@@ -71,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What is 100%?"
+    ask: "Even the `%` needs a disguise: its number is 25. Search for `100%`."
     command: "curl 'http://web-01/search?q=100%25'"
     match: '^curl\b.*q=100%25'
     expect: '\[100%25\]'

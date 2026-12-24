@@ -61,6 +61,7 @@ target_connections:
     to: front-01
     kind: command
     label: "See who answers"
+    ask: "Fetch `/search` from front-01. Which program answers?"
     command: "curl http://front-01/search"
     match: '^curl\b.*front-01/search'
     expect: 'old shop: /search'
@@ -69,6 +70,7 @@ target_connections:
     to: new-01
     kind: command
     label: "Try the new one in private"
+    ask: "From front-01, try the new program directly: `/search` on 10.20.0.32."
     command: "curl http://10.20.0.32/search"
     match: '^curl\b.*(10\.20\.0\.32|new-01)/search'
     expect: 'new shop: /search'
@@ -77,6 +79,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Move one path"
+    ask: "On front-01, add a `location /search` that passes on to 10.20.0.32. Everything else stays with the old one."
     command: "sudo sed -i 's#listen 80;#listen 80; location /search { proxy_pass http://10.20.0.32; }#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The longest matching path wins. So /search goes to the new shop, and `/` still catches the rest."
@@ -85,6 +88,7 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "The whole move takes a second."
@@ -92,6 +96,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Search"
+    ask: "Search again."
     command: "curl http://front-01/search"
     match: '^curl\b.*front-01/search'
     expect: 'new shop: /search'
@@ -100,6 +105,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Pay"
+    ask: "And `/pay`? That should still be the old program."
     command: "curl http://front-01/pay"
     match: '^curl\b.*front-01/pay'
     expect: 'old shop: /pay'
@@ -108,6 +114,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Look for side effects"
+    ask: "There's also `/search-help`. Who answers there?"
     command: "curl http://front-01/search-help"
     match: '^curl\b.*front-01/search-help'
     expect: 'new shop'
@@ -117,6 +124,7 @@ target_connections:
     after: 7
     kind: command
     label: "Be exact"
+    ask: "`location /search` catches everything that *begins* like that. Write `location = /search`. Test and reload."
     command: "sudo sed -i 's#location /search {#location = /search {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "With `=`, only this exact path moves."
@@ -124,6 +132,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Check the side effect"
+    ask: "Check `/search-help` again."
     command: "curl http://front-01/search-help"
     match: '^curl\b.*front-01/search-help'
     expect: 'old shop'

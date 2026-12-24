@@ -95,6 +95,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the list"
+    ask: "Fetch `/prices.json` from web-01."
     command: "curl http://web-01/prices.json"
     match: '^curl\b.*prices\.json'
     expect: 'tea number 60'
@@ -103,6 +104,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Weigh it"
+    ask: "How many bytes were that? Throw the page away, and print `%{size_download}`."
     command: "curl -s -o /dev/null -w '%{size_download}\\n' http://web-01/prices.json"
     match: '^curl\b.*size_download.*prices\.json'
     expect: '^3\d{3}\s*$'
@@ -111,6 +113,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Offer to unpack it"
+    ask: "Offer to unpack: the header `Accept-Encoding: gzip`. Look only at the headers of the answer: is it packed?"
     command: "curl -sI -H 'Accept-Encoding: gzip' http://web-01/prices.json"
     match: '^curl\b.*Accept-Encoding.*prices\.json'
     expect: '200 OK'
@@ -119,6 +122,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Switch on packing"
+    ask: "In `/etc/nginx/conf.d/site.conf`, switch on `gzip on;`, and `gzip_types application/json;`."
     command: "sudo sed -i 's#listen 80;#listen 80; gzip on; gzip_types application/json;#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "By itself nginx packs only HTML, so name the other types. Leave out pictures and films: they're packed already."
@@ -127,13 +131,15 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "`reload` lets the old workers finish their visitors, while new ones already use the new settings."
   - from: laptop
     to: web-01
     kind: command
     label: "Weigh it again"
+    ask: "Weigh the list again, with the offer."
     command: "curl -s -o /dev/null -w '%{size_download}\\n' -H 'Accept-Encoding: gzip' http://web-01/prices.json"
     match: '^curl\b.*size_download.*prices\.json'
     expect: '^[2-7]\d\d\s*$'
@@ -142,6 +148,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come without the offer"
+    ask: "Fetch it *without* the offer, and look at the last two lines. Can you read it?"
     command: "curl -s http://web-01/prices.json | tail -n 2"
     match: '^curl\b.*prices\.json.*(tail|head|grep)'
     expect: 'tea number 60'

@@ -38,6 +38,7 @@ target_connections:
     to: db-01
     kind: command
     label: "The truth"
+    ask: "On db-01, create a table `prices` with `name` and `euros`, and put tea in it, for 4."
     command: "psql -h db-01 -U app -c \"CREATE TABLE prices (name text, euros int); INSERT INTO prices VALUES ('tea', 4)\""
     match: '^psql\b.*CREATE TABLE prices'
     about: "The database is always right. It's just slow."
@@ -45,6 +46,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Step 1: look into the memory"
+    ask: "A visitor asks for the price. Look on cache-01 first: `price:tea`."
     command: "redis-cli -h cache-01 get price:tea"
     match: '^redis-cli\b.*get\s+price:tea'
     expect: 'nil'
@@ -53,14 +55,16 @@ target_connections:
     to: db-01
     kind: command
     label: "Step 2: ask the database"
+    ask: "Nothing there? Then ask the database for the price of tea."
     command: "psql -h db-01 -U app -c \"SELECT euros FROM prices WHERE name = 'tea'\""
     match: '^psql\b.*SELECT.*prices'
     expect: '\b4\b'
-    about: "4."
+    about: "4. It took one trip to the database. The next visitors shouldn't need one."
   - from: app-01
     to: cache-01
     kind: command
     label: "Step 3: remember it for a minute"
+    ask: "Store it on cache-01, for 60 seconds."
     command: "redis-cli -h cache-01 set price:tea 4 ex 60"
     match: '^redis-cli\b.*set\s+price:tea\s+4\s+ex'
     expect: 'OK'
@@ -70,6 +74,7 @@ target_connections:
     after: 4
     kind: command
     label: "The next visitor"
+    ask: "The next visitor asks. Read `price:tea`."
     command: "redis-cli -h cache-01 get price:tea"
     match: '^redis-cli\b.*get\s+price:tea'
     expect: '4'
@@ -78,6 +83,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Tea gets more expensive"
+    ask: "Change the price in the database to 6. Then read `price:tea` from the memory."
     command: "psql -h db-01 -U app -c \"UPDATE prices SET euros = 6 WHERE name = 'tea'\"; redis-cli -h cache-01 get price:tea"
     match: '^psql\b.*UPDATE prices'
     expect: 'UPDATE 1[\s\S]*4'
@@ -86,6 +92,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Step 4: forget it when it changes"
+    ask: "Whoever changes the price must also throw away the note: delete `price:tea`."
     command: "redis-cli -h cache-01 del price:tea"
     match: '^redis-cli\b.*del\s+price:tea'
     expect: '1'
@@ -95,6 +102,7 @@ target_connections:
     after: 7
     kind: command
     label: "Once round"
+    ask: "Now the whole round: look in the memory, ask the database, and store 6 for 60 seconds."
     command: "redis-cli -h cache-01 get price:tea; psql -h db-01 -U app -c \"SELECT euros FROM prices WHERE name = 'tea'\"; redis-cli -h cache-01 set price:tea 6 ex 60"
     match: 'redis-cli\b.*set\s+price:tea\s+6'
     expect: 'OK'

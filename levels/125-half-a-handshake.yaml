@@ -92,6 +92,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Do a whole handshake"
+    ask: "Knock on port 80 of web-01 with `nc`. Behind this are three packets."
     command: "nc -zv web-01 80"
     match: '^nc\b.*web-01\s+80'
     expect: 'succeeded|open'
@@ -100,6 +101,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count the states"
+    ask: "On web-01, count the states in column 1 of `/srv/connections.txt`."
     command: "awk '{print $1}' /srv/connections.txt | sort | uniq -c"
     match: 'connections\.txt.*uniq\s+-c'
     expect: '60 SYN-RECV'
@@ -108,6 +110,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the senders"
+    ask: "Show the senders (column 5) of the connections that are in the state `SYN-RECV`."
     command: "awk '$1 == \"SYN-RECV\" {print $5}' /srv/connections.txt | head"
     match: '(awk|grep)\b.*connections\.txt'
     expect: '^(?![\s\S]*10\.10\.0\.3\d:)(10\.\S+\s*){5}'
@@ -117,6 +120,7 @@ target_connections:
     after: 2
     kind: command
     label: "Is there one we could block?"
+    ask: "Cut off their ports, and count each address, the most frequent first. Is there *one* culprit?"
     command: "awk '$1 == \"SYN-RECV\" {print $5}' /srv/connections.txt | cut -d: -f1 | sort | uniq -c | sort -rn | head -n 3"
     match: 'connections\.txt.*uniq\s+-c'
     expect: '^\s*[1-3] 10\.'
@@ -125,6 +129,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the real cure"
+    ask: "Linux can go without a table for guests who don't come. Read `/proc/sys/net/ipv4/tcp_syncookies`: 1 means it's switched on."
     command: "cat /proc/sys/net/ipv4/tcp_syncookies"
     match: '(cat|sysctl)\b.*tcp_syncookies'
     expect: '1'
@@ -133,6 +138,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come in as a real guest"
+    ask: "Fetch the page of web-01."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'

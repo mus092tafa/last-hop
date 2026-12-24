@@ -39,6 +39,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask the phone book"
+    ask: "Ask DNS for `printer.local`. What does it know?"
     command: "dig printer.local"
     match: '^dig\b.*printer\.local'
     expect: 'NXDOMAIN|ANSWER: 0|REFUSED|SERVFAIL'
@@ -47,6 +48,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Listen in on the house"
+    ask: "Nobody asks a server for `.local` names, they ask everybody. Read `/srv/heard.txt` on box-01."
     command: "cat /srv/heard.txt"
     match: 'heard\.txt'
     expect: 'me, 10\.10\.0\.80'
@@ -55,6 +57,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Who’s introducing themselves unasked?"
+    ask: "Some shout without having been asked. Find the lines that begin with `tv`."
     command: "grep '^tv' /srv/heard.txt"
     match: 'grep\b.*heard\.txt'
     expect: 'films'
@@ -63,6 +66,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Why doesn’t the guest wifi find it?"
+    ask: "Write into `/tmp/why.txt` how far such a shout gets: `multicast stops at the router`."
     command: "echo 'multicast stops at the router' | tee /tmp/why.txt"
     match: '(echo|printf|tee)\b.*(router|multicast)'
     expect: 'router'
@@ -71,6 +75,7 @@ target_connections:
     to: box-01
     kind: command
     label: "And who checks if it’s true?"
+    ask: "And is it true? Write into `/tmp/trust.txt`: nobody checks it, `anyone may say` they are the printer."
     command: "echo 'nobody: anyone may say they are the printer' | tee /tmp/trust.txt"
     match: '(echo|printf|tee)\b.*(nobody|anyone)'
     expect: 'nobody'

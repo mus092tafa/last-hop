@@ -43,6 +43,17 @@ describe('command help', () => {
 });
 
 describe.each(levels.map((l) => [l.id, l] as const))('level %s', (_id, lvl) => {
+  it('every task says what to do, without giving the command away', () => {
+    const wrong: string[] = [];
+    lvl.target_connections!.forEach((t, i) => {
+      // Without an `ask`, the explanation is shown from the start, so it has to be a real one.
+      if (!t.ask && (t.about ?? '').length < 40) wrong.push(`task ${i + 1}: no instruction`);
+      if (t.ask && t.command!.length > 8 && t.ask.includes(t.command!)) wrong.push(`task ${i + 1}: the instruction is the command`);
+      if (!t.about) wrong.push(`task ${i + 1}: no explanation`);
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it('every task has a command that completes it in the simulator', async () => {
     const targets = lvl.target_connections!;
     const reached = new Set<number>();

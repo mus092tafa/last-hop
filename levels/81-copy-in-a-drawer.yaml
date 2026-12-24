@@ -31,6 +31,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Make a table"
+    ask: "On db-01, create a table `customers` with `id` (int) and `name` (text)."
     command: "psql -h db-01 -U app -c \"CREATE TABLE customers (id int, name text)\""
     match: '^psql\b.*create table customers'
     expect: 'CREATE TABLE'
@@ -39,6 +40,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Add three customers"
+    ask: "Insert three customers: 1 Alex, 2 Kim, 3 Sam."
     command: "psql -h db-01 -U app -c \"INSERT INTO customers VALUES (1, 'Alex'), (2, 'Kim'), (3, 'Sam')\""
     match: '^psql\b.*insert into customers'
     expect: 'INSERT 0 \d'
@@ -48,6 +50,7 @@ target_connections:
     after: 2
     kind: command
     label: "Make a backup"
+    ask: "Save the database `app` with `pg_dump` as readable `--inserts`, into `/tmp/backup.sql`."
     command: "pg_dump -h db-01 -U app --inserts app > /tmp/backup.sql"
     match: '^pg_dump\b.*db-01.*>\s*/tmp/backup\.sql'
     about: "The whole database travels over the network into a file on another machine. A backup on the same disk would die with it."
@@ -55,6 +58,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Look inside"
+    ask: "What's in it? Look for the lines with `INSERT`."
     command: "grep INSERT /tmp/backup.sql"
     match: '(grep|cat|less|head|tail)\b.*/tmp/backup\.sql'
     expect: 'Alex'
@@ -63,6 +67,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Make the mistake of your life"
+    ask: "Delete the whole table `customers` (`DROP TABLE`). Yes, really."
     command: "psql -h db-01 -U app -c \"DROP TABLE customers\""
     match: '^psql\b.*drop table customers'
     expect: 'DROP TABLE'
@@ -71,6 +76,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Look for the customers"
+    ask: "Try to read the customers."
     command: "psql -h db-01 -U app -c \"SELECT * FROM customers\""
     match: '^psql\b.*select.*customers'
     expect: 'does not exist'
@@ -80,6 +86,7 @@ target_connections:
     after: 5
     kind: command
     label: "Bring them back"
+    ask: "Let `psql` run your backup file (`-f`)."
     command: "psql -h db-01 -U app -f /tmp/backup.sql"
     match: '^psql\b.*-f\s*/tmp/backup\.sql'
     expect: 'CREATE TABLE'
@@ -89,6 +96,7 @@ target_connections:
     after: 7
     kind: command
     label: "Count them"
+    ask: "Count the customers."
     command: "psql -h db-01 -U app -c \"SELECT count(*) FROM customers\""
     match: '^psql\b.*count'
     expect: '\b3\b'
@@ -97,6 +105,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Guard the copy"
+    ask: "The backup has everything in it that the database has. Allow only yourself to read it (`chmod 600`)."
     command: "chmod 600 /tmp/backup.sql"
     match: 'chmod\s+\S*00\s+/tmp/backup\.sql'
     about: "The file holds every customer. Nobody else on this machine may read it. Stolen backups are as bad as stolen databases, and easier to steal."

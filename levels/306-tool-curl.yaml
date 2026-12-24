@@ -38,14 +38,16 @@ target_connections:
     to: shop-01
     kind: command
     label: "Just fetch it"
+    ask: "Fetch `http://shop-01/cakes`, without any options."
     command: "curl http://shop-01/cakes"
     match: '^curl\s+http://shop-01/cakes'
     expect: '^plum'
-    about: "Only the content."
+    about: "Only the content. Without options, `curl` keeps quiet about everything else: status, headers, connection."
   - from: laptop
     to: shop-01
     kind: command
     label: "With everything around it"
+    ask: "`-i` shows the headers as well. Fetch the same page with it."
     command: "curl -i http://shop-01/cakes"
     match: '^curl\b.*-i.*shop-01/cakes'
     expect: '200 OK[\s\S]*plum'
@@ -54,6 +56,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Follow the signs"
+    ask: "`/old` has moved. `curl` normally stops there: `-L` makes it follow. Fetch `/old`."
     command: "curl -L http://shop-01/old"
     match: '^curl\b.*-L.*shop-01/old'
     expect: 'plum'
@@ -62,6 +65,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Only the number"
+    ask: "Get only the status code of `/nothing`: silent (`-s`), the page thrown away (`-o /dev/null`), and `-w '%{http_code}\\n'`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://shop-01/nothing"
     match: '^curl\b.*-w.*shop-01/nothing'
     expect: '^404'
@@ -70,6 +74,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Send something"
+    ask: "`-d` sends data, as a form does. Send `cake=plum` to `/order`."
     command: "curl -d 'cake=plum' http://shop-01/order"
     match: '^curl\b.*-d.*shop-01/order'
     expect: 'thank you'
@@ -78,6 +83,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Change your clothes"
+    ask: "`-A` changes the name your browser gives itself. Visit `/who` as `Robot 7`."
     command: "curl -A 'Robot 7' http://shop-01/who"
     match: '^curl\b.*(-A|-H).*shop-01/who'
     expect: 'you are Robot 7'
@@ -86,6 +92,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Don’t wait for ever"
+    ask: "Nobody lives at 10.10.0.99. Fetch `http://10.10.0.99/`, but give up after 2 seconds: `-m`."
     command: "curl -m 2 http://10.10.0.99/"
     match: '^curl\b.*-m\s*\d+.*10\.10\.0\.99'
     fails: true

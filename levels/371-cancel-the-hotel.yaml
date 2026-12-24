@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Two went well"
+    ask: "Book the first two in Redis on cache-01: set `flight` to `booked`, and `hotel` to `booked`."
     command: "redis-cli -h cache-01 set flight booked; redis-cli -h cache-01 set hotel booked"
     match: 'redis-cli\b.*set\s+flight\s+booked.*set\s+hotel\s+booked'
     about: "Both are paid for."
@@ -39,6 +40,7 @@ target_connections:
     after: 1
     kind: command
     label: "The third didn’t"
+    ask: "And the car? Read `car`."
     command: "redis-cli -h cache-01 get car"
     match: 'redis-cli\b.*get\s+car'
     about: "Nothing. You can't simply say ROLLBACK: the hotel has long since got its money."
@@ -47,6 +49,7 @@ target_connections:
     after: 2
     kind: command
     label: "Go backwards: the hotel first"
+    ask: "There's no car, so everything has to be undone, the last booking first: set `hotel` to `cancelled`."
     command: "redis-cli -h cache-01 set hotel cancelled"
     match: 'redis-cli\b.*set\s+hotel\s+cancelled'
     about: "For each step there's a *counter-step*. Not \"it never happened\", but \"it was cancelled\". That's an honest difference: the guest might get two mails."
@@ -55,6 +58,7 @@ target_connections:
     after: 3
     kind: command
     label: "Then the flight"
+    ask: "Now set `flight` to `cancelled`."
     command: "redis-cli -h cache-01 set flight cancelled"
     match: 'redis-cli\b.*set\s+flight\s+cancelled'
     about: "In the reverse order, like undressing."
@@ -63,6 +67,7 @@ target_connections:
     after: 4
     kind: command
     label: "Check that nothing’s left over"
+    ask: "Read both once more."
     command: "redis-cli -h cache-01 get flight; redis-cli -h cache-01 get hotel"
     match: 'redis-cli\b.*get\s+flight.*get\s+hotel'
     expect: 'cancelled"?\s+"?cancelled'

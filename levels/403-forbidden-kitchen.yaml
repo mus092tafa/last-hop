@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who are you?"
+    ask: "Fetch `/account` from web-01 with headers. You haven't said who you are."
     command: "curl -i http://web-01/account"
     match: '^curl\b.*web-01/account'
     expect: '401'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Not you"
+    ask: "Now `/kitchen`."
     command: "curl -i http://web-01/kitchen"
     match: '^curl\b.*web-01/kitchen'
     expect: '403'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Now guess like a spy"
+    ask: "Guess at names: fetch `/holiday` and `/secret-project`. Do the answers tell you something?"
     command: "curl -s http://web-01/holiday; curl -s http://web-01/secret-project"
     match: '^curl\b.*secret-project'
     expect: 'nothing here\s+not for you'
@@ -58,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Lie, on purpose"
+    ask: "Whoever may not see a page shouldn't learn that it exists. Let the settings return 404 and `nothing here` in place of `403 \"not for you`. Test and reload."
     command: "sudo sed -i 's/return 403 \"not for you/return 404 \"nothing here/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The standard expressly allows it. GitHub does the same with private projects."
@@ -66,6 +70,7 @@ target_connections:
     after: 4
     kind: command
     label: "Guess again"
+    ask: "Guess both names again."
     command: "curl -s http://web-01/holiday; curl -s http://web-01/secret-project"
     match: '^curl\b.*secret-project'
     expect: 'nothing here\s+nothing here'

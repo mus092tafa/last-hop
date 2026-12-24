@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs netgame and everything it needs (git, Node.js, Docker), on Linux and macOS:
+# Installs Last Hop and everything it needs (git, Node.js, Docker), on Linux and macOS:
 #   curl -fsSL https://raw.githubusercontent.com/mus092tafa/Netgame/main/install.sh | bash
 # Run it again to update. Settings: NETGAME_DIR (default ~/.netgame), NETGAME_REPO, NETGAME_SKIP_DOCKER=1.
 set -euo pipefail
@@ -111,8 +111,8 @@ NETGAME_INSTALLER=1 node "$DIR/bin/netgame.mjs" install
 if ! printf '%s' ":$PATH:" | grep -q ":$HOME/.local/bin:"; then
   case "$(basename "${SHELL:-bash}")" in zsh) rc="$HOME/.zshrc" ;; *) rc="$HOME/.bashrc" ;; esac
   line='export PATH="$HOME/.local/bin:$PATH"'
-  grep -qxF "$line" "$rc" 2>/dev/null || printf '\n# netgame\n%s\n' "$line" >> "$rc"
-  ok "Installed. Open a new terminal and run: netgame start"
+  grep -qxF "$line" "$rc" 2>/dev/null || printf '\n# Last Hop\n%s\n' "$line" >> "$rc"
+  ok "Installed. Open a new terminal and run: lasthop start"
 else
-  ok "Installed. Run: netgame start"
+  ok "Installed. Run: lasthop start"
 fi

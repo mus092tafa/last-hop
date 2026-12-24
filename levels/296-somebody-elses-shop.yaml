@@ -67,6 +67,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Open the tea shop"
+    ask: "Open `http://tea.lab/`."
     command: "curl http://tea.lab/"
     match: '^curl\b.*tea\.lab'
     expect: 'Cakes! \(you asked for: 10\.20\.0\.31\)'
@@ -75,6 +76,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Is app-01 to blame?"
+    ask: "From front-01, ask app-01 (10.20.0.31) directly, and say yourself which shop you want: the header `Host: tea.lab`."
     command: "curl -H 'Host: tea.lab' http://10.20.0.31/"
     match: '^curl\b.*Host:\s*tea\.lab'
     expect: 'Tea!'
@@ -83,6 +85,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Pass on the name"
+    ask: "The reception doesn't pass on the name. Before `proxy_pass`, add `proxy_set_header Host $host;`. Test and reload."
     command: "sudo sed -i 's#proxy_pass#proxy_set_header Host $host; &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "If nobody tells it otherwise, nginx writes the *next* goal into `Host`, and not the name the visitor used."
@@ -91,6 +94,7 @@ target_connections:
     after: 3
     kind: command
     label: "Close the ticket"
+    ask: "Open both shops, `tea.lab` and `cakes.lab`."
     command: "curl http://tea.lab/; curl http://cakes.lab/"
     match: '^curl\b.*tea\.lab'
     expect: 'Tea![^\n]*\n+[^\n]*Cakes!'

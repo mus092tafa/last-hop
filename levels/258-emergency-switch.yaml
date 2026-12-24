@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Build the switch: off"
+    ask: "On cache-01, set `flag:new-checkout` to 0: nobody sees the new checkout."
     command: "redis-cli -h cache-01 set flag:new-checkout 0"
     match: '^redis-cli\b.*set\s+flag:new-checkout\s+0'
     expect: 'OK'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Turn it up a little"
+    ask: "Turn it up to 10 percent."
     command: "redis-cli -h cache-01 set flag:new-checkout 10"
     match: '^redis-cli\b.*set\s+flag:new-checkout\s+10\b'
     expect: 'OK'
@@ -47,6 +49,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Does customer 1207 see it?"
+    ask: "Customers get a number from 0 to 99: the remainder of their customer number by 100. Below 10 means they see it. What about 1207?"
     command: "echo $((1207 % 100))"
     match: 'echo\b.*1207\s*%\s*100'
     expect: '^7\b'
@@ -55,6 +58,7 @@ target_connections:
     to: app-01
     kind: command
     label: "And customer 1258?"
+    ask: "And 1258?"
     command: "echo $((1258 % 100))"
     match: 'echo\b.*1258\s*%\s*100'
     expect: '^58\b'
@@ -64,6 +68,7 @@ target_connections:
     after: 2
     kind: command
     label: "Something’s burning: press the button"
+    ask: "Something's burning. Turn it off!"
     command: "redis-cli -h cache-01 set flag:new-checkout 0"
     match: '^redis-cli\b.*set\s+flag:new-checkout\s+0\b'
     expect: 'OK'
@@ -72,6 +77,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "And if the switch itself is gone?"
+    ask: "What if the switch is missing altogether? Delete it, and read it. A program must know what that means."
     command: "redis-cli -h cache-01 del flag:new-checkout; redis-cli -h cache-01 get flag:new-checkout"
     match: 'redis-cli\b.*del\s+flag:new-checkout'
     expect: 'nil'

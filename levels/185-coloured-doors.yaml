@@ -35,6 +35,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Learn the colours"
+    ask: "Read `/srv/vlans.txt`: which number stands for which group?"
     command: "cat /srv/vlans.txt"
     match: '(cat|less)\b.*vlans\.txt'
     expect: '20 guests'
@@ -43,6 +44,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Find the doors of the staff"
+    ask: "`/srv/switch.txt` lists all sockets. Show those that belong to the staff, `vlan=10`."
     command: "grep vlan=10 /srv/switch.txt"
     match: 'grep\b.*10.*switch\.txt'
     expect: 'reception[\s\S]*accounting'
@@ -51,6 +53,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Kim can’t reach the printer"
+    ask: "Find Kim's line in the same file. Which colour does Kim's socket have?"
     command: "grep Kim /srv/switch.txt"
     match: 'grep\b.*(Kim|05).*switch\.txt'
     expect: 'vlan=20'
@@ -59,6 +62,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Paint the door in the right colour"
+    ask: "On Kim's line only, change `vlan=20` to `vlan=10`. In `sed`, put `/Kim/` in front of the `s`."
     command: "sudo sed -i '/Kim/s/vlan=20/vlan=10/' /srv/switch.txt"
     match: '(sed|nano|vim?)\b.*switch\.txt'
     about: "No cable was moved, and nobody had to stand up."
@@ -66,6 +70,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The guests upstairs have no wifi"
+    ask: "The cable to the floor above is called a `trunk`: it carries several colours. Which ones does it let through?"
     command: "grep trunk /srv/switch.txt"
     match: 'grep\b.*(trunk|48).*switch\.txt'
     expect: 'vlan=10,30'
@@ -75,6 +80,7 @@ target_connections:
     after: 4
     kind: command
     label: "Let them through"
+    ask: "Add 20 to the trunk line, so that it reads `vlan=10,20,30`, and show the line."
     command: "sudo sed -i '/trunk/s/vlan=10,30/vlan=10,20,30/' /srv/switch.txt; grep trunk /srv/switch.txt"
     match: '(sed|nano|vim?)\b.*switch\.txt'
     expect: '10,20,30'
@@ -84,6 +90,7 @@ target_connections:
     after: 4
     kind: command
     label: "Check everything once more"
+    ask: "Count the lines with `vlan=20` in the switch's file."
     command: "grep -c vlan=20 /srv/switch.txt"
     match: 'grep\b.*vlan=20.*switch\.txt'
     expect: '^1\s*$|guest wifi'

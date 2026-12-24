@@ -1,0 +1,78 @@
+id: 474-order-became-a-question
+title: "Ticket 29: the order that became a question"
+topic: "redirecting a POST: 301 against 308"
+skills: [http, troubleshooting]
+proves: "Redirects forms and API calls without losing their content"
+brief: >
+  **Ticket:** "Since the shop moved to `/v2/`, orders from the old app don't arrive any more. Everything's redirected, and the app follows. Still, the order list stays empty." On the way, somebody opens the letter and throws away what's in it.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /orders { return 301 /v2/orders; }
+            location = /v2/orders {
+                if ($request_method = POST) { return 201 "order received\n"; }
+                return 200 "you asked for the list, it is empty\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Order at the new address"
+    ask: "Send an order (`-d cake=1`) directly to `/v2/orders` on web-01."
+    command: "curl -s -d cake=1 http://web-01/v2/orders"
+    match: '^curl\b.*(-d|--data).*web-01/v2/orders'
+    expect: 'order received'
+    about: "`order received`. The new address works."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Order like the old app"
+    ask: "The old app sends to `/orders` and follows the signpost (`-L`). Do the same."
+    command: "curl -s -L -d cake=1 http://web-01/orders"
+    match: '^curl\b.*-\w*L.*web-01/orders'
+    expect: 'you asked for the list'
+    about: "\"You asked for the list\"? You *sent* something!"
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Read the signpost"
+    ask: "Send it to `/orders` again, this time without following, and show the headers (`-i`)."
+    command: "curl -s -i -d cake=1 http://web-01/orders"
+    match: '^curl\b(?!.*\s-\w*L).*-\w*i.*web-01/orders'
+    expect: '301'
+    about: "`301`. For thirty years, browsers have been turning a POST into a GET when they see one. The content's gone. That's not a bug in the app, it's a custom."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "A signpost that keeps the letter closed"
+    ask: "On web-01, turn this 301 into a 308. Test and reload."
+    command: "sudo sed -i 's#return 301 /v2/orders#return 308 /v2/orders#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "308 means: \"Moved for good, and *repeat exactly what you did*.\" For a move that isn't for good, it's 307 instead of 302."
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "Order like the old app, again"
+    ask: "Send the order to `/orders` and follow the signpost once more."
+    command: "curl -s -L -d cake=1 http://web-01/orders"
+    match: '^curl\b.*-\w*L.*web-01/orders'
+    expect: 'order received'
+    about: "**Closed.** For pages, 301 is fine. For everything that *sends* something, use 307 or 308."

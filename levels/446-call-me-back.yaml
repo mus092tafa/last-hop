@@ -1,0 +1,94 @@
+id: 446-call-me-back
+title: "Call me back on this number"
+topic: "FTP, control and data ports, passive mode"
+skills: [ports, firewalls, troubleshooting]
+proves: "Calculates an FTP data port and opens it in the firewall"
+brief: >
+  Some programs are older than the web, and they do things differently. FTP uses two lines: one to talk, one to carry. The login works, the list of files never arrives. Every administrator has been bitten by this once.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: files-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 50000 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 50000;
+            default_type text/plain;
+            location / { return 200 "price-list.txt: tea 3, cake 4\n"; }
+        }
+      /srv/ftp.log: |
+        client: USER shop
+        server: 331 password please
+        server: 230 welcome
+        client: PASV
+        server: 227 Entering Passive Mode (10,10,0,20,195,80)
+        client: RETR price-list.txt
+        client: (still waiting)
+    firewall: { rules: ['-A INPUT -p tcp --dport 50000 -j DROP'] }
+
+target_connections:
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Read the conversation"
+    ask: "On files-01, read `/srv/ftp.log`."
+    command: "cat /srv/ftp.log"
+    match: 'ftp\.log'
+    expect: 'Passive Mode'
+    about: "The login works: that's the first line, port 21. Then the client says `PASV`: \"Where shall I fetch it?\""
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Which door does it mean?"
+    ask: "The server answers with six numbers. The first four are its address. The port is the fifth times 256, plus the sixth. Calculate it."
+    command: "echo $((195 * 256 + 80))"
+    match: '195\s*\*\s*256'
+    expect: '^50000'
+    about: "50000. A port is two bytes, and FTP writes them down one by one."
+  - from: laptop
+    to: files-01
+    port: 50000
+    kind: command
+    label: "Knock there"
+    ask: "From the laptop, test port 50000 of files-01, with 3 seconds of patience."
+    command: "nc -zv -w 3 files-01 50000"
+    match: '^(nc|telnet|curl)\b.*files-01[\s:]+50000'
+    fails: true
+    about: "No answer at all. That's what \"still waiting\" is."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Ask the firewall"
+    ask: "On files-01, list the firewall's rules for incoming packets, with numbers."
+    command: "sudo iptables -L INPUT -n"
+    match: 'iptables\b.*-L'
+    expect: 'dpt:50000'
+    about: "`DROP ... dpt:50000`. Somebody opened 21 and thought that was all of FTP."
+  - from: files-01
+    to: files-01
+    kind: command
+    label: "Let the second line in"
+    ask: "Delete (`-D`) this rule."
+    command: "sudo iptables -D INPUT -p tcp --dport 50000 -j DROP"
+    match: 'iptables\b.*-D\s+INPUT'
+    about: "Real FTP servers pick a new port every time. So you give them a small range, and open exactly that one."
+  - from: laptop
+    to: files-01
+    after: 5
+    port: 50000
+    kind: command
+    label: "Fetch the price list"
+    ask: "From the laptop, fetch what's waiting on port 50000 of files-01."
+    command: "curl -s http://files-01:50000/"
+    match: '^curl\b.*files-01:50000'
+    expect: 'tea 3'
+    about: "At last. Two connections, two firewall rules, and the password in plain text on top: that's why today everybody uses `scp` and `sftp`. One door, port 22, and everything encrypted."

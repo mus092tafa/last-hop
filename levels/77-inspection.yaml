@@ -42,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Which doors are open?"
+    ask: "Scan the ports 1 to 10000 of web-01."
     command: "nmap -p 1-10000 web-01"
     match: '^nmap\b'
     expect: '8081/tcp\s+open'
@@ -50,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What is behind the strange one?"
+    ask: "Port 8081 isn't in any plan. Open it."
     command: "curl http://web-01:8081/"
     match: '^curl\b.*:8081'
     expect: 'password='
@@ -58,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who may use the database?"
+    ask: "Say `ping` to the Redis on web-01, from your laptop."
     command: "redis-cli -h web-01 ping"
     match: '^redis-cli\b.*web-01'
     expect: 'PONG'
@@ -66,14 +69,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Is a secret file published?"
+    ask: "Is there an `/.env`?"
     command: "curl http://web-01/.env"
     match: '^curl\b.*\.env'
     expect: 'DB_PASSWORD'
-    about: "Third mistake."
+    about: "Third mistake: a password that anybody can read. Robots try this address on every website, all day long."
   - from: web-01
     to: web-01
     kind: command
     label: "Close the debug page to others"
+    ask: "Let port 8081 listen only on 127.0.0.1. Test, and restart `nginx`."
     command: "sudo sed -i 's/listen 8081;/listen 127.0.0.1:8081;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '8081'
     about: "On 127.0.0.1, only web-01 itself can see it."
@@ -81,6 +86,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close the database to others"
+    ask: "Drop TCP port 6379 for everybody who doesn't come in through `lo`."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 ! -i lo -j DROP"
     match: 'iptables\b.*6379.*(DROP|REJECT)'
     about: "The program on web-01 still uses it, through `lo`."
@@ -88,6 +94,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take the secret away"
+    ask: "Delete `/var/www/shop/.env`."
     command: "sudo rm /var/www/shop/.env"
     match: '(rm|mv)\b.*\.env'
     about: "And change the password, because somebody may have read it already. That's the fourth mistake: one password for two things."
@@ -95,6 +102,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Inspect it again"
+    ask: "Scan again."
     command: "nmap -p 1-10000 web-01"
     match: '^nmap\b'
     expect: '^(?![\s\S]*(8081|6379)/tcp\s+open)[\s\S]*80/tcp\s+open'
@@ -104,6 +112,7 @@ target_connections:
     after: 8
     kind: command
     label: "Sign the report"
+    ask: "The most important check: does the website still work?"
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'Shop'

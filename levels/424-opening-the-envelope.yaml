@@ -1,0 +1,87 @@
+id: 424-opening-the-envelope
+title: "Opening the envelope"
+topic: "reading an IP header by hand"
+skills: [packets, addressing]
+proves: "Reads version, TTL, protocol and addresses from the raw bytes of a packet"
+brief: >
+  tcpdump always knows who sent a packet, and to whom. How? It's all in the first twenty bytes. Today, you're tcpdump.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/packet.txt: |
+        45 00 00 3c 1c 46 40 00 40 06 0a 45 0a 0a 00 0a 0a 0a 00 14
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The raw packet"
+    ask: "On web-01, show `/srv/packet.txt`."
+    command: "cat /srv/packet.txt"
+    match: 'packet\.txt'
+    expect: '45 00 00 3c'
+    about: "Twenty bytes, written in hexadecimal. Every packet on the internet starts like this (the old kind, IPv4)."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The first byte: how long is this header?"
+    ask: "The first byte is 45. The 4 is the version: IPv4. The 5 is the length of the header, counted in groups of 4 bytes. Let the shell calculate how many bytes that is."
+    command: "echo $((5 * 4)) bytes"
+    match: '5\s*\*\s*4|4\s*\*\s*5'
+    expect: '^20'
+    about: "20 bytes: exactly what's in the file. (IPv6 packets start with a 6. That's how a router tells them apart.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Bytes 3 and 4: how long is everything?"
+    ask: "The third and fourth byte are the length of the whole packet: 003c. Convert it into a decimal number with `printf '%d\\n'` and `0x` before the number."
+    command: "printf '%d\\n' 0x003c"
+    match: 'printf\b.*0x(00)?3[cC]'
+    expect: '^60'
+    about: "60 bytes, and 20 of them are envelope."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Byte 9: how much longer may it live?"
+    ask: "Cut out the ninth byte of the file, and convert it as well."
+    command: "printf '%d\\n' 0x$(cut -d' ' -f9 /srv/packet.txt)"
+    match: '0x(40|\$\(.*packet)'
+    expect: '^64'
+    about: "64: the TTL. Every router takes one away. At 64, it's fresh from a Linux machine and hasn't met any router yet."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Byte 10: what’s inside?"
+    ask: "Cut out the tenth byte: the number of the protocol inside."
+    command: "cut -d' ' -f10 /srv/packet.txt"
+    match: 'packet\.txt'
+    expect: '^06\s*$'
+    about: "`06`: TCP. A 01 would be ICMP (ping), and 11 would be UDP. Careful, hexadecimal: 11 is 17."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Bytes 13 to 16: who sent it?"
+    ask: "Look at bytes 13 to 16 (`cut` with `-f13-16` helps) and write them as decimal numbers with dots in between."
+    command: "printf '%d.%d.%d.%d\\n' 0x0a 0x0a 0x00 0x0a"
+    match: 'printf\b.*0x'
+    expect: '^10\.10\.0\.10\s*$'
+    about: "10.10.0.10: your laptop. An IP address is nothing but four bytes. (Bytes 11 and 12 are the checksum.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Bytes 17 to 20: who gets it?"
+    ask: "Do the same with the last four bytes."
+    command: "printf '%d.%d.%d.%d\\n' 0x0a 0x0a 0x00 0x14"
+    match: 'printf\b.*0x'
+    expect: '^10\.10\.0\.20\s*$'
+    about: "10.10.0.20: this machine. You've just read a packet with your bare hands. From now on, tcpdump's magic is only typing."

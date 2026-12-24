@@ -30,6 +30,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make a drawer"
+    ask: "Chains can have names of your own. Make one called `TROUBLE` (`-N`)."
     command: "sudo iptables -N TROUBLE"
     match: 'iptables\s+-N\s+TROUBLE'
     about: "A new, empty chain with a name that says something."
@@ -37,6 +38,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Put a rule into it"
+    ask: "Put a rule into it: drop everything from 10.10.0.99."
     command: "sudo iptables -A TROUBLE -s 10.10.0.99 -j DROP"
     match: 'iptables\s+-A\s+TROUBLE.*10\.10\.0\.99.*DROP'
     about: "visitor-01 has been a nuisance."
@@ -45,6 +47,7 @@ target_connections:
     after: 2
     kind: command
     label: "Does it work yet?"
+    ask: "Visit web-01 from visitor-01, who *is* 10.10.0.99."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'
@@ -53,6 +56,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Connect it"
+    ask: "Nobody opens the drawer yet. Add to `INPUT`: TCP port 80 goes to `TROUBLE`."
     command: "sudo iptables -A INPUT -p tcp --dport 80 -j TROUBLE"
     match: 'iptables\s+-A\s+INPUT.*-j\s+TROUBLE'
     about: "\"For web visitors, have a look into TROUBLE first.\" `-j` jumps there, and if nothing fits, it comes back and goes on."
@@ -61,15 +65,17 @@ target_connections:
     after: 4
     kind: command
     label: "And now?"
+    ask: "Visit from visitor-01 again."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     fails: true
-    about: "Silence."
+    about: "Silence. The jump into your own chain works, and the order in there counts as well."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "And others?"
+    ask: "And from your laptop?"
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'
@@ -79,6 +85,7 @@ target_connections:
     after: 4
     kind: command
     label: "Look only into this drawer"
+    ask: "List only the chain `TROUBLE`."
     command: "sudo iptables -L TROUBLE -n"
     match: 'iptables\b.*-L\s+TROUBLE'
     expect: '1 references[\s\S]*10\.10\.0\.99'
@@ -87,6 +94,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Empty the drawer"
+    ask: "Empty only this chain (`-F`). All the other rules stay."
     command: "sudo iptables -F TROUBLE"
     match: 'iptables\s+-F\s+TROUBLE'
     about: "Everything in it is gone, and all the other rules are untouched. Try doing that with one long list!"

@@ -171,6 +171,11 @@ export function useNetwork() {
             return { ...p, justAchieved: j };
           }));
           hits.forEach((i) => addLog({ src: '★', dst: '', proto: 'GOAL', info: `Target reached: ${s.targets[i].label}`, category: 'goal' }));
+          // What each task taught, to read while the tasks panel has already moved on.
+          const learned = hits.flatMap((i) => (s.targets[i].about ? [{ id: ++tutorSeq, from: 'tutor' as const, text: `**✓ ${i + 1}. ${s.targets[i].label}**\n\n${s.targets[i].about}` }] : []));
+          const proves = done.size >= s.targets.length && s.roadmap.stages.flatMap((x) => x.levels).find((l) => l.id === s.level?.id)?.proves;
+          if (proves) learned.push({ id: ++tutorSeq, from: 'tutor', text: `**★ Level finished**\n\nNew on your CV: *${proves}*` });
+          s.tutor = [...s.tutor, ...learned];
         };
 
         switch (msg.type) {

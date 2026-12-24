@@ -33,14 +33,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Be the app"
+    ask: "Ask for `/new.json` three times, with 2 seconds (`sleep 2`) in between."
     command: "curl http://web-01/new.json; sleep 2; curl http://web-01/new.json; sleep 2; curl http://web-01/new.json"
     match: '^curl\b.*new\.json'
     expect: '"messages": 0'
-    about: "No. No. No."
+    about: "No. No. No. Nothing new, each time."
   - from: web-01
     to: web-01
     kind: command
     label: "Count the questions"
+    ask: "On web-01, count the requests for `new.json` in `/var/log/nginx/access.log`."
     command: "grep -c new.json /var/log/nginx/access.log"
     match: 'grep\b.*new\.json.*access\.log'
     expect: '^[3-9]\s*$|new\.json'
@@ -49,6 +51,7 @@ target_connections:
     to: laptop
     kind: command
     label: "How many is that with all users?"
+    ask: "10,000 users ask every 2 seconds. How many questions a second?"
     command: "echo $((10000 / 2)) per second"
     match: 'echo\b.*10000\s*/\s*2\b'
     expect: '^5000\b'
@@ -57,6 +60,7 @@ target_connections:
     to: laptop
     kind: command
     label: "How many of them are useful?"
+    ask: "One user asks every 2 seconds, all day long (86,400 seconds). How many questions is that, for 3 messages?"
     command: "echo $((86400 / 2)) questions for 3 messages"
     match: 'echo\b.*86400\s*/\s*2'
     expect: '^43200\b'
@@ -65,6 +69,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Ask more rarely"
+    ask: "What if everybody asks only once a minute?"
     command: "echo $((10000 / 60)) per second"
     match: 'echo\b.*10000\s*/\s*60'
     expect: '^166\b'
@@ -73,6 +78,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A message arrives"
+    ask: "Now something happens: write `{\"messages\": 1}` into `/var/www/app/new.json`."
     command: "echo '{\"messages\": 1}' | sudo tee /var/www/app/new.json"
     match: '(tee|nano|vim?|sed)\b.*new\.json'
     about: "And if a minute is too long, as in a chat? Then you turn it round: the phone keeps *one* line open, and the server speaks up when there's something. This is *push*, for instance with WebSockets."
@@ -81,6 +87,7 @@ target_connections:
     after: 6
     kind: command
     label: "Ask once more"
+    ask: "Ask once more."
     command: "curl http://web-01/new.json"
     match: '^curl\b.*new\.json'
     expect: '"messages": 1'

@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Hear the complaint"
+    ask: "You're Kim: from kim-01, fetch `http://10.10.0.20/`, with 3 seconds of patience."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     fails: true
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the rules with counters"
+    ask: "On web-01, list `INPUT` with `-v`: each rule shows how many packets it caught."
     command: "sudo iptables -L INPUT -v -n"
     match: 'iptables\b.*-L.*-v|iptables\b.*-v.*-L|iptables\s+-\w*L\w*v|iptables\s+-\w*v\w*L'
     expect: 'pkts[\s\S]*DROP'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Set them to zero"
+    ask: "Set all counters of `INPUT` to zero (`-Z`), so that only new packets count."
     command: "sudo iptables -Z INPUT"
     match: 'iptables\b.*-Z'
     about: "Zero, so that only new packets count."
@@ -59,6 +62,7 @@ target_connections:
     after: 3
     kind: command
     label: "Let Kim try again"
+    ask: "Let Kim try once more."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     fails: true
@@ -68,6 +72,7 @@ target_connections:
     after: 4
     kind: command
     label: "See who caught Kim"
+    ask: "Read the counters again. Which rule isn't at zero?"
     command: "sudo iptables -L INPUT -v -n"
     match: 'iptables\b.*-\w*L'
     expect: '\s[1-9]\d*\s+\S+\s+DROP\s.*10\.10\.0\.31'
@@ -76,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Remove it"
+    ask: "Delete exactly that rule: `-D`, followed by the rule itself (source 10.10.0.31, TCP port 80)."
     command: "sudo iptables -D INPUT -s 10.10.0.31 -p tcp --dport 80 -j DROP"
     match: 'iptables\s+-D\s+INPUT.*(10\.10\.0\.31|\b2\b)'
     about: "Exactly this rule and no other."
@@ -83,15 +89,17 @@ target_connections:
     to: web-01
     kind: command
     label: "Tell Kim"
+    ask: "Kim tries again."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     expect: 'Hello from web-01'
-    about: "Works."
+    about: "It works. \"Fixed\" only counts from the place where it was broken: Kim's desk."
   - from: web-01
     to: web-01
     after: 6
     kind: command
     label: "Look for dead rules"
+    ask: "Look at the counters once more. Is there a rule that never catches anything?"
     command: "sudo iptables -L INPUT -v -n"
     match: 'iptables\b.*-\w*L'
     expect: '\s0\s+0\s+DROP\s.*10\.10\.0\.99'

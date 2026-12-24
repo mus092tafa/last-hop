@@ -36,14 +36,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the recipe"
+    ask: "Fetch `/recipe` from web-01. Which version is it?"
     command: "curl http://web-01/recipe"
     match: '^curl\b(?!.*-X).*web-01/recipe'
     expect: 'version 7'
-    about: "Version 7."
+    about: "Version 7. Remember it: the server will ask you for it."
   - from: laptop
     to: web-01
     kind: command
     label: "Simply overwrite it"
+    ask: "Overwrite it with the method `PUT` and the text `4 eggs`. Show the headers."
     command: "curl -i -X PUT -d '4 eggs' http://web-01/recipe"
     match: '^curl\b(?!.*If-Match).*PUT.*recipe'
     expect: '428'
@@ -52,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "With an old version"
+    ask: "Say what you've seen: `If-Match: v6`."
     command: "curl -i -X PUT -H 'If-Match: v6' -d '4 eggs' http://web-01/recipe"
     match: '^curl\b.*If-Match: v[1-6]\b.*recipe'
     expect: '412'
@@ -60,6 +63,7 @@ target_connections:
     to: web-01
     kind: command
     label: "With the right one"
+    ask: "And with the version that's really there."
     command: "curl -X PUT -H 'If-Match: v7' -d '4 eggs' http://web-01/recipe"
     match: '^curl\b.*If-Match: v7.*recipe'
     expect: 'version 8'

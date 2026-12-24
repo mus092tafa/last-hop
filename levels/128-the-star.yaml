@@ -46,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make a certificate with a star"
+    ask: "On web-01, make a self-signed certificate with the `subjectAltName` `DNS:*.shop.lab`: `star.key` and `star.crt` in `/etc/nginx/tls/`."
     command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=star -addext 'subjectAltName=DNS:*.shop.lab' -keyout /etc/nginx/tls/star.key -out /etc/nginx/tls/star.crt"
     match: 'openssl\s+req\b.*\*\.shop\.lab'
     about: "Only the names in `subjectAltName` count. Browsers no longer look at `CN`."
@@ -53,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it"
+    ask: "In `/etc/nginx/conf.d/site.conf`, replace the old certificate and key with the new ones. Test and reload."
     command: "sudo sed -i -e 's#tls/site.crt#tls/star.crt#' -e 's#/etc/netgame/shop.key#/etc/nginx/tls/star.key#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Certificate and key, together."
@@ -60,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Fetch it"
+    ask: "Copy `star.crt` from web-01 to your `/tmp/`."
     command: "scp web-01:/etc/nginx/tls/star.crt /tmp/"
     match: '^scp\b.*star\.crt'
     about: "So that curl can trust it."
@@ -68,6 +71,7 @@ target_connections:
     after: 3
     kind: command
     label: "Visit tea and cake"
+    ask: "Visit `https://tea.shop.lab/` and `https://cake.shop.lab/`, trusting `/tmp/star.crt`."
     command: "curl --cacert /tmp/star.crt https://tea.shop.lab/ https://cake.shop.lab/"
     match: '^curl\b.*https://(tea|cake)\.shop\.lab'
     expect: 'cake\.shop\.lab|tea\.shop\.lab'
@@ -77,6 +81,7 @@ target_connections:
     after: 3
     kind: command
     label: "Visit the shop itself"
+    ask: "Now `https://shop.lab/` itself. Does the star cover it?"
     command: "curl --cacert /tmp/star.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'no alternative certificate'
@@ -87,6 +92,7 @@ target_connections:
     after: 3
     kind: command
     label: "Visit the hot tea"
+    ask: "And a name with one more floor: `https://hot.tea.shop.lab/`."
     command: "curl --cacert /tmp/star.crt https://hot.tea.shop.lab/"
     match: '^curl\b.*https://hot\.tea\.shop\.lab'
     expect: 'no alternative certificate'
@@ -97,6 +103,7 @@ target_connections:
     after: 5
     kind: command
     label: "Make a better one"
+    ask: "Make the certificate again, with two names in it: `DNS:shop.lab` and `DNS:*.shop.lab`. Reload `nginx`."
     command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=star -addext 'subjectAltName=DNS:shop.lab,DNS:*.shop.lab' -keyout /etc/nginx/tls/star.key -out /etc/nginx/tls/star.crt; sudo nginx -t && sudo systemctl reload nginx"
     match: 'openssl\s+req\b.*DNS:shop\.lab'
     about: "Both names in one certificate. That's how nearly everybody does it."
@@ -105,6 +112,7 @@ target_connections:
     after: 7
     kind: command
     label: "Visit the shop itself again"
+    ask: "Fetch the new certificate from web-01, and visit `https://shop.lab/` once more."
     command: "scp web-01:/etc/nginx/tls/star.crt /tmp/; curl --cacert /tmp/star.crt https://shop.lab/"
     match: 'curl\b.*https://shop\.lab'
     expect: 'You are at shop\.lab'

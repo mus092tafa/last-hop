@@ -45,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make a new certificate"
+    ask: "On web-01, make a self-signed certificate for `shop.lab` (also as `subjectAltName`): `new.key` and `new.crt` in `/etc/nginx/tls/`, 365 days."
     command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=shop.lab -addext subjectAltName=DNS:shop.lab -keyout /etc/nginx/tls/new.key -out /etc/nginx/tls/new.crt"
     match: 'openssl\s+req\b.*new\.crt'
     about: "Two files are born together: new.crt and new.key."
@@ -52,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Forget the key"
+    ask: "Make the famous mistake: in `/etc/nginx/conf.d/site.conf`, change only `tls/site.crt` to `tls/new.crt`."
     command: "sudo sed -i 's#tls/site.crt#tls/new.crt#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Only the certificate. The next line still names the old key. It's so easy to overlook."
@@ -60,6 +62,7 @@ target_connections:
     after: 2
     kind: command
     label: "Test it"
+    ask: "Test the settings."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'key values mismatch'
@@ -70,6 +73,7 @@ target_connections:
     after: 3
     kind: command
     label: "Is the shop down?"
+    ask: "Is the shop still open? Fetch `https://shop.lab/`, and skip the check of the certificate (`-k`)."
     command: "curl -k https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'Shop'
@@ -78,6 +82,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Compare certificate and old key"
+    ask: "A pair shares the same public key. Compare its fingerprint from `new.crt` (`openssl x509 -pubkey`) and from `/etc/netgame/shop.key` (`openssl pkey -pubout`)."
     command: "openssl x509 -noout -pubkey -in /etc/nginx/tls/new.crt | sha256sum; sudo openssl pkey -pubout -in /etc/netgame/shop.key | sha256sum"
     match: 'openssl\b.*new\.crt.*shop\.key'
     expect: '([0-9a-f]{64})\s+-\s+(?!\1)[0-9a-f]{64}'
@@ -86,6 +91,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Compare it with the new key"
+    ask: "The same comparison with `/etc/nginx/tls/new.key`."
     command: "openssl x509 -noout -pubkey -in /etc/nginx/tls/new.crt | sha256sum; sudo openssl pkey -pubout -in /etc/nginx/tls/new.key | sha256sum"
     match: 'openssl\b.*new\.crt.*new\.key'
     expect: '([0-9a-f]{64})\s+-\s+\1'
@@ -95,6 +101,7 @@ target_connections:
     after: 3
     kind: command
     label: "Name the right key"
+    ask: "Name the right key in the settings: `/etc/nginx/tls/new.key`."
     command: "sudo sed -i 's#/etc/netgame/shop.key#/etc/nginx/tls/new.key#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Certificate and key always move together."
@@ -103,6 +110,7 @@ target_connections:
     after: 7
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "The test is happy, so the reload may happen."
@@ -111,6 +119,7 @@ target_connections:
     after: 8
     kind: command
     label: "See the new certificate at work"
+    ask: "Ask the running server for its certificate (`openssl s_client`), and read the `issuer`."
     command: "openssl s_client -connect shop.lab:443 </dev/null | openssl x509 -noout -issuer"
     match: 'openssl\s+s_client.*x509'
     expect: 'CN ?= ?shop\.lab'

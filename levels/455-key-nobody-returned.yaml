@@ -1,0 +1,90 @@
+id: 455-key-nobody-returned
+title: "The key nobody returned"
+topic: "offboarding, finding forgotten SSH keys"
+skills: [ssh, logs]
+proves: "Finds and removes every SSH key of somebody who has left"
+brief: >
+  Kim left the company in March. The badge is back, the laptop too. "And the SSH keys?" "Deleted, of course." Trust is good. A loop is better.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: web-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /home/dev/.ssh/authorized_keys2: |
+        ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFkimsOldPhoneKeyThatNobodyRemembered00000 kim@old-phone
+  - id: db-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.23 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look in the usual place"
+    ask: "In a loop over web-01, web-02 and db-01, count the lines with `kim` in `/home/dev/.ssh/authorized_keys`."
+    command: "for h in web-01 web-02 db-01; do ssh $h grep -c kim /home/dev/.ssh/authorized_keys; done"
+    match: '^for\b.*kim.*authorized_keys'
+    expect: '0\s+0\s+0'
+    about: "0, 0, 0. So all is well? That's what the last person thought, too."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Where else does SSH look?"
+    ask: "On web-01, let the SSH server print all its settings (`sudo sshd -T`), and show the line with `authorizedkeysfile`."
+    command: "sudo sshd -T | grep authorizedkeysfile"
+    match: 'sshd\s+-T'
+    expect: 'authorized_keys2'
+    about: "Two files! `authorized_keys2` is a leftover from the year 2000. Almost nobody knows it, and it still works."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Look in the second place"
+    ask: "In the loop, print each machine's name, and list its folder `/home/dev/.ssh`."
+    command: "for h in web-01 web-02 db-01; do echo $h; ssh $h ls /home/dev/.ssh; done"
+    match: '^for\b.*ls\b.*\.ssh'
+    expect: 'web-02\s[\s\S]*authorized_keys2'
+    about: "On web-02, there's an `authorized_keys2`."
+  - from: laptop
+    to: web-02
+    kind: command
+    label: "Whose is it?"
+    ask: "Read this file on web-02."
+    command: "ssh web-02 cat /home/dev/.ssh/authorized_keys2"
+    match: '^ssh\s+web-02\b.*authorized_keys2'
+    expect: 'kim@old-phone'
+    about: "`kim@old-phone`. Not the laptop, the phone. Nobody had thought of that one."
+  - from: laptop
+    to: web-02
+    kind: command
+    label: "Take the key away"
+    ask: "Delete the file on web-02."
+    command: "ssh web-02 sudo rm /home/dev/.ssh/authorized_keys2"
+    match: '^ssh\s+web-02\b.*rm\b.*authorized_keys2'
+    about: "The phone may lie in a drawer, or on a flea market. It doesn't matter any more."
+  - from: laptop
+    to: laptop
+    after: 5
+    kind: command
+    label: "Prove it"
+    ask: "Loop once more: `grep -l kim` over both files on all three machines, and `echo finished` at the end."
+    command: "for h in web-01 web-02 db-01; do ssh $h grep -l kim /home/dev/.ssh/authorized_keys /home/dev/.ssh/authorized_keys2; done; echo finished"
+    match: '^for\b.*kim.*authorized_keys2'
+    expect: 'finished\s*$'
+    about: "No file has the name in it. Large companies use SSH *certificates* instead: they expire by themselves, and nobody has to search."

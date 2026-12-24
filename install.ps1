@@ -1,4 +1,4 @@
-# Installs netgame and everything it needs (Git, Node.js, Docker Desktop) on Windows 10/11:
+# Installs Last Hop and everything it needs (Git, Node.js, Docker Desktop) on Windows 10/11:
 #   irm https://raw.githubusercontent.com/mus092tafa/Netgame/main/install.ps1 | iex
 # Run it again to update. Settings: $env:NETGAME_DIR, $env:NETGAME_REPO, $env:NETGAME_SKIP_DOCKER = 1
 # Plain ASCII on purpose: Windows PowerShell 5.1 misreads other characters.
@@ -56,5 +56,5 @@
   if ($newDocker) {
     Write-Host 'Docker Desktop is new on this computer. If it asks, accept its terms and restart Windows once.' -ForegroundColor Yellow
   }
-  Write-Host 'Installed. Open a new terminal and run:  netgame start' -ForegroundColor Green
+  Write-Host 'Installed. Open a new terminal and run:  lasthop start' -ForegroundColor Green
 }

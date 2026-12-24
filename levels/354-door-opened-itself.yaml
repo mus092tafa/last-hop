@@ -32,6 +32,7 @@ target_connections:
     to: camera-01
     kind: command
     label: "Knock from outside"
+    ask: "From outside, fetch `http://10.10.0.20:8080/`."
     command: "curl -m 3 http://10.10.0.20:8080/"
     match: '^curl\b.*10\.10\.0\.20:8080'
     expect: 'Hello from camera-01'
@@ -40,6 +41,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Which doors are forwarded?"
+    ask: "On gw-01, list the rules of `PREROUTING` in the `nat` table. Who asked for this one?"
     command: "sudo iptables -t nat -S PREROUTING"
     match: 'iptables\b.*-t\s+nat.*-\w*[SL]'
     expect: '10\.20\.0\.60'
@@ -48,6 +50,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Take it out"
+    ask: "Delete rule number 1 from it."
     command: "sudo iptables -t nat -D PREROUTING 1"
     match: 'iptables\b.*-t\s+nat.*(-D|-F)\s+PREROUTING'
     about: "And switch off UPnP in the router, or else the camera will ask again in an hour."
@@ -56,6 +59,7 @@ target_connections:
     after: 3
     kind: command
     label: "Knock again"
+    ask: "Knock from outside again."
     command: "curl -m 3 http://10.10.0.20:8080/"
     match: '^curl\b.*10\.10\.0\.20:8080'
     fails: true

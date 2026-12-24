@@ -30,6 +30,7 @@ target_connections:
     to: home-01
     kind: command
     label: "What goes through?"
+    ask: "Read the tunnel's settings, `/srv/tunnel.txt`. `0.0.0.0/0` means \"everything\"."
     command: "cat /srv/tunnel.txt"
     match: 'tunnel\.txt'
     expect: '0\.0\.0\.0/0'
@@ -38,6 +39,7 @@ target_connections:
     to: home-01
     kind: command
     label: "How much is that?"
+    ask: "Column 2 of `/srv/traffic.txt` is megabytes a day. Add them up with `awk`."
     command: "awk '{sum += $2} END {print sum}' /srv/traffic.txt"
     match: 'traffic\.txt'
     expect: '^10000\s*$'
@@ -46,6 +48,7 @@ target_connections:
     to: home-01
     kind: command
     label: "With 40 colleagues"
+    ask: "10,000 MB go through the tunnel per person, but only 300 of them are for the office. Multiply both by 40 people."
     command: "echo $((10000 * 40)) MB, needed: $((300 * 40))"
     match: 'echo\b.*10000\s*\*\s*40'
     expect: '^400000'
@@ -54,6 +57,7 @@ target_connections:
     to: home-01
     kind: command
     label: "Only the office, please"
+    ask: "Change `0.0.0.0/0` to `10.10.0.0/16` in `/srv/tunnel.txt`, and show the file."
     command: "sudo sed -i 's#0.0.0.0/0#10.10.0.0/16#' /srv/tunnel.txt; cat /srv/tunnel.txt"
     match: '(sed|nano|vim?|tee)\b.*tunnel\.txt'
     expect: '10\.10\.0\.0/16'
@@ -62,6 +66,7 @@ target_connections:
     to: home-01
     kind: command
     label: "And in a café?"
+    ask: "Is that always right? Write a rule into `/tmp/rule.txt`: strange wifi: `everything` through the tunnel; home: only the office."
     command: "echo 'strange wifi: everything through the tunnel, home: only the office' | tee /tmp/rule.txt"
     match: '(echo|printf|tee)\b.*(tunnel|office)'
     expect: 'everything'

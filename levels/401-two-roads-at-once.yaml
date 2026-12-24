@@ -34,6 +34,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Packets by turns"
+    ask: "Packet 2 leaves at 2 on the road that takes 14. Packet 3 leaves at 3 on the one that takes 10. When does each arrive?"
     command: "echo packet 2 at $((2 + 14)), packet 3 at $((3 + 10))"
     match: 'echo\b.*2\s*\+\s*14.*3\s*\+\s*10'
     expect: '16, packet 3 at 13'
@@ -42,6 +43,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Better: whole conversations"
+    ask: "Pick the road by the port number instead: the remainder after dividing by 2. Work it out for 50001 and 50002."
     command: "echo flow 1 takes road $((50001 % 2)), flow 2 takes road $((50002 % 2))"
     match: 'echo\b.*50001\s*%\s*2'
     expect: 'road 1, flow 2 takes road 0'
@@ -50,6 +52,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "How are the four spread?"
+    ask: "How many flows in `/srv/flows.txt` end in an even digit? Let `grep` count."
     command: "grep -c -E '[02468]$' /srv/flows.txt"
     match: 'flows\.txt'
     expect: '^2\s*$'
@@ -58,6 +61,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "And one single huge download?"
+    ask: "One single download can only use one of the 2 roads. How many percent of the total is that?"
     command: "echo $((100 / 2)) percent of the roads used"
     match: 'echo\b.*100\s*/\s*2'
     expect: '^50'
@@ -66,6 +70,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "The trap"
+    ask: "Write the trap into `/tmp/trap.txt`: when one of two roads is broken, `every second connection` fails."
     command: "echo 'one of two roads broken: every second connection fails, always the same ones' | tee /tmp/trap.txt"
     match: '(echo|printf|tee)\b.*road'
     expect: 'every second'

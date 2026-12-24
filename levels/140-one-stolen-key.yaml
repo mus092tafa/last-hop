@@ -38,6 +38,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Look around from web-01"
+    ask: "You're the burglar on web-01. The website needs the database, so knock on 10.20.0.40, port 5432."
     command: "nc -zv -w 2 10.20.0.40 5432"
     match: '^nc\b.*(10\.20\.0\.40|db-01)\s+5432'
     expect: 'succeeded|open'
@@ -46,6 +47,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Try the next door"
+    ask: "Now something the website *doesn't* need: port 22 on the same machine."
     command: "nc -zv -w 2 10.20.0.40 22"
     match: '^nc\b.*(10\.20\.0\.40|db-01)\s+22'
     expect: 'succeeded|open'
@@ -54,6 +56,7 @@ target_connections:
     to: backup-01
     kind: command
     label: "And the backups?"
+    ask: "And port 22 on the backup server, 10.20.0.50?"
     command: "nc -zv -w 2 10.20.0.50 22"
     match: '^nc\b.*(10\.20\.0\.50|backup-01)\s+22'
     expect: 'succeeded|open'
@@ -62,6 +65,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Only the database port for web-01"
+    ask: "On db-01, accept TCP port 5432 from web-01 (10.20.0.20), and drop everything else from there."
     command: "sudo iptables -A INPUT -s 10.20.0.20 -p tcp --dport 5432 -j ACCEPT; sudo iptables -A INPUT -s 10.20.0.20 -j DROP"
     match: 'iptables\b.*INPUT.*10\.20\.0\.\d+.*(DROP|REJECT)'
     about: "Two rules, in this order: from web-01, 5432 is welcome, and everything else is thrown away. You still get in through the office network."
@@ -69,6 +73,7 @@ target_connections:
     to: backup-01
     kind: command
     label: "Nothing at all for web-01"
+    ask: "On backup-01, drop everything from 10.20.0.20."
     command: "sudo iptables -A INPUT -s 10.20.0.20 -j DROP"
     match: 'iptables\b.*INPUT.*10\.20\.0\.\d+.*(DROP|REJECT)'
     about: "Backups fetch the data themselves. Nobody needs to come in."
@@ -77,15 +82,17 @@ target_connections:
     after: 4
     kind: command
     label: "Be the burglar again"
+    ask: "As the burglar, try port 22 of the database again."
     command: "nc -zv -w 2 10.20.0.40 22"
     match: '^nc\b.*(10\.20\.0\.40)\s+22'
     fails: true
-    about: "Silence."
+    about: "Silence. With the one stolen key, the burglar now gets exactly one machine."
   - from: web-01
     to: backup-01
     after: 5
     kind: command
     label: "Try the backups again"
+    ask: "And the backups."
     command: "nc -zv -w 2 10.20.0.50 22"
     match: '^nc\b.*(10\.20\.0\.50)\s+22'
     fails: true
@@ -95,6 +102,7 @@ target_connections:
     after: 4
     kind: command
     label: "Does the website still work?"
+    ask: "The most important check: does web-01 still reach the database on 5432?"
     command: "nc -zv -w 2 10.20.0.40 5432"
     match: '^nc\b.*(10\.20\.0\.40)\s+5432'
     expect: 'succeeded|open'

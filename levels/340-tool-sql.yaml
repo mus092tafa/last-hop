@@ -31,6 +31,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Make a table, and fill it"
+    ask: "On db-01, as user `app`, create a table `menu` with `name` (text) and `price` (int). Then insert plum 5, cherry 7 and tea 3."
     command: "psql -h db-01 -U app -c \"CREATE TABLE menu (name text, price int)\"; psql -h db-01 -U app -c \"INSERT INTO menu VALUES ('plum', 5), ('cherry', 7), ('tea', 3)\""
     match: '^psql\b.*INSERT INTO menu'
     expect: 'INSERT 0 3'
@@ -39,6 +40,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Show everything"
+    ask: "`SELECT` columns `FROM` a table. Show everything from `menu`: a `*` stands for all columns."
     command: "psql -h db-01 -U app -c \"SELECT * FROM menu\""
     match: '^psql\b.*SELECT \* FROM menu"'
     expect: '3 rows'
@@ -47,6 +49,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Only the cheap ones"
+    ask: "`WHERE` picks rows. Show the `name` of everything that costs less than 6."
     command: "psql -h db-01 -U app -c \"SELECT name FROM menu WHERE price < 6\""
     match: '^psql\b.*WHERE price'
     expect: '2 rows'
@@ -55,6 +58,7 @@ target_connections:
     to: db-01
     kind: command
     label: "The dearest first"
+    ask: "`ORDER BY` sorts, and `DESC` puts the largest first. Show `menu` by price."
     command: "psql -h db-01 -U app -c \"SELECT * FROM menu ORDER BY price DESC\""
     match: '^psql\b.*ORDER BY price DESC'
     expect: 'cherry[\s\S]*plum[\s\S]*tea'
@@ -63,6 +67,7 @@ target_connections:
     to: db-01
     kind: command
     label: "How many?"
+    ask: "How many rows are there? Use `count(*)`."
     command: "psql -h db-01 -U app -c \"SELECT count(*) FROM menu\""
     match: '^psql\b.*count\(\*\)'
     expect: '\b3\b'
@@ -71,6 +76,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Change exactly one"
+    ask: "`UPDATE table SET …` changes rows, and without `WHERE` it changes *all* of them. Set the price of plum to 6."
     command: "psql -h db-01 -U app -c \"UPDATE menu SET price = 6 WHERE name = 'plum'\""
     match: '^psql\b.*UPDATE menu.*WHERE'
     expect: 'UPDATE 1'

@@ -37,6 +37,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Which doors are open?"
+    ask: "Scan the ports 22, 80 and 6379 of web-01."
     command: "nmap -p 22,80,6379 web-01"
     match: '^(nmap|nc)\b.*web-01'
     expect: '6379\S*\s+(open|\(redis)|succeeded'
@@ -45,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Is something lying around?"
+    ask: "Try the most famous file that shouldn't be there."
     command: "curl http://web-01/.env"
     match: '^curl\b.*web-01/\.env'
     expect: 'DB_PASSWORD'
@@ -53,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Is there a back room?"
+    ask: "Many sites have an `/admin`. This one, too?"
     command: "curl http://web-01/admin"
     match: '^curl\b.*web-01/admin'
     expect: 'welcome'
@@ -61,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Does it talk too much?"
+    ask: "Look at the headers. What do they reveal, and what's missing?"
     command: "curl -I http://web-01/"
     match: '^curl\b.*-\w*I.*web-01'
     expect: '^(?![\s\S]*X-Frame)[\s\S]*200 OK'
@@ -69,6 +73,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close hole 1"
+    ask: "Hole 1: drop TCP port 6379 for everybody who doesn't come in through `lo`."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 ! -i lo -j DROP"
     match: 'iptables\b.*6379.*(DROP|REJECT)'
     about: "Only the server itself may still reach it (`lo` is the machine itself)."
@@ -76,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close hole 2"
+    ask: "Hole 2: delete `/var/www/shop/.env`."
     command: "sudo rm /var/www/shop/.env"
     match: '(rm|mv)\b.*\.env'
     about: "Move it out of the web folder. And change the password! Who knows who has read it already."
@@ -83,6 +89,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close holes 3 and 4"
+    ask: "Holes 3 and 4: allow `/admin` only from 127.0.0.1, and add the header `X-Frame-Options DENY`. Don't show the version of nginx. Test and reload."
     command: "sudo sed -i -e 's#location /admin {#& allow 127.0.0.1; deny all; try_files /none =404;#' -e 's#default_type text/plain;#& add_header X-Frame-Options DENY always; add_header X-Content-Type-Options nosniff always;#' -e 's# return 200 \"Admin area, welcome.n\";##' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The admin area only opens for the server itself, and two headers protect every page. (`return` had to go: nginx carries it out *before* it looks at `allow` and `deny`.)"
@@ -91,6 +98,7 @@ target_connections:
     after: 7
     kind: command
     label: "Check the doors again"
+    ask: "Scan the ports again."
     command: "nmap -p 22,80,6379 web-01"
     match: '^(nmap|nc)\b.*web-01'
     expect: '6379\S*\s+filtered|timed out'
@@ -100,6 +108,7 @@ target_connections:
     after: 7
     kind: command
     label: "Check the rest"
+    ask: "Print the status codes of `/`, `/.env` and `/admin`."
     command: "curl -s -o /dev/null -w '%{http_code} ' http://web-01/; curl -s -o /dev/null -w '%{http_code} ' http://web-01/.env; curl -s -o /dev/null -w '%{http_code} ' http://web-01/admin"
     match: '^curl\b.*web-01/admin'
     expect: '200 404 403'
@@ -109,6 +118,7 @@ target_connections:
     after: 7
     kind: command
     label: "Read the last page of the report"
+    ask: "Look at the headers one last time."
     command: "curl -I http://web-01/"
     match: '^curl\b.*-\w*I.*web-01'
     expect: 'X-Frame-Options'

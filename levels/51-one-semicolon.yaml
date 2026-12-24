@@ -40,12 +40,14 @@ target_connections:
     port: 80
     kind: refused
     label: "See the damage"
+    ask: "Try to fetch web-01's page."
     command: "curl -m 3 http://web-01/"
     about: "Nobody listens on port 80."
   - from: web-01
     to: web-01
     kind: command
     label: "Try the obvious"
+    ask: "On web-01, just try to start `nginx`. How helpful is the message?"
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     expect: 'emerg'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Let nginx check its settings"
+    ask: "`nginx -t` tests the settings without starting. Read the file name and the line number."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'emerg.*site\.conf:\d+'
@@ -64,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the lines around it"
+    ask: "Look at the first 7 lines of `/etc/nginx/conf.d/site.conf`. The mistake is often one line *above* the number."
     command: "head -n 7 /etc/nginx/conf.d/site.conf"
     match: 'site\.conf'
     expect: 'default_type text/html\s*$'
@@ -73,6 +77,7 @@ target_connections:
     after: 4
     kind: command
     label: "Add the semicolon"
+    ask: "Add the missing `;` after `default_type text.html`. (In `sed`, `$` is the end of the line, and `&` is what was found.)"
     command: "sudo sed -i 's/default_type text.html$/&;/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`$` means the end of the line, and `&` the text that was found."
@@ -80,6 +85,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test again"
+    ask: "Test again. One mistake can hide the next."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'unknown directive "retrun"'
@@ -90,6 +96,7 @@ target_connections:
     after: 6
     kind: command
     label: "Correct the spelling"
+    ask: "Now read that word aloud: `retrun`. Correct it."
     command: "sudo sed -i 's/retrun/return/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Programs report only the first mistake they find. So repair, test, repeat."
@@ -97,6 +104,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test until it is quiet"
+    ask: "Test until there are no complaints."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'test is successful'
@@ -106,6 +114,7 @@ target_connections:
     after: 8
     kind: command
     label: "Start it"
+    ask: "Start `nginx`."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "No message is a good message."
@@ -113,6 +122,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the news"
+    ask: "Fetch `/news`."
     command: "curl http://web-01/news"
     match: '^curl\b.*web-01/news'
     expect: 'News'

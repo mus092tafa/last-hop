@@ -33,6 +33,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "What did the thief measure?"
+    ask: "Read `/srv/times.txt`: the thief tried different first letters, and measured how long each \"no\" took."
     command: "cat /srv/times.txt"
     match: '^(cat|less)\b.*times\.txt'
     expect: 'c--- 20'
@@ -41,6 +42,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "Which took the longest?"
+    ask: "Sort by column 2, the largest number first, and keep only the first line."
     command: "sort -k 2 -rn /srv/times.txt | head -n 1"
     match: '^sort\b.*times\.txt'
     expect: '^c--- 20\s*$'
@@ -49,6 +51,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "And the second letter?"
+    ask: "Do the same with `/srv/times2.txt`, for the second letter."
     command: "sort -k 2 -rn /srv/times2.txt | head -n 1"
     match: 'times2\.txt'
     expect: '^ca-- 30\s*$'
@@ -57,6 +60,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "How much easier is that?"
+    ask: "Without a stopwatch, 4 letters mean 26 × 26 × 26 × 26 attempts. And letter by letter?"
     command: "echo $((26*26*26*26)) becomes $((26 + 26 + 26 + 26))"
     match: 'echo\b.*26\s*\*\s*26.*26\s*\+\s*26'
     expect: '^456976 becomes 104'
@@ -65,6 +69,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "Take away the stopwatch"
+    ask: "Write the cure into `/tmp/fix.txt`: `always compare to the end`, then answer."
     command: "echo 'always compare to the end, then answer' | tee /tmp/fix.txt"
     match: '(echo|printf|tee)\b.*(end|always)'
     expect: 'always'

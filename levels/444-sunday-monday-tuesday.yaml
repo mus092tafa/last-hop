@@ -1,0 +1,100 @@
+id: 444-sunday-monday-tuesday
+title: "Sunday, Monday, Tuesday"
+topic: "full, incremental and differential backups"
+skills: [data, troubleshooting]
+proves: "Restores from incremental and differential backups and knows their weak points"
+brief: >
+  Copying everything every night takes too long. So: everything on Sunday, and after that only what's new. That's quick at night. And on the day you need it, you find out what you've saved on.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: safe-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/inc/sun.txt: |
+        order 1
+        order 2
+        order 3
+      /srv/inc/mon.txt: |
+        order 4
+      /srv/inc/wed.txt: |
+        order 6
+        order 7
+      /srv/diff/sun.txt: |
+        order 1
+        order 2
+        order 3
+      /srv/diff/mon.txt: |
+        order 4
+      /srv/diff/tue.txt: |
+        order 4
+        order 5
+      /srv/diff/wed.txt: |
+        order 4
+        order 5
+        order 6
+        order 7
+
+target_connections:
+  - from: safe-01
+    to: safe-01
+    kind: command
+    label: "Look into the first drawer"
+    ask: "On safe-01, list the folder `/srv/inc`: a full copy from Sunday, then each night only what's new *since the night before*."
+    command: "ls /srv/inc"
+    match: '^ls\b.*/srv/inc'
+    expect: 'sun\.txt'
+    about: "`inc` for incremental. Something's strange about the days."
+  - from: safe-01
+    to: safe-01
+    kind: command
+    label: "Restore Wednesday"
+    ask: "It's Thursday, and the disk is dead. Put the week together: show `sun.txt`, `mon.txt`, `tue.txt` and `wed.txt` from `/srv/inc`, one after the other."
+    command: "cat /srv/inc/sun.txt /srv/inc/mon.txt /srv/inc/tue.txt /srv/inc/wed.txt"
+    match: 'cat\b.*/srv/inc/'
+    expect: 'tue\.txt: No such file'
+    fails: true
+    about: "Tuesday is missing! Order 5 is gone for good. You need *every* link of this chain."
+  - from: safe-01
+    to: safe-01
+    kind: command
+    label: "The second drawer"
+    ask: "List `/srv/diff`. Here, each night saves everything that's new *since Sunday*."
+    command: "ls /srv/diff"
+    match: '^ls\b.*/srv/diff'
+    expect: 'wed\.txt'
+    about: "`diff` for differential."
+  - from: safe-01
+    to: safe-01
+    kind: command
+    label: "Watch them grow"
+    ask: "Count the lines of Monday and of Wednesday in `/srv/diff`."
+    command: "wc -l /srv/diff/mon.txt; wc -l /srv/diff/wed.txt"
+    match: 'wc\b.*/srv/diff/wed'
+    expect: '^4 ?|\n4 '
+    about: "1, and then 4. Every night is a bit bigger than the one before: Monday's orders are saved again and again."
+  - from: safe-01
+    to: safe-01
+    kind: command
+    label: "Restore Wednesday from here"
+    ask: "Which files do you need from this drawer? Put only those into `/tmp/all.txt`, and count its lines."
+    command: "cat /srv/diff/sun.txt /srv/diff/wed.txt > /tmp/all.txt; wc -l /tmp/all.txt"
+    match: '/tmp/all\.txt'
+    expect: '^7 '
+    about: "Two are enough: Sunday and Wednesday. All 7 orders are back."
+  - from: safe-01
+    to: safe-01
+    kind: command
+    label: "Would you miss Tuesday?"
+    ask: "Look for `order 5` in `/tmp/all.txt`."
+    command: "cat /tmp/all.txt | grep \"order 5\""
+    match: '/tmp/all\.txt'
+    expect: '^order 5'
+    about: "It's there, although nobody touched Tuesday's file. Incremental saves space, differential saves nerves. And a backup that nobody has ever restored is only a hope."

@@ -34,14 +34,16 @@ target_connections:
     to: app-01
     kind: command
     label: "How long does the thief have?"
+    ask: "The ticket is valid for 43200 minutes. How many days is that?"
     command: "echo $((43200 / 60 / 24)) days"
     match: 'echo\b.*43200\s*/\s*60'
     expect: '^30'
-    about: "30 days."
+    about: "30 days. For so long, a stolen note works, even if you change your password."
   - from: app-01
     to: cache-01
     kind: command
     label: "Put it on the blocked list"
+    ask: "Kim's ticket is number `t77`. Set `blocked:t77` to `yes` in Redis on cache-01, for 2592000 seconds (30 days)."
     command: "redis-cli -h cache-01 set blocked:t77 yes ex 2592000"
     match: 'redis-cli\b.*set\s+blocked:t77.*ex'
     about: "With an expiry: after 30 days, the ticket dies by itself anyway, and the entry can go."
@@ -50,6 +52,7 @@ target_connections:
     after: 2
     kind: command
     label: "Every check looks there"
+    ask: "Do what each server does with every ticket: `get` `blocked:t77`, and `blocked:t78` too."
     command: "redis-cli -h cache-01 get blocked:t77; redis-cli -h cache-01 get blocked:t78"
     match: 'redis-cli\b.*get\s+blocked:t77'
     expect: 'yes'
@@ -58,6 +61,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The better mix"
+    ask: "Short tickets make all this easier. In `/srv/token.txt`, change 43200 to 10, and show the file."
     command: "sudo sed -i 's/43200/10/' /srv/token.txt; cat /srv/token.txt"
     match: '(sed|nano|vim?|tee)\b.*token\.txt'
     expect: 'valid_minutes=10\b'
@@ -66,6 +70,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What’s left for the thief?"
+    ask: "The thief has 10 minutes now. How many minutes did they have before (30 days)?"
     command: "echo 10 minutes instead of $((30 * 24 * 60))"
     match: 'echo\b.*30\s*\*\s*24\s*\*\s*60'
     expect: '43200'

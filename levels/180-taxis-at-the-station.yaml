@@ -37,6 +37,7 @@ target_connections:
     to: db-01
     kind: command
     label: "How many places are there?"
+    ask: "Ask the database how many connections it allows: `SHOW max_connections`."
     command: "psql -h db-01 -U app -c \"SHOW max_connections\""
     match: '^psql\b.*max_connections'
     expect: '\b100\b'
@@ -45,6 +46,7 @@ target_connections:
     to: app-01
     kind: command
     label: "How many taxis are waiting?"
+    ask: "Read `/srv/pools.txt`: how many does each app keep open?"
     command: "cat /srv/pools.txt"
     match: '(cat|less|grep)\b.*pools\.txt'
     expect: 'app-04 30'
@@ -53,6 +55,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Add them up"
+    ask: "Add up column 2."
     command: "awk '{s += $2} END {print s}' /srv/pools.txt"
     match: 'awk\b.*pools\.txt'
     expect: '^120\s*$'
@@ -61,6 +64,7 @@ target_connections:
     to: app-01
     kind: command
     label: "How many does each one need?"
+    ask: "400 questions a second, 10 ms each. How many lines are busy at the same moment?"
     command: "echo $((400 * 10 / 1000)) lines busy at once"
     match: 'echo\b.*400\s*\*\s*10\s*/\s*1000'
     expect: '^4\b'
@@ -69,6 +73,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Send most of them home"
+    ask: "In `/srv/pools.txt`, turn every 30 at the end of a line into 10, and add them up again."
     command: "sudo sed -i 's/ 30$/ 10/' /srv/pools.txt; awk '{s += $2} END {print s}' /srv/pools.txt"
     match: '(sed|nano|vim?)\b.*pools\.txt'
     expect: '^40\s*$'
@@ -78,6 +83,7 @@ target_connections:
     after: 5
     kind: command
     label: "Check that you still get in"
+    ask: "Check that the database lets you in: `SELECT 1`."
     command: "psql -h db-01 -U app -c \"SELECT 1\""
     match: '^psql\b.*SELECT 1'
     expect: '1 row'

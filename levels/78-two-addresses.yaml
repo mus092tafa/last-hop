@@ -45,6 +45,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask for the address"
+    ask: "Ask for `shop.lab`, short answer. Count the lines."
     command: "dig +short shop.lab"
     match: '^(dig|host|nslookup)\b.*shop\.lab'
     expect: '10\.10\.0\.2[01]\s[\s\S]*10\.10\.0\.2[01]'
@@ -53,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the shop"
+    ask: "Visit `http://shop.lab/`. Which of the servers did you get?"
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'Hello from web-0'
@@ -61,6 +63,7 @@ target_connections:
     to: web-02
     kind: command
     label: "Break one"
+    ask: "Stop `nginx` on web-02."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     about: "web-02 stops working. DNS doesn't notice: it only hands out addresses, and never checks who lives there."
@@ -69,6 +72,7 @@ target_connections:
     after: 3
     kind: command
     label: "Ask DNS again"
+    ask: "Ask DNS for `shop.lab` again. Has it noticed?"
     command: "dig +short shop.lab"
     match: '^(dig|host|nslookup)\b.*shop\.lab'
     expect: '10\.10\.0\.21'
@@ -78,6 +82,7 @@ target_connections:
     after: 3
     kind: command
     label: "Visit it four times"
+    ask: "Visit four times: `/?visit=[1-4]`. Watch what `curl` does when one address fails."
     command: "curl -s 'http://shop.lab/?visit=[1-4]'"
     match: '^curl\b.*shop\.lab.*\[1-\d\]'
     expect: '(Hello from web-01[\s\S]*){4}'
@@ -86,6 +91,7 @@ target_connections:
     to: dns
     kind: command
     label: "Take the dead one out"
+    ask: "On the DNS server, delete the line with 10.10.0.21 from `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "sudo sed -i '/10.10.0.21/d' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "With DNS, a person or a script has to do this. A load balancer does it by itself, within seconds."
@@ -93,6 +99,7 @@ target_connections:
     to: dns
     kind: command
     label: "Check the answer"
+    ask: "Ask for `shop.lab` once more."
     command: "dig +short shop.lab"
     match: '^(dig|host|nslookup)\b.*shop\.lab'
     expect: '^(?![\s\S]*10\.10\.0\.21)[\s\S]*10\.10\.0\.20'

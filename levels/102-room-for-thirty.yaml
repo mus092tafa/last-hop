@@ -24,6 +24,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Try a /27 for sales"
+    ask: "30 people, plus a router. Ask `ipcalc` how many addresses `10.50.0.0/27` has room for."
     command: "ipcalc 10.50.0.0/27"
     match: '^ipcalc\b.*10\.50\.0\.0/27'
     expect: 'Hosts/Net:\s+30'
@@ -32,6 +33,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Take the next size"
+    ask: "That's one too few. Try the next size: a smaller number after the slash means a bigger network."
     command: "ipcalc 10.50.0.0/26"
     match: '^ipcalc\b.*10\.50\.0\.0/26'
     expect: 'Hosts/Net:\s+62'
@@ -41,6 +43,7 @@ target_connections:
     after: 2
     kind: command
     label: "Find where it ends"
+    ask: "Look at the last address of this /26: where may the next network begin?"
     command: "ipcalc 10.50.0.0/26"
     match: '^ipcalc\b.*10\.50\.0\.0/26'
     expect: 'Broadcast:\s+10\.50\.0\.63'
@@ -49,6 +52,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Place the phones"
+    ask: "Ten phones fit into a /28. Put it right behind the sales team: 10.50.0.64."
     command: "ipcalc 10.50.0.64/28"
     match: '^ipcalc\b.*10\.50\.0\.64/28'
     expect: 'Hosts/Net:\s+14'
@@ -57,6 +61,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Avoid a trap"
+    ask: "What if somebody writes `10.50.0.70/28`? Look at the network that `ipcalc` makes of it."
     command: "ipcalc 10.50.0.70/28"
     match: '^ipcalc\b.*10\.50\.0\.70/28'
     expect: 'Network:\s+10\.50\.0\.64/28'
@@ -65,6 +70,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Give the cable its own"
+    ask: "A cable between two routers needs two addresses: a /30. The next free one begins at 10.50.0.80."
     command: "ipcalc 10.50.0.80/30"
     match: '^ipcalc\b.*10\.50\.0\.80/30'
     expect: 'Hosts/Net:\s+2\b'
@@ -73,6 +79,7 @@ target_connections:
     to: laptop
     kind: command
     label: "See what is left"
+    ask: "And what's still free? Look at `10.50.0.128/25`."
     command: "ipcalc 10.50.0.128/25"
     match: '^ipcalc\b.*10\.50\.0\.128/25'
     expect: 'Hosts/Net:\s+126'

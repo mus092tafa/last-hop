@@ -39,6 +39,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Read your address"
+    ask: "Show your address, and look at the number after the slash."
     command: "ip addr"
     match: '^ip\s+a'
     expect: '10\.10\.0\.10/26'
@@ -47,6 +48,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Calculate your network"
+    ask: "Give your address *with* this /26 to `ipcalc`. Where does your network end?"
     command: "ipcalc 10.10.0.10/26"
     match: '^ipcalc\b.*/26'
     expect: 'HostMax:\s+10\.10\.0\.62'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit number 60"
+    ask: "Fetch the page of 10.10.0.60, with 3 seconds of patience."
     command: "curl -m 3 http://10.10.0.60/"
     match: '^curl\b.*10\.10\.0\.60'
     expect: 'Hello from web-01'
@@ -63,6 +66,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Try number 100"
+    ask: "Now 10.10.0.100."
     command: "curl -m 3 http://10.10.0.100/"
     match: '^curl\b.*10\.10\.0\.100'
     fails: true
@@ -71,6 +75,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Find out which network has 100"
+    ask: "Ask `ipcalc` which network 10.10.0.100/26 belongs to."
     command: "ipcalc 10.10.0.100/26"
     match: '^ipcalc\b.*10\.10\.0\.100/26'
     expect: 'Network:\s+10\.10\.0\.64/26'
@@ -79,6 +84,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Add the way"
+    ask: "Add a way to that network, `10.10.0.64/26`, through the router 10.10.0.20."
     command: "sudo ip route add 10.10.0.64/26 via 10.10.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.64/26\s+via\s+10\.10\.0\.20'
     about: "gw-01 has a foot in both. Use the network's exact name and size: Linux refuses 10.10.0.100/26, because that isn't where a network starts."
@@ -86,6 +92,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Reach number 100"
+    ask: "Try 10.10.0.100 again."
     command: "curl -m 3 http://10.10.0.100/"
     match: '^curl\b.*10\.10\.0\.100'
     expect: 'Hello from files-01'

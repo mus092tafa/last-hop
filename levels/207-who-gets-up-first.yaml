@@ -52,6 +52,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Who needs whom?"
+    ask: "Read `/srv/needs.txt` on front-01."
     command: "cat /srv/needs.txt"
     match: '(cat|less)\b.*needs\.txt'
     expect: 'cache-01 needs nobody'
@@ -60,6 +61,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Do it wrong once"
+    ask: "Start `nginx` on front-01 right away, and visit `http://localhost/`. What does it say?"
     command: "sudo systemctl start nginx; curl -s -m 5 http://localhost/"
     match: 'curl\b.*localhost'
     expect: '502'
@@ -68,6 +70,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "First the cache"
+    ask: "Begin with the one that needs nobody: on cache-01, start `redis`."
     command: "sudo systemctl start redis"
     match: 'systemctl\s+(re)?start\s+redis'
     go: ["ssh front-01","ssh cache-01"]
@@ -77,6 +80,7 @@ target_connections:
     after: 3
     kind: command
     label: "Is it really awake?"
+    ask: "\"Started\" doesn't mean \"ready\". From front-01, send `ping` to Redis on 10.20.0.40."
     command: "redis-cli -h 10.20.0.40 ping"
     match: '^redis-cli\b.*ping'
     expect: 'PONG'
@@ -85,6 +89,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Then the app"
+    ask: "On app-01, start `nginx`."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -94,15 +99,17 @@ target_connections:
     after: 5
     kind: command
     label: "Check it, from the front"
+    ask: "From front-01, fetch the page of 10.20.0.31."
     command: "curl -s http://10.20.0.31/"
     match: '^curl\b.*10\.20\.0\.31'
     expect: 'app-01'
-    about: "It answers."
+    about: "It answers, and it says so itself. \"Started\" and \"ready\" are two different things."
   - from: laptop
     to: front-01
     after: 6
     kind: command
     label: "Open the shop"
+    ask: "From your laptop, open the shop."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'app-01'

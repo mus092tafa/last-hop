@@ -45,6 +45,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Ask with curl"
+    ask: "Fetch `http://api.lab/prices` with plain `curl`."
     command: "curl http://api.lab/prices"
     match: '^curl\b.*api\.lab/prices'
     expect: '"tea": 4'
@@ -53,6 +54,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Ask like a browser"
+    ask: "A browser adds the page it's on. Send the header `Origin: http://app.lab`, and look at the headers of the answer. Is there any permission for app.lab?"
     command: "curl -i -H 'Origin: http://app.lab' http://api.lab/prices"
     match: '^curl\b.*Origin:.*app\.lab.*api\.lab'
     expect: '200 OK'
@@ -61,6 +63,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Give permission"
+    ask: "On api-01, let `location /prices` in `/etc/nginx/conf.d/site.conf` add the header `Access-Control-Allow-Origin http://app.lab`."
     command: "sudo sed -i 's#location /prices {#& add_header Access-Control-Allow-Origin http://app.lab;#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "Name exactly one origin. Guides on the internet often say `*`, which means everybody. That's fine for public data only."
@@ -69,13 +72,15 @@ target_connections:
     after: 3
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "With `nginx -t &&`, a typing mistake never reaches the visitors: without a successful test, there's no reload."
   - from: laptop
     to: api-01
     kind: command
     label: "Look for the permission"
+    ask: "Ask like a browser again, and find the new header."
     command: "curl -i -H 'Origin: http://app.lab' http://api.lab/prices"
     match: '^curl\b.*Origin:.*app\.lab.*api\.lab'
     expect: 'Access-Control-Allow-Origin: http://app\.lab'
@@ -84,6 +89,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Ask from an evil site"
+    ask: "Now ask with `Origin: http://evil.lab`. Who's named in the permission?"
     command: "curl -i -H 'Origin: http://evil.lab' http://api.lab/prices"
     match: '^curl\b.*Origin:.*evil'
     expect: '"tea": 4'
@@ -92,6 +98,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Ask before you change something"
+    ask: "Before deleting, browsers ask first: send the method `OPTIONS` with the `Origin`, and the header `Access-Control-Request-Method: DELETE`."
     command: "curl -i -X OPTIONS -H 'Origin: http://app.lab' -H 'Access-Control-Request-Method: DELETE' http://api.lab/prices"
     match: '^curl\b.*OPTIONS'
     expect: 'Access-Control-Allow-Origin'

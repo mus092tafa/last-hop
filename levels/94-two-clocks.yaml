@@ -54,14 +54,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the errors"
+    ask: "On web-01, find the lines with ` 500` in `/srv/web.log`."
     command: "grep ' 500' /srv/web.log"
     match: 'grep\b.*500.*web\.log'
     expect: '14:07:12'
-    about: "The first one was at 14:07:12."
+    about: "The first one was at 14:07:12. Write it down, together with the name of the machine whose clock says so."
   - from: db-01
     to: db-01
     kind: command
     label: "Look at the same time"
+    ask: "On db-01, look at the same time, `14:07`, in `/srv/db.log`."
     command: "grep 14:07 /srv/db.log"
     match: 'grep\b.*14:07.*db\.log'
     expect: 'nightly report'
@@ -70,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the small print"
+    ask: "Read the first line of web-01's log. It says which clock is used."
     command: "head -n 1 /srv/web.log"
     match: '(head|cat|less|tail)\b.*web\.log'
     expect: '\+0100'
@@ -78,6 +81,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Look one hour earlier"
+    ask: "Now look at `13:07` on db-01."
     command: "grep 13:07 /srv/db.log"
     match: 'grep\b.*13:07.*db\.log'
     expect: 'no space left'
@@ -86,6 +90,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Ask the third machine"
+    ask: "Read `/srv/cache.log` on cache-01."
     command: "cat /srv/cache.log"
     match: '(cat|less|head|tail)\b.*cache\.log'
     expect: 'memory dump started'
@@ -94,6 +99,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Compare the clocks"
+    ask: "All three made a `check` at the same moment. Find it in the cache's log, and compare the times."
     command: "grep check /srv/cache.log"
     match: 'grep\b.*check.*cache\.log'
     expect: '13:09:40'
@@ -103,6 +109,7 @@ target_connections:
     after: 6
     kind: command
     label: "Tell the true story"
+    ask: "On db-01, show the log without the lines about the `report`."
     command: "grep -v report /srv/db.log"
     match: '(grep|cat|less)\b.*db\.log'
     expect: 'no space left[\s\S]*writing again'

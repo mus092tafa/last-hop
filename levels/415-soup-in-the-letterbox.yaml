@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send the order"
+    ask: "Send `{\"cake\":\"plum\"}` to `/orders` on web-01. Show the headers."
     command: "curl -i -d '{\"cake\":\"plum\"}' http://web-01/orders"
     match: '^curl\b(?!.*application/json).*-d.*web-01/orders'
     expect: '415'
@@ -43,6 +44,7 @@ target_connections:
     after: 1
     kind: command
     label: "What did curl write on it?"
+    ask: "Look at your own request with `-v`: what does `curl` write after `Content-Type`?"
     command: "curl -v -d '{\"cake\":\"plum\"}' http://web-01/orders"
     match: '^curl\b.*-v.*web-01/orders'
     expect: 'x-www-form-urlencoded'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The right label"
+    ask: "Write the right label on it: `application/json`."
     command: "curl -i -H 'Content-Type: application/json' -d '{\"cake\":\"plum\"}' http://web-01/orders"
     match: '^curl\b.*application/json.*web-01/orders'
     expect: '201'
@@ -59,6 +62,7 @@ target_connections:
     to: laptop
     kind: command
     label: "The two labels"
+    ask: "Write into `/tmp/labels.txt` what the two labels mean: `Content-Type: what I am sending`, and `Accept:` what I would like to get."
     command: "printf 'Content-Type: what I am sending\\nAccept: what I would like to get\\n' | tee /tmp/labels.txt"
     match: '(printf|echo|tee)\b.*Accept'
     expect: 'Content-Type'

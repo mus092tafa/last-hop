@@ -39,6 +39,7 @@ target_connections:
     to: dns
     kind: command
     label: "Fetch the public pattern"
+    ask: "The pattern of the seal is in DNS. Ask for the `TXT` record of `seal1._domainkey.shop.lab`."
     command: "dig +short TXT seal1._domainkey.shop.lab"
     match: '^dig\b.*_domainkey\.shop\.lab'
     expect: 'DKIM1'
@@ -47,6 +48,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Make a pair of keys"
+    ask: "On mail-01, make a private key `/tmp/seal.key` and its public half `/tmp/seal.pub`. List `/tmp`."
     command: "openssl genpkey -algorithm RSA -out /tmp/seal.key; openssl pkey -in /tmp/seal.key -pubout -out /tmp/seal.pub; ls /tmp"
     match: 'openssl\b.*seal\.key'
     expect: 'seal\.pub'
@@ -56,6 +58,7 @@ target_connections:
     after: 2
     kind: command
     label: "Put the seal on"
+    ask: "Sign `/srv/mail.txt` with the private key, into `/tmp/mail.sig`."
     command: "openssl dgst -sha256 -sign /tmp/seal.key -out /tmp/mail.sig /srv/mail.txt; ls /tmp"
     match: 'openssl\s+dgst\b.*-sign'
     expect: 'mail\.sig'
@@ -65,15 +68,17 @@ target_connections:
     after: 3
     kind: command
     label: "The receiver checks it"
+    ask: "Check the seal, as the receiver does: public key, signature, mail."
     command: "openssl dgst -sha256 -verify /tmp/seal.pub -signature /tmp/mail.sig /srv/mail.txt"
     match: 'openssl\s+dgst\b.*-verify'
     expect: 'Verified OK'
-    about: "Verified OK."
+    about: "`Verified OK`. The receiver needed only the public key, and that may be known to everybody."
   - from: mail-01
     to: mail-01
     after: 4
     kind: command
     label: "Somebody changes one digit"
+    ask: "Change `12` to `13` in the mail, and check once more."
     command: "sudo sed -i 's/12/13/' /srv/mail.txt; openssl dgst -sha256 -verify /tmp/seal.pub -signature /tmp/mail.sig /srv/mail.txt"
     match: 'openssl\s+dgst\b.*-verify'
     expect: '(?i:failure)|Failure|failure'

@@ -45,6 +45,7 @@ target_connections:
     to: dns
     kind: command
     label: "Follow an alias"
+    ask: "Look up `www.lab` with the full output of `dig`: it's only an alias. For what?"
     command: "dig www.lab"
     match: '^dig\b.*www\.lab'
     expect: 'CNAME\s+home\.lab'
@@ -53,6 +54,7 @@ target_connections:
     to: dns
     kind: command
     label: "Try another one"
+    ask: "Try `shop.lab`, short answer. The same trail?"
     command: "dig +short shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: '10\.10\.0\.20'
@@ -61,6 +63,7 @@ target_connections:
     to: new-web
     kind: command
     label: "Test the new house first"
+    ask: "Visit the new server before anybody else does: at 10.10.0.30."
     command: "curl http://10.10.0.30/"
     match: '^curl\b.*10\.10\.0\.30'
     expect: 'Hello from new-web'
@@ -69,6 +72,7 @@ target_connections:
     to: new-web
     kind: command
     label: "Test it under its real name"
+    ask: "It should also react to its real name. `--resolve shop.lab:80:ADDRESS` makes `curl` pretend DNS had already changed."
     command: "curl --resolve shop.lab:80:10.10.0.30 http://shop.lab/"
     match: '^curl\b.*--resolve\s+shop\.lab:80:10\.10\.0\.30'
     expect: 'Hello from new-web'
@@ -77,6 +81,7 @@ target_connections:
     to: dns
     kind: command
     label: "Change the one line"
+    ask: "On the DNS server, let `home.lab` point to 10.10.0.30 instead of 10.10.0.20, in `/etc/dnsmasq.conf`."
     command: "sudo sed -i 's/home.lab,10.10.0.20/home.lab,10.10.0.30/' /etc/dnsmasq.conf"
     match: 'dnsmasq\.conf'
     about: "On the DNS machine. The aliases stay as they are."
@@ -85,6 +90,7 @@ target_connections:
     after: 5
     kind: command
     label: "Make it count"
+    ask: "Restart `dnsmasq`."
     command: "sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "On the real internet, other DNS servers remember the old answer for a while (its TTL). So people lower that time days before a move."
@@ -92,14 +98,16 @@ target_connections:
     to: new-web
     kind: command
     label: "Visit the shop"
+    ask: "Visit `http://shop.lab/`. Which house are you in?"
     command: "curl http://shop.lab/"
     match: '^curl\b(?!.*resolve).*shop\.lab'
     expect: 'Hello from new-web'
-    about: "Moved."
+    about: "Moved, and nobody had to learn a new address. That's what names are for."
   - from: laptop
     to: new-web
     kind: command
     label: "Visit the news too"
+    ask: "And `http://news.lab/`? You never touched that name."
     command: "curl http://news.lab/"
     match: '^curl\b.*news\.lab'
     expect: 'Hello from new-web'
@@ -109,6 +117,7 @@ target_connections:
     after: 8
     kind: command
     label: "Check that the old house is empty"
+    ask: "On old-web, read the last 3 lines of `/var/log/nginx/access.log`. Does anybody still come?"
     command: "tail -n 3 /var/log/nginx/access.log"
     match: 'access\.log'
     about: "Before you switch off old-web, look at its log. When no new lines appear for some days, nobody uses it any more."

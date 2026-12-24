@@ -28,6 +28,7 @@ target_connections:
     to: wifi-01
     kind: command
     label: "Measure in every room"
+    ask: "Read `/srv/rooms.txt`: how strong is each radio in each room?"
     command: "cat /srv/rooms.txt"
     match: '^(cat|less)\b.*rooms\.txt'
     expect: 'cellar low=30 high=0'
@@ -36,6 +37,7 @@ target_connections:
     to: wifi-01
     kind: command
     label: "Where does only the low one work?"
+    ask: "Where does the high one not arrive at all? Find `high=0`."
     command: "grep 'high=0' /srv/rooms.txt"
     match: 'grep\b.*rooms\.txt'
     expect: '^cellar[^\n]*\s*$'
@@ -44,6 +46,7 @@ target_connections:
     to: wifi-01
     kind: command
     label: "A film needs 25. Where will it run?"
+    ask: "How many rooms were measured? Count the lines with `low=`, and compare them with what a film needs."
     command: "grep -c low= /srv/rooms.txt"
     match: 'grep\s+-c\b.*rooms\.txt'
     expect: '^3'
@@ -52,6 +55,7 @@ target_connections:
     to: wifi-01
     kind: command
     label: "A second box, by radio"
+    ask: "A repeater hears and speaks on the same radio, so half of 200 is lost. How much is left?"
     command: "echo $((200 / 2)) left, by cable still 200"
     match: 'echo\b.*200\s*/\s*2'
     expect: '^100'
@@ -60,6 +64,7 @@ target_connections:
     to: wifi-01
     kind: command
     label: "The best advice"
+    ask: "Write the best advice into `/tmp/advice.txt`: whatever does not move `gets a cable`."
     command: "echo 'whatever does not move gets a cable' | tee /tmp/advice.txt"
     match: '(echo|printf|tee)\b.*gets.*cable'
     expect: 'cable'

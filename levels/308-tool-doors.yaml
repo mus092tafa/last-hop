@@ -26,6 +26,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Inside: all listeners"
+    ask: "On shop-01, list sockets with `ss`: `-t` TCP, `-l` listening, `-n` numbers instead of names."
     command: "ss -tln"
     match: '^(sudo\s+)?ss\s+-tln'
     expect: ':80[\s\S]*:6379'
@@ -34,6 +35,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "And which program?"
+    ask: "Add `-p` to see the programs. For programs of other users, you need `sudo`."
     command: "sudo ss -tlnp"
     match: 'ss\s+-\w*p'
     expect: 'nginx'
@@ -42,6 +44,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Outside: is 80 open?"
+    ask: "From your laptop, knock on port 80 with `nc`: `-z` just knock, `-v` tell me, `-w 3` wait at most 3 seconds."
     command: "nc -zv -w 3 shop-01 80"
     match: '^nc\b.*shop-01\s+80'
     expect: 'succeeded|open'
@@ -50,6 +53,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Is 81 open?"
+    ask: "Knock on port 81. Watch *how fast* the no comes."
     command: "nc -zv -w 3 shop-01 81"
     match: '^nc\b.*shop-01\s+81'
     fails: true
@@ -58,6 +62,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Is 6379 open?"
+    ask: "Knock on 6379. How does this no feel different?"
     command: "nc -zv -w 3 shop-01 6379"
     match: '^nc\b.*shop-01\s+6379'
     fails: true
@@ -66,6 +71,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write down the little table"
+    ask: "Write what you learned into `/tmp/table.txt`, one line each: refused = `nobody listens`, silence = `firewall`, open = `look at the program`."
     command: "printf 'refused = nobody listens\\nsilence = firewall or no road\\nopen = look at the program\\n' | tee /tmp/table.txt"
     match: '(printf|echo|tee)\b.*refused'
     expect: 'silence'

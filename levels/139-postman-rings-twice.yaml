@@ -45,6 +45,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Play the bank"
+    ask: "Send `event=774` to `/paid` on app-01, as the bank does."
     command: "curl -d event=774 http://app-01/paid"
     match: '^curl\b.*app-01/paid'
     expect: 'thanks'
@@ -53,6 +54,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Look at the night"
+    ask: "On app-01, read `/srv/bank.log`."
     command: "cat /srv/bank.log"
     match: '(cat|less|grep|tail|head)\b.*bank\.log'
     expect: 'event=771'
@@ -61,6 +63,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Find the repeated ones"
+    ask: "Column 2 is the number of the event. Which ones came more than once? Count."
     command: "awk '{print $2}' /srv/bank.log | sort | uniq -c"
     match: 'bank\.log.*uniq\s+-c'
     expect: '3 event=771'
@@ -69,6 +72,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Remember the first one"
+    ask: "Keep in mind what's done: set `event:771` in Redis, only if it's new (`nx`), for one day (86400 seconds)."
     command: "redis-cli -h cache-01 set event:771 done nx ex 86400"
     match: '^redis-cli\b.*set\s+event:771.*nx'
     expect: 'OK'
@@ -78,6 +82,7 @@ target_connections:
     after: 4
     kind: command
     label: "The postman rings again"
+    ask: "The same message arrives again. Run the same command."
     command: "redis-cli -h cache-01 set event:771 done nx ex 86400"
     match: '^redis-cli\b.*set\s+event:771.*nx'
     expect: 'nil'
@@ -86,6 +91,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "A new payment"
+    ask: "Now a new payment: 772."
     command: "redis-cli -h cache-01 set event:772 done nx ex 86400"
     match: '^redis-cli\b.*set\s+event:772.*nx'
     expect: 'OK'
@@ -94,6 +100,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "See what we remember"
+    ask: "Which events do you remember? List the names that begin with `event:`."
     command: "redis-cli -h cache-01 keys 'event:*'"
     match: '^redis-cli\b.*keys'
     expect: 'event:77[12][\s\S]*event:77[12]'

@@ -30,6 +30,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Try it without changing anything"
+    ask: "`sed 's/old/new/' file` shows the text with a replacement. Turn 180 into 200 in `/srv/oven.conf`."
     command: "sed 's/180/200/' /srv/oven.conf"
     match: '^sed\s+(?!.*-i).*180/200.*oven\.conf'
     expect: 'heat=200'
@@ -38,14 +39,16 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Check: really unchanged?"
+    ask: "Read the file. Did `sed` change it?"
     command: "cat /srv/oven.conf"
     match: '^(cat|grep|less)\b.*oven\.conf'
     expect: 'heat=180'
-    about: "Still 180."
+    about: "Still 180. Without `-i`, `sed` only prints its changes. So you can always try it out first."
   - from: bakery-01
     to: bakery-01
     kind: command
     label: "Now for real"
+    ask: "With `-i`, `sed` writes the change into the file. The file belongs to root, so you need `sudo`. Show the file afterwards."
     command: "sudo sed -i 's/180/200/' /srv/oven.conf; cat /srv/oven.conf"
     match: 'sed\s+.*-i.*180/200'
     expect: 'heat=200'
@@ -55,6 +58,7 @@ target_connections:
     after: 2
     kind: command
     label: "Delete a line"
+    ask: "`/word/d` deletes every line that contains the word. Delete the one with `old oven`, and show the file."
     command: "sudo sed -i '/old oven/d' /srv/oven.conf; cat /srv/oven.conf"
     match: 'sed\s+.*-i.*/d'
     expect: '^heat=200'
@@ -64,6 +68,7 @@ target_connections:
     after: 4
     kind: command
     label: "Not too much!"
+    ask: "Set `heat` to 220, whatever it was before. `^heat=.*` means: a line that begins with `heat=`, and all that follows. Just show it, without `-i`."
     command: "sed 's/^heat=.*/heat=220/' /srv/oven.conf"
     match: '^sed\b.*\^heat=.*oven\.conf'
     expect: 'heat=220[\s\S]*heat_max=250'
@@ -72,6 +77,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "When there are slashes in it"
+    ask: "Addresses are full of `/`. `sed` accepts another separator, such as `#`. Send `http://old.lab/tea` through `sed` and turn `old.lab/tea` into `new.lab/tea`."
     command: "echo 'http://old.lab/tea' | sed 's#old.lab/tea#new.lab/tea#'"
     match: 'sed\b.*s#'
     expect: '^http://new\.lab/tea'

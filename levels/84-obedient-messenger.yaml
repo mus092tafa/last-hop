@@ -62,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Get a preview"
+    ask: "Ask web-01 for a preview of the news site: `/preview?site=10.10.0.30`."
     command: "curl \"http://web-01/preview?site=10.10.0.30\""
     match: '^curl\b.*preview\?site=10\.10\.0\.30'
     expect: 'tea is healthy'
@@ -70,6 +71,7 @@ target_connections:
     to: admin-01
     kind: command
     label: "Try the admin page"
+    ask: "There's an admin page at 10.20.0.40. Try to reach it from your laptop."
     command: "curl -m 3 http://10.20.0.40/"
     match: '^curl\b.*//10\.20\.0\.40'
     fails: true
@@ -78,6 +80,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send the messenger"
+    ask: "You can't, but web-01 can. Ask it for a preview of 10.20.0.40."
     command: "curl \"http://web-01/preview?site=10.20.0.40\""
     match: '^curl\b.*preview\?site=10\.20\.0\.40'
     expect: 'master key'
@@ -86,6 +89,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Give the messenger a list"
+    ask: "In `location /preview`, return 403 for every `$arg_site` that isn't 10.10.0.30."
     command: "sudo sed -i 's#location /preview {#& if ($arg_site != 10.10.0.30) { return 403; }#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "List what is allowed. A list of what's forbidden always misses something, for example that 127.0.0.1 is also web-01 itself."
@@ -94,13 +98,15 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "The list of allowed goals counts from now on."
   - from: laptop
     to: web-01
     kind: command
     label: "Send it again"
+    ask: "Send the messenger to 10.20.0.40 again."
     command: "curl \"http://web-01/preview?site=10.20.0.40\""
     match: '^curl\b.*preview\?site=10\.20\.0\.40'
     expect: '403'
@@ -110,6 +116,7 @@ target_connections:
     after: 5
     kind: command
     label: "Read the news"
+    ask: "Make sure the news preview still works."
     command: "curl \"http://web-01/preview?site=10.10.0.30\""
     match: '^curl\b.*preview\?site=10\.10\.0\.30'
     expect: 'tea is healthy'
@@ -118,6 +125,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add a second lock"
+    ask: "A second lock, in case the first one breaks: on web-01, `REJECT` outgoing TCP (chain `OUTPUT`) to 10.20.0.40 port 80."
     command: "sudo iptables -A OUTPUT -p tcp -d 10.20.0.40 --dport 80 -j REJECT"
     match: 'iptables\b.*OUTPUT.*10\.20\.0\.40.*(REJECT|DROP)'
     about: "web-01 has no business with admin-01, so its firewall may say so. If somebody breaks the list next year, this lock still holds."

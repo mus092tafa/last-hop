@@ -34,6 +34,7 @@ target_connections:
     to: bill-01
     kind: command
     label: "How often did the bill go out?"
+    ask: "On bill-01, count the lines with `billing` in `/srv/october.log`."
     command: "grep -c billing /srv/october.log"
     match: 'october\.log'
     expect: '^2\s*$'
@@ -42,6 +43,7 @@ target_connections:
     to: bill-01
     kind: command
     label: "Which one was the second?"
+    ask: "Show both. Can you tell which one came first?"
     command: "grep billing /srv/october.log"
     match: 'grep\s+billing\b.*october\.log'
     expect: '02:30 job billing\s+02:30 job billing'
@@ -50,6 +52,7 @@ target_connections:
     to: bill-01
     kind: command
     label: "The same night in world time"
+    ask: "Read the same night in `/srv/utc.log`."
     command: "grep billing /srv/utc.log"
     match: 'utc\.log'
     expect: '00:30Z[\s\S]*01:30Z'
@@ -58,6 +61,7 @@ target_connections:
     to: bill-01
     kind: command
     label: "Now you can calculate, too"
+    ask: "How many minutes lie between 00:30 and 01:30?"
     command: "echo $((1 * 60 + 30 - 30)) minutes apart"
     match: 'echo\b.*60\s*\+\s*30\s*-\s*30'
     expect: '^60'
@@ -66,6 +70,7 @@ target_connections:
     to: bill-01
     kind: command
     label: "The rule"
+    ask: "Write three rules into `/tmp/time.txt`: `store in utc`, show in local time, no jobs between 2 and 3."
     command: "printf 'store in utc\\nshow in local time\\nno jobs between 2 and 3\\n' | tee /tmp/time.txt"
     match: '(printf|echo|tee)\b.*utc'
     expect: 'utc'

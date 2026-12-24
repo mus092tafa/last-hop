@@ -52,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read one line"
+    ask: "Look at the first two lines of `/srv/yesterday.log` on web-01. What does each part mean?"
     command: "head -n 2 /srv/yesterday.log"
     match: '(head|cat|less|tail)\b.*yesterday\.log'
     expect: 'GreedyBot'
@@ -60,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count the visitors by address"
+    ask: "Column 1 is the address. Count how often each appears, the most frequent first."
     command: "awk '{print $1}' /srv/yesterday.log | sort | uniq -c | sort -rn"
     match: 'yesterday\.log.*uniq\s+-c'
     expect: '6 10\.10\.0\.77'
@@ -68,6 +70,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count them by program"
+    ask: "The program's name stands in quotes: with `\"` as the separator (`cut`), it's field 6. Count the names."
     command: "cut -d'\"' -f6 /srv/yesterday.log | sort | uniq -c | sort -rn"
     match: 'yesterday\.log.*uniq\s+-c'
     expect: '12 GreedyBot'
@@ -76,6 +79,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Pretend to be the robot"
+    ask: "Visit web-01 as `GreedyBot/2.1` (`-A`)."
     command: "curl -A GreedyBot/2.1 http://web-01/"
     match: '^curl\b.*GreedyBot'
     expect: 'Tea and cake'
@@ -84,6 +88,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Turn it away"
+    ask: "After `listen 80;` in `/etc/nginx/conf.d/site.conf`, return 403 if `$http_user_agent` contains `greedybot`, in big or small letters (`~*`)."
     command: "sudo sed -i 's/listen 80;/listen 80; if ($http_user_agent ~* greedybot) { return 403; }/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`~*` means: contains, and capital letters don't matter. The answer 403 is tiny, so it costs you almost nothing."
@@ -92,21 +97,24 @@ target_connections:
     after: 5
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "From now on, nginx reads the visiting card before it answers."
   - from: laptop
     to: web-01
     kind: command
     label: "Knock as the robot again"
+    ask: "Visit as `GreedyBot/2.1` again."
     command: "curl -A GreedyBot/2.1 http://web-01/"
     match: '^curl\b.*GreedyBot'
     expect: '403'
-    about: "`403 Forbidden`."
+    about: "`403 Forbidden`. But anybody can write another name on their card: this only stops the honest ones."
   - from: laptop
     to: web-01
     kind: command
     label: "Knock as the search engine"
+    ask: "The search engine calls itself `FriendlySearch/1.0`. Is it still welcome?"
     command: "curl -A FriendlySearch/1.0 http://web-01/"
     match: '^curl\b.*FriendlySearch'
     expect: 'Tea and cake'
@@ -115,6 +123,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Lie about your name"
+    ask: "What if the robot simply calls itself `Mozilla/5.0`?"
     command: "curl -A Mozilla/5.0 http://web-01/"
     match: '^curl\b.*Mozilla'
     expect: 'Tea and cake'

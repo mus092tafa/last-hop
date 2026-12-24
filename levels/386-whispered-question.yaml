@@ -29,6 +29,7 @@ target_connections:
     to: cafe-01
     kind: command
     label: "What does the café read?"
+    ask: "Read what goes through the café's wifi: find the `port53` lines in `/srv/overheard.txt`."
     command: "grep port53 /srv/overheard.txt"
     match: 'overheard\.txt'
     expect: 'doctor\.lab[\s\S]*jobs'
@@ -37,6 +38,7 @@ target_connections:
     to: cafe-01
     kind: command
     label: "Put the questions in an envelope, too"
+    ask: "Encrypted DNS goes through port 443. Turn every `port53 who is …` in that file into `port443 ????????`, and show it."
     command: "sudo sed -i 's/port53 who is .*/port443 ????????/' /srv/overheard.txt; cat /srv/overheard.txt"
     match: '(sed|nano|vim?|tee)\b.*overheard\.txt'
     expect: '10:01 port443 \?+\s+10:01 port443'
@@ -46,14 +48,16 @@ target_connections:
     after: 2
     kind: command
     label: "What does the café know now?"
+    ask: "Count the lines with `doctor`, or else say `nothing about doctors`."
     command: "grep -c doctor /srv/overheard.txt || echo nothing about doctors"
     match: 'grep\b.*doctor.*overheard\.txt'
     expect: 'nothing about doctors'
-    about: "Zero."
+    about: "Zero. The café sees *that* you're talking to somebody, but no longer what about."
   - from: cafe-01
     to: cafe-01
     kind: command
     label: "Who knows it instead?"
+    ask: "Somebody still answers your questions. Write into `/tmp/who.txt` who knows them now: cafe: no, `dns company: everything`."
     command: "echo 'cafe: no, dns company: everything' | tee /tmp/who.txt"
     match: '(echo|printf|tee)\b.*(dns|company)'
     expect: 'everything'
@@ -62,6 +66,7 @@ target_connections:
     to: cafe-01
     kind: command
     label: "And in the office?"
+    ask: "A DNS company far away doesn't know your printer. Write the exception into `/tmp/office.txt`: own names: `ask the office dns`."
     command: "echo 'own names like printer.lab: ask the office dns' | tee /tmp/office.txt"
     match: '(echo|printf|tee)\b.*(office|printer)'
     expect: 'office'

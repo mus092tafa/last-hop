@@ -39,6 +39,7 @@ target_connections:
     to: db-01
     kind: command
     label: "What does the database say?"
+    ask: "From app-01, knock on port 5432 of db-01."
     command: "nc -zv -w 3 db-01 5432"
     match: '^(nc|psql)\b.*db-01'
     fails: true
@@ -47,6 +48,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "And the cache?"
+    ask: "Knock on port 6379 of cache-01. Is it the same kind of \"no\"?"
     command: "nc -zv -w 3 cache-01 6379"
     match: '^(nc|redis-cli|timeout)\b.*cache-01'
     fails: true
@@ -55,6 +57,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Bring the database back"
+    ask: "Start `postgres` on db-01."
     command: "sudo systemctl start postgres"
     match: 'systemctl\s+(re)?start\s+postgres\w*'
     go: ["ssh app-01","ssh db-01"]
@@ -63,6 +66,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Open the cache for the app only"
+    ask: "On cache-01, let app-01, 10.20.0.20, reach TCP port 6379. Your rule has to come before the one that drops everything."
     command: "sudo iptables -I INPUT -p tcp --dport 6379 -s 10.20.0.20 -j ACCEPT"
     match: 'iptables\b.*(-I|-D|-F|-R)'
     go: ["ssh app-01","ssh cache-01"]
@@ -72,6 +76,7 @@ target_connections:
     after: 3
     kind: command
     label: "Save an order"
+    ask: "In the database, create a table `exam` with a column `cake`, and insert `plum` (user `app`)."
     command: "psql -h db-01 -U app -c \"CREATE TABLE exam (cake text)\"; psql -h db-01 -U app -c \"INSERT INTO exam VALUES ('plum')\""
     match: '^psql\b.*INSERT INTO'
     expect: 'INSERT 0 1'
@@ -81,6 +86,7 @@ target_connections:
     after: 4
     kind: command
     label: "Put it into the cache, for an hour"
+    ask: "Store `exam:cake` as `plum`, for 3600 seconds."
     command: "redis-cli -h cache-01 set exam:cake plum ex 3600"
     match: '^redis-cli\b.*set\s+\S+\s+\S+\s+ex\s+\d+'
     expect: 'OK'
@@ -90,6 +96,7 @@ target_connections:
     after: 6
     kind: command
     label: "Show both"
+    ask: "Read both: the table, and `exam:cake`."
     command: "psql -h db-01 -U app -c \"SELECT * FROM exam\"; redis-cli -h cache-01 get exam:cake"
     match: 'psql\b.*SELECT.*'
     expect: 'plum[\s\S]*plum'

@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Are you there?"
+    ask: "From app-01, say `ping` to Redis on cache-01. (`redis-cli -h machine command`)"
     command: "redis-cli -h cache-01 ping"
     match: '^redis-cli\b.*ping'
     expect: 'PONG'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Write and read"
+    ask: "`set` the name `cake` to `plum`, then `get` it back."
     command: "redis-cli -h cache-01 set cake plum; redis-cli -h cache-01 get cake"
     match: 'redis-cli\b.*set\s+cake\s+plum'
     expect: 'plum'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "A note that disappears"
+    ask: "Notes can have an end: `set offer today ex 60` keeps it for 60 seconds. Then ask for its `ttl`."
     command: "redis-cli -h cache-01 set offer today ex 60; redis-cli -h cache-01 ttl offer"
     match: 'redis-cli\b.*ex\s+60'
     expect: '(60|59|58)'
@@ -55,6 +58,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Count"
+    ask: "`incr` adds 1. Do it twice with `visits`."
     command: "redis-cli -h cache-01 incr visits; redis-cli -h cache-01 incr visits"
     match: 'redis-cli\b.*incr\s+visits'
     expect: '2'
@@ -63,6 +67,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "A queue"
+    ask: "`rpush` puts people at the end of a queue. Put `anna` and `ben` into `line`, and ask for its length with `llen`."
     command: "redis-cli -h cache-01 rpush line anna ben; redis-cli -h cache-01 llen line"
     match: 'redis-cli\b.*rpush\s+line'
     expect: '2'
@@ -72,6 +77,7 @@ target_connections:
     after: 2
     kind: command
     label: "Tidy up"
+    ask: "Delete `cake`, then try to `get` it."
     command: "redis-cli -h cache-01 del cake; redis-cli -h cache-01 get cake"
     match: 'redis-cli\b.*del\s+cake'
     expect: 'nil|^\S*\s*1\s*$'

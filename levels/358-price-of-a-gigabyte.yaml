@@ -29,6 +29,7 @@ target_connections:
     to: cost-01
     kind: command
     label: "What goes out the most?"
+    ask: "Column 2 of `/srv/traffic.txt` is gigabytes. What goes out the most?"
     command: "sort -k 2 -rn /srv/traffic.txt | head -n 1"
     match: 'traffic\.txt'
     expect: '^videos 41000\s*$'
@@ -37,6 +38,7 @@ target_connections:
     to: cost-01
     kind: command
     label: "How much is it altogether?"
+    ask: "Add up all of them."
     command: "awk '{sum += $2} END {print sum}' /srv/traffic.txt"
     match: 'traffic\.txt.*'
     expect: '^50900\s*$'
@@ -45,6 +47,7 @@ target_connections:
     to: cost-01
     kind: command
     label: "In money, at 8 cents each"
+    ask: "50,900 gigabytes at 8 cents each. How many euros?"
     command: "echo $((50900 * 8 / 100)) euros"
     match: 'echo\b.*50900\s*\*\s*8'
     expect: '^4072'
@@ -53,6 +56,7 @@ target_connections:
     to: cost-01
     kind: command
     label: "A video of 41 MB on the start page"
+    ask: "41,000 gigabytes for a video of 41 megabytes. How many times was it loaded?"
     command: "echo $((41000 * 1000 / 41)) times loaded"
     match: 'echo\b.*41000\s*\*\s*1000\s*/\s*41'
     expect: '^1000000'
@@ -61,6 +65,7 @@ target_connections:
     to: cost-01
     kind: command
     label: "Only on a click, says the plan"
+    ask: "If it only starts on a click, just one in 50 loads it. How many gigabytes remain?"
     command: "echo $((41000 / 50)) gigabytes left"
     match: 'echo\b.*41000\s*/\s*50'
     expect: '^820'

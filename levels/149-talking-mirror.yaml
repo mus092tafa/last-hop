@@ -31,6 +31,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search for tea"
+    ask: "Fetch `/search?q=tea` from web-01."
     command: "curl 'http://web-01/search?q=tea'"
     match: '^curl\b.*search\?q=tea'
     expect: 'searched for: tea'
@@ -39,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search for a program"
+    ask: "Now search for `<script>steal(document.cookie)</script>`, and look at the page you get."
     command: "curl 'http://web-01/search?q=<script>steal(document.cookie)</script>'"
     match: '^curl\b.*search\?q=.*script'
     expect: '<p>You searched for: <script>'
@@ -47,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Turn suspicious searches away"
+    ask: "In `location = /search`, return 400 if `$arg_q` contains `<` or `>`. Test and reload."
     command: "sudo sed -i 's#location = /search {#& if ($arg_q ~ [<>]) { return 400 \"Please search for words\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "nginx can only refuse. The real cure is in the program: write `<` as `&lt;` whenever you print something that came from a visitor."
@@ -55,15 +58,17 @@ target_connections:
     after: 3
     kind: command
     label: "Search for a program again"
+    ask: "Search for the script again."
     command: "curl 'http://web-01/search?q=<script>steal(document.cookie)</script>'"
     match: '^curl\b.*search\?q=.*script'
     expect: 'search for words'
-    about: "Refused."
+    about: "Refused. The browser never gets to see a program where only words belong."
   - from: laptop
     to: web-01
     after: 3
     kind: command
     label: "Be a bit more clever"
+    ask: "In disguise, `<` is `%3C` and `>` is `%3E`. Try that."
     command: "curl 'http://web-01/search?q=%3Cscript%3E'"
     match: '^curl\b.*%3C'
     expect: '%3Cscript'
@@ -73,6 +78,7 @@ target_connections:
     after: 5
     kind: command
     label: "Add a second wall"
+    ask: "A second wall: the header `Content-Security-Policy \"script-src https:\"` tells the browser which scripts may run. Add it after `default_type`, test, and reload."
     command: "sudo sed -i 's#default_type text/html;#& add_header Content-Security-Policy \"script-src https:\" always;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "\"Dear browser, only run programs that come as files over https, and none that stand in the page itself.\" Now even a script that slips in stays silent."
@@ -80,6 +86,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the second wall"
+    ask: "Search for tea with headers, and find the new one."
     command: "curl -i 'http://web-01/search?q=tea'"
     match: '^curl\b.*-\w*[iIv].*search'
     expect: 'Content-Security-Policy: script-src https:'

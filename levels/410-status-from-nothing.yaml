@@ -34,6 +34,7 @@ target_connections:
     to: status-01
     kind: command
     label: "Build the page"
+    ask: "On status-01, write `/etc/nginx/conf.d/site.conf`: port 80, `root /var/www/status`, plain text, and `Cache-Control no-store`. Create the folder with an `index.html` that says `shop: ok`. Test, and start `nginx`."
     command: "printf 'server {\\n    listen 80;\\n    root /var/www/status;\\n    default_type text/plain;\\n    add_header Cache-Control no-store;\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo mkdir -p /var/www/status; echo 'shop: ok' | sudo tee /var/www/status/index.html; sudo nginx -t && sudo systemctl start nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`no-store`: yesterday's \"ok\" is worse than no page at all."
@@ -42,23 +43,26 @@ target_connections:
     after: 1
     kind: command
     label: "Look at it"
+    ask: "Look at the page from your laptop."
     command: "curl http://status-01/"
     match: '^curl\b.*status-01'
     expect: 'shop: ok'
-    about: "shop: ok."
+    about: "The page looks boring, and that's exactly right: it has to work when nothing else does."
   - from: shop-01
     to: shop-01
     after: 2
     kind: command
     label: "Now the shop goes down"
+    ask: "On shop-01, stop `nginx`."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
-    about: "(Just for practice.)"
+    about: "Only for practice. But do practise it: a status page that nobody has ever tested is usually wrong on the day."
   - from: status-01
     to: status-01
     after: 3
     kind: command
     label: "Let it look for itself"
+    ask: "On status-01, visit the shop at 10.10.0.20. If it answers, write `shop: ok` into the page, or else `shop: down, we are on it`."
     command: "curl -s -m 2 http://10.10.0.20/ > /dev/null && echo 'shop: ok' | sudo tee /var/www/status/index.html || echo 'shop: down, we are on it' | sudo tee /var/www/status/index.html"
     match: 'curl\b.*10\.10\.0\.20.*tee.*status'
     expect: 'down, we are on it'
@@ -68,6 +72,7 @@ target_connections:
     after: 4
     kind: command
     label: "What do the 300 see?"
+    ask: "What do people read now?"
     command: "curl http://status-01/"
     match: '^curl\b.*status-01'
     expect: 'we are on it'
@@ -77,6 +82,7 @@ target_connections:
     after: 5
     kind: command
     label: "Put the shop back"
+    ask: "Start `nginx` on shop-01 again."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "And afterwards write on the page what happened. People forgive an outage. They don't forgive silence."

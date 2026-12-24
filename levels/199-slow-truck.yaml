@@ -49,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "One lane"
+    ask: "On web-01, read `/srv/one-lane.txt`: when does each part of the page arrive with HTTP/1.1?"
     command: "cat /srv/one-lane.txt"
     match: '(cat|less|grep)\b.*one-lane\.txt'
     expect: '810 style\.css'
@@ -57,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Many lanes"
+    ask: "Now `/srv/http2.txt`: the same page, everything side by side."
     command: "cat /srv/http2.txt"
     match: '(cat|less|grep)\b.*http2\.txt'
     expect: '15 style\.css'
@@ -65,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How much sooner can you see something?"
+    ask: "The first text appeared at 810 ms before, and at 15 ms now. What's the difference?"
     command: "echo $((810 - 15)) ms"
     match: 'echo\b.*810\s*-\s*15'
     expect: '^795\b'
@@ -73,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A packet gets lost"
+    ask: "On a bad line, one packet gets lost: `/srv/http2-lost.txt`. Who has to wait for it?"
     command: "cat /srv/http2-lost.txt"
     match: '(cat|less|grep)\b.*http2-lost\.txt'
     expect: 'all files waiting'
@@ -81,6 +85,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The same with HTTP/3"
+    ask: "The same accident with HTTP/3: `/srv/http3-lost.txt`."
     command: "cat /srv/http3-lost.txt"
     match: '(cat|less|grep)\b.*http3-lost\.txt'
     expect: '15 style\.css'
@@ -89,6 +94,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Compare the two"
+    ask: "Put the last two files side by side with `diff`."
     command: "diff /srv/http2-lost.txt /srv/http3-lost.txt"
     match: 'diff\b.*http[23]-lost'
     expect: '225 style\.css'

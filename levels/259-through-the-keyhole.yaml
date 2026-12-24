@@ -64,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Search over there"
+    ask: "Let web-01 do the searching: run `grep error /srv/app.log` *there*, through SSH."
     command: "ssh web-01 \"grep error /srv/app.log\""
     match: '^ssh\b.*web-01.*grep\b.*error'
     expect: 'cannot write order'
@@ -72,6 +73,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count here"
+    ask: "Do it again, but count the lines *here*, on your laptop."
     command: "ssh web-01 \"grep error /srv/app.log\" | wc -l"
     match: '^ssh\b.*web-01.*\|\s*wc'
     expect: '^\s*3\s*$'
@@ -80,6 +82,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Keep only what you need"
+    ask: "Send the lines that arrive into `/tmp/errors.txt`, and count them."
     command: "ssh web-01 \"grep error /srv/app.log\" > /tmp/errors.txt; wc -l /tmp/errors.txt"
     match: 'ssh\b.*web-01.*>\s*/tmp/'
     expect: '^3\b'
@@ -88,6 +91,7 @@ target_connections:
     to: store-01
     kind: command
     label: "The other way round"
+    ask: "It works backwards too: send `/tmp/errors.txt` through SSH into a file of the same name on store-01."
     command: "cat /tmp/errors.txt | ssh store-01 \"cat > /tmp/errors.txt\""
     match: '\|\s*ssh\b.*store-01.*cat\s*>'
     about: "Pushed through the keyhole. No `scp` needed: whatever comes in here falls out over there."
@@ -96,6 +100,7 @@ target_connections:
     after: 4
     kind: command
     label: "Is it the same?"
+    ask: "Compare the `sha256sum` of both files, here and on store-01."
     command: "sha256sum /tmp/errors.txt; ssh store-01 \"sha256sum /tmp/errors.txt\""
     match: 'sha256sum.*ssh\b.*sha256sum|ssh\b.*sha256sum'
     expect: '([0-9a-f]{64})\s+\S+\s+\1'

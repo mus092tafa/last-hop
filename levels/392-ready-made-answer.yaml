@@ -39,6 +39,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Do the counting"
+    ask: "Find the most popular cake in `/srv/orders.txt`: sort, count, sort by number, and keep the first line."
     command: "sort /srv/orders.txt | uniq -c | sort -rn | head -n 1"
     match: 'orders\.txt.*uniq'
     expect: '3 cherry'
@@ -47,6 +48,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What does that cost per day?"
+    ask: "Each count takes 4 seconds, and there are 50,000 visitors a day. How many seconds of work is that?"
     command: "echo $((50000 * 4)) seconds of work"
     match: 'echo\b.*50000\s*\*\s*4'
     expect: '^200000'
@@ -55,6 +57,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Count once, and put the answer in a drawer"
+    ask: "Count once instead: on cache-01, set `popular` to `cherry`, and `counted-at` to `06:00`."
     command: "redis-cli -h cache-01 set popular cherry; redis-cli -h cache-01 set counted-at 06:00"
     match: 'redis-cli\b.*set\s+popular\s+cherry'
     about: "A little job does it every hour. And it writes down *when*."
@@ -63,6 +66,7 @@ target_connections:
     after: 3
     kind: command
     label: "The page only opens the drawer"
+    ask: "Be the start page: read `popular` and `counted-at`."
     command: "redis-cli -h cache-01 get popular; redis-cli -h cache-01 get counted-at"
     match: 'redis-cli\b.*get\s+popular'
     expect: 'cherry'
@@ -71,6 +75,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What does it cost now?"
+    ask: "Counting once an hour, at 4 seconds each: how many seconds a day?"
     command: "echo $((24 * 4)) seconds, and up to 60 minutes old"
     match: 'echo\b.*24\s*\*\s*4'
     expect: '^96'

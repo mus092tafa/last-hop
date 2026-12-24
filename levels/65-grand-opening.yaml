@@ -59,6 +59,7 @@ target_connections:
     to: dns
     kind: command
     label: "Start with the name"
+    ask: "Ask DNS for `shop.lab`."
     command: "dig shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: 'NXDOMAIN'
@@ -67,21 +68,24 @@ target_connections:
     to: dns
     kind: command
     label: "Look at the list of names"
+    ask: "On the DNS server, read the list in `/etc/dnsmasq.conf`, letter by letter."
     command: "cat /etc/dnsmasq.conf"
     match: 'dnsmasq\.conf'
     expect: 'shp\.lab'
-    about: "Read slowly."
+    about: "`shp.lab`. The eye likes to read what it expects, so read names letter by letter."
   - from: dns
     to: dns
     kind: command
     label: "Correct it"
+    ask: "Correct the name, and restart `dnsmasq`."
     command: "sudo sed -i 's/shp.lab/shop.lab/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
-    about: "One letter."
+    about: "One letter. The most frequent cause of outages isn't an attack, but a typing mistake."
   - from: laptop
     to: front-01
     kind: command
     label: "Knock at the front"
+    ask: "Open `http://shop.lab/`."
     command: "curl -m 3 http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'refused|failed to connect'
@@ -91,6 +95,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask nginx what is wrong"
+    ask: "On front-01, let `nginx` check its settings."
     command: "sudo nginx -t"
     match: 'nginx\s+-t'
     expect: 'unexpected end of file'
@@ -101,6 +106,7 @@ target_connections:
     after: 5
     kind: command
     label: "Close what was opened"
+    ask: "A bracket was opened and never closed. Add it at the end of `/etc/nginx/conf.d/site.conf`."
     command: "echo '}' | sudo tee -a /etc/nginx/conf.d/site.conf"
     match: 'site\.conf'
     about: "Every `{` needs its `}`."
@@ -109,6 +115,7 @@ target_connections:
     after: 6
     kind: command
     label: "Start it"
+    ask: "Test again, and start `nginx`."
     command: "sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "Test, then start."
@@ -116,6 +123,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Try the shop"
+    ask: "Open the shop, with headers."
     command: "curl -i http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: '\b502\b'
@@ -124,6 +132,7 @@ target_connections:
     to: app-01
     kind: command
     label: "See where the application listens"
+    ask: "On app-01, list the listening sockets. Who can reach port 3000?"
     command: "ss -tln"
     match: '^(sudo\s+)?ss\b.*l'
     expect: '127\.0\.0\.1:3000'
@@ -134,6 +143,7 @@ target_connections:
     after: 9
     kind: command
     label: "Open it to the front server"
+    ask: "Change `127.0.0.1:3000` to `3000`, and restart `nginx`."
     command: "sudo sed -i 's/127.0.0.1:3000/3000/' /etc/nginx/conf.d/site.conf; sudo systemctl restart nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     go: ["ssh front-01","ssh app-01"]
@@ -142,6 +152,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Open the doors"
+    ask: "Open the shop."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'grand opening'

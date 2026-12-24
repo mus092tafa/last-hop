@@ -47,6 +47,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask for the stars"
+    ask: "Fetch `/stars` from front-01, with headers."
     command: "curl -i http://front-01/stars"
     match: '^curl\b.*front-01/stars'
     expect: '502'
@@ -55,6 +56,7 @@ target_connections:
     to: front-01
     kind: command
     label: "What if they’re missing?"
+    ask: "On front-01, answer the errors 502 and 504 with a small text of your own, `/no-stars`, and make it a 200. Test and reload."
     command: "sudo sed -i 's#location /stars {#location = /no-stars { return 200 \"(no stars at the moment)\\\\n\"; }\\n    & error_page 502 504 =200 /no-stars;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "A spare answer. `=200`: for the page, this is no longer a fault, but just \"none today\"."
@@ -63,6 +65,7 @@ target_connections:
     after: 2
     kind: command
     label: "Ask again"
+    ask: "Fetch `/stars` again."
     command: "curl -i http://front-01/stars"
     match: '^curl\b.*front-01/stars'
     expect: '200[\s\S]*no stars'
@@ -71,6 +74,7 @@ target_connections:
     to: stars-01
     kind: command
     label: "Repair the stars in peace"
+    ask: "Now there's no hurry. Start `nginx` on stars-01."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh stars-01"]
@@ -80,6 +84,7 @@ target_connections:
     after: 4
     kind: command
     label: "They come back by themselves"
+    ask: "Fetch `/stars` once more."
     command: "curl http://front-01/stars"
     match: '^curl\b.*front-01/stars'
     expect: '4\.8 stars'

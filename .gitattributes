@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.sh text eol=lf
 *.cmd text eol=crlf
+lasthop text eol=lf
 netgame text eol=lf
 bin/netgame.mjs text eol=lf
 docker/machine/svc text eol=lf

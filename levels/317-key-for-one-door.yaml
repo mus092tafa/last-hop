@@ -27,6 +27,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "Make a pair of keys"
+    ask: "On the phone, make a private key `/tmp/shop.key` and its public half `/tmp/shop.pub`. List `/tmp`."
     command: "openssl genpkey -algorithm RSA -out /tmp/shop.key; openssl pkey -in /tmp/shop.key -pubout -out /tmp/shop.pub; ls /tmp"
     match: 'openssl\b.*genpkey.*shop\.key'
     expect: 'shop\.key[\s\S]*shop\.pub'
@@ -35,6 +36,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "The shop asks a question"
+    ask: "The shop sends a question that can't be used twice. Write `site=shop.lab number=5512` into `/tmp/ask.txt`, and show it."
     command: "printf 'site=shop.lab number=5512' > /tmp/ask.txt; cat /tmp/ask.txt"
     match: 'site=shop\.lab.*ask\.txt'
     expect: 'site=shop\.lab number=5512'
@@ -43,6 +45,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "The phone signs"
+    ask: "Sign the question with the private key, into `/tmp/answer.sig`."
     command: "openssl dgst -sha256 -sign /tmp/shop.key -out /tmp/answer.sig /tmp/ask.txt; ls /tmp"
     match: 'openssl\s+dgst.*-sign.*ask\.txt'
     expect: 'answer\.sig'
@@ -52,6 +55,7 @@ target_connections:
     after: 3
     kind: command
     label: "The shop checks"
+    ask: "The shop only knows the public half. Check the signature with it."
     command: "openssl dgst -sha256 -verify /tmp/shop.pub -signature /tmp/answer.sig /tmp/ask.txt"
     match: 'openssl\s+dgst.*-verify.*ask\.txt'
     expect: 'Verified OK'
@@ -61,6 +65,7 @@ target_connections:
     after: 3
     kind: command
     label: "Now the false page"
+    ask: "A false page asks for `site=sh0p.lab number=5512`. Write that into `/tmp/false.txt`, and check the same signature against it."
     command: "printf 'site=sh0p.lab number=5512' > /tmp/false.txt; openssl dgst -sha256 -verify /tmp/shop.pub -signature /tmp/answer.sig /tmp/false.txt"
     match: 'sh0p\.lab.*-verify'
     expect: 'verification fail'

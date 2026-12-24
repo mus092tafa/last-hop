@@ -320,6 +320,7 @@ svg.lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
 .task-where { margin-top: 6px; color: var(--muted); }
 .task-where b { color: var(--text); }
 .task-warn { color: var(--c-dns); }
+.task-about.learned { padding-left: 8px; border-left: 2px solid var(--accent); color: var(--muted, inherit); }
 .task-cmd { display: block; margin: 4px 0; padding: 5px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; color: var(--accent); font-size: 12px; white-space: pre-wrap; }
 .task-actions { display: flex; gap: 6px; }
 .task-reset { display: block; margin: 8px 0 0 auto; background: none; border: 0; padding: 0; color: var(--muted); font-size: 10.5px; text-decoration: underline; }
@@ -466,3 +467,5 @@ svg.lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
 
 .road-search { flex: 1 1 14rem; max-width: 24rem; min-width: 0; padding: 6px 10px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; }
 .road-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.road-views { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.road-views .chip { padding: 4px 10px; font-size: 12px; }

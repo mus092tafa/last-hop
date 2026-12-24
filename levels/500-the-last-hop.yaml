@@ -1,0 +1,143 @@
+id: 500-the-last-hop
+title: "The last hop"
+topic: "a treasure hunt through four networks"
+skills: [ssh, routing, ports, logs, addressing]
+proves: "Finds the way through four unknown networks, from one machine to the next"
+brief: >
+  Somewhere behind four networks, there's a small machine with a message for you. No map, no address. On every machine there's a note, `/srv/note.txt`, that tells you how to go on. It begins at gate-01, and the gate isn't where gates usually are.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: street, name: street, subnet: 10.21.0.0/24 }
+  - { id: harbour, name: harbour, subnet: 10.22.0.0/24 }
+  - { id: island, name: island, subnet: 10.23.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gate-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, street: 10.21.0.20 }
+    services:
+      - { name: sshd, port: 2222 }
+    files:
+      /srv/note.txt: |
+        R28gdG8gdG93ZXItMDEuIENvdW50IGl0cyBsYW1wcy4K
+  - id: tower-01
+    kind: server
+    user: dev
+    networks: { street: 10.21.0.31, harbour: 10.22.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/note.txt: |
+        My lamps are in /srv/lamps.txt. The ones that are ON lead you to boat-01.
+      /srv/lamps.txt: |
+        lamp 1 on
+        lamp 2 off
+        lamp 3 on
+        lamp 4 on
+        lamp 5 off
+        lamp 6 on
+        lamp 7 on
+        lamp 8 off
+        lamp 9 on
+        lamp 10 off
+        lamp 11 on
+        lamp 12 off
+  - id: boat-01
+    kind: server
+    user: dev
+    networks: { harbour: 10.22.0.41, island: 10.23.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/note.txt: |
+        The island is small: 10.23.0.80/29. The house has the last address that a machine can have there.
+        Its door is 0x1f90.
+  - id: house-01
+    kind: server
+    user: dev
+    networks: { island: 10.23.0.86 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 8080 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 8080;
+            default_type text/plain;
+            location / { return 200 "You made it. Every packet you ever send ends like this: somewhere, a last hop, and somebody who answers.\n"; }
+        }
+
+target_connections:
+  - from: laptop
+    to: gate-01
+    kind: command
+    label: "Find the door"
+    ask: "gate-01 doesn't listen on port 22. Scan its ports from 1 to 3000."
+    command: "nmap -p 1-3000 gate-01"
+    match: '^nmap\b.*gate-01'
+    expect: '2222/tcp\s+open'
+    about: "2222. An old trick, and it fools only those who don't look."
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "The first note"
+    ask: "Get in through that port, and read `/srv/note.txt`. It looks like nonsense, but it's only `base64`."
+    command: "base64 -d /srv/note.txt"
+    match: 'note\.txt'
+    expect: 'Go to tower-01'
+    go: ["ssh -p 2222 gate-01"]
+    about: "A disguise, not a lock. On to tower-01."
+  - from: tower-01
+    to: tower-01
+    kind: command
+    label: "Count the lamps"
+    ask: "From gate-01, go on to tower-01. Read its note, and count the lamps that are on."
+    command: "grep -c ' on' /srv/lamps.txt"
+    match: 'lamps\.txt'
+    expect: '^7'
+    go: ["ssh -p 2222 gate-01","ssh tower-01"]
+    about: "7. You're now two machines away from home, and still typing on your own keyboard."
+  - from: boat-01
+    to: boat-01
+    kind: command
+    label: "Read the sailor’s note"
+    ask: "Go on to boat-01, and read its note."
+    command: "cat /srv/note.txt"
+    match: 'note\.txt'
+    expect: '10\.23\.0\.80/29'
+    go: ["ssh -p 2222 gate-01","ssh tower-01","ssh boat-01"]
+    about: "No name this time. You'll have to calculate."
+  - from: boat-01
+    to: boat-01
+    kind: command
+    label: "Where is the house?"
+    ask: "Which is the last address that a machine can have in `10.23.0.80/29`?"
+    command: "ipcalc 10.23.0.80/29"
+    match: '^ipcalc\b.*10\.23\.0\.80/29'
+    expect: 'HostMax:\s+10\.23\.0\.86'
+    go: ["ssh -p 2222 gate-01","ssh tower-01","ssh boat-01"]
+    about: "`HostMax`: 10.23.0.86. The one after it, 87, is for everybody at once."
+  - from: boat-01
+    to: boat-01
+    kind: command
+    label: "Which door?"
+    ask: "The door is written as `0x1f90`. Turn it into a decimal number."
+    command: "printf '%d\\n' 0x1f90"
+    match: 'printf\b.*0x1f90'
+    expect: '^8080'
+    go: ["ssh -p 2222 gate-01","ssh tower-01","ssh boat-01"]
+    about: "8080. An old friend."
+  - from: boat-01
+    to: house-01
+    port: 8080
+    kind: command
+    label: "Knock"
+    ask: "Fetch the page from this address and this port."
+    command: "curl -s http://10.23.0.86:8080/"
+    match: '^curl\b.*10\.23\.0\.86:8080'
+    expect: 'You made it'
+    go: ["ssh -p 2222 gate-01","ssh tower-01","ssh boat-01"]
+    about: "Laptop, gate, tower, boat, house. Look at the map: that whole chain is you. Welcome to the last hop."

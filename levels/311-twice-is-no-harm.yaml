@@ -27,6 +27,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The careless way, twice"
+    ask: "Add `limit=5` to `/tmp/app.conf` with `>>`. Do it twice, and show the file."
     command: "echo limit=5 >> /tmp/app.conf; echo limit=5 >> /tmp/app.conf; cat /tmp/app.conf"
     match: '>>\s*/tmp/app\.conf'
     expect: 'limit=5\s+limit=5'
@@ -35,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Clean up"
+    ask: "Start again with a clean file that has this line only once."
     command: "echo limit=5 > /tmp/app.conf; cat /tmp/app.conf"
     match: '[^>]>\s*/tmp/app\.conf'
     expect: '^limit=5\s*$'
@@ -44,6 +46,7 @@ target_connections:
     after: 2
     kind: command
     label: "Look first, then add"
+    ask: "Now add the line only if `grep -q` *doesn't* find it (`||`). Show the file."
     command: "grep -q limit=5 /tmp/app.conf || echo limit=5 >> /tmp/app.conf; cat /tmp/app.conf"
     match: 'grep\s+-q.*\|\|.*app\.conf'
     expect: '^limit=5\s*$'
@@ -52,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A route: add, twice"
+    ask: "Add a way to 10.50.0.0/24 through 10.10.0.10 with `ip route add`. Twice."
     command: "sudo ip route add 10.50.0.0/24 via 10.10.0.10; sudo ip route add 10.50.0.0/24 via 10.10.0.10"
     match: 'ip\s+route\s+add\s+10\.50'
     expect: 'File exists'
@@ -60,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A route: the calm way"
+    ask: "Do it twice with `replace` instead, and say `calm` if it worked."
     command: "sudo ip route replace 10.50.0.0/24 via 10.10.0.10; sudo ip route replace 10.50.0.0/24 via 10.10.0.10 && echo calm"
     match: 'ip\s+route\s+replace\s+10\.50'
     expect: '^calm\s*$'

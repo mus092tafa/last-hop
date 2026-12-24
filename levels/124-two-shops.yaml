@@ -71,6 +71,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Visit the open shop"
+    ask: "Fetch the page of front-01."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: 'green'
@@ -79,6 +80,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Peek at the new one"
+    ask: "The new shop can already be tested on port 8080 of front-01. Look at it."
     command: "curl http://front-01:8080/"
     match: '^curl\b.*front-01:8080'
     expect: 'blue'
@@ -87,6 +89,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Turn the switch"
+    ask: "Turn the switch in front-01's settings: 10.20.0.31 becomes 10.20.0.32. Test and reload."
     command: "sudo sed -i 's/server 10.20.0.31/server 10.20.0.32/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "One address changes. Visits that are under way finish on green, and new ones go to blue."
@@ -95,6 +98,7 @@ target_connections:
     after: 3
     kind: command
     label: "Visit the shop"
+    ask: "Visit the shop."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: 'blue'
@@ -104,6 +108,7 @@ target_connections:
     after: 4
     kind: command
     label: "Try to pay"
+    ask: "Now `/pay`."
     command: "curl http://front-01/pay"
     match: '^curl\b.*front-01/pay'
     expect: 'missing password'
@@ -113,6 +118,7 @@ target_connections:
     after: 5
     kind: command
     label: "Turn it back"
+    ask: "Don't search for the fault now! Turn the switch back, test, and reload."
     command: "sudo sed -i 's/server 10.20.0.32/server 10.20.0.31/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "First go back, and *then* look for the mistake. Green was running all the time, so this takes seconds."
@@ -121,6 +127,7 @@ target_connections:
     after: 6
     kind: command
     label: "Pay"
+    ask: "Try `/pay` again."
     command: "curl http://front-01/pay"
     match: '^curl\b.*front-01/pay'
     expect: 'paid'

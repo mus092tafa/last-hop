@@ -47,6 +47,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Who was asked, and how often?"
+    ask: "Column 2 of `/srv/push.log` is the name. Count how often each was asked."
     command: "cut -d ' ' -f 2 /srv/push.log | sort | uniq -c"
     match: 'push\.log.*uniq\s+-c'
     expect: '20 sam'
@@ -55,6 +56,7 @@ target_connections:
     to: login-01
     kind: command
     label: "And in the end?"
+    ask: "Look for `sam` and `approved` in one line."
     command: "grep 'sam.*approved' /srv/push.log"
     match: 'grep\b.*push\.log'
     expect: '^02:41 sam from=10\.99\.0\.13 push=approved\s*$'
@@ -63,6 +65,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Shut out the visitor"
+    ask: "Drop everything from 10.99.0.13."
     command: "sudo iptables -A INPUT -s 10.99.0.13 -j DROP"
     match: 'iptables\b.*INPUT.*10\.99\.0\.13.*(DROP|REJECT)'
     about: "And at the same time: a new password for Sam, and end all sessions."
@@ -70,6 +73,7 @@ target_connections:
     to: login-01
     kind: command
     label: "Stop the buzzing"
+    ask: "Write two rules into `/tmp/rules.txt`: `max_pushes=3` and `number_matching=yes`."
     command: "printf 'max_pushes=3\\nnumber_matching=yes\\n' | tee /tmp/rules.txt"
     match: '(printf|echo|tee)\b.*rules'
     expect: 'number_matching=yes'
@@ -78,6 +82,7 @@ target_connections:
     to: login-01
     kind: command
     label: "What should have rung an alarm?"
+    ask: "Count the lines with `denied`. Should nobody have noticed that?"
     command: "grep -c denied /srv/push.log"
     match: 'grep\b.*denied.*push\.log'
     expect: '^19\s*$|denied'

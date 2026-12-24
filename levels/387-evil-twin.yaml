@@ -30,6 +30,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "What’s in the air?"
+    ask: "Look for `Cafe-Free` in `/srv/air.txt`. How many are there, and what's different?"
     command: "grep Cafe-Free /srv/air.txt"
     match: 'grep\b.*Cafe.*air\.txt'
     expect: '02:aa:01[\s\S]*02:ee:99'
@@ -38,6 +39,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "Which one does the phone like better?"
+    ask: "A phone takes the louder one. Which one is at `signal=-30`?"
     command: "grep Cafe-Free /srv/air.txt | grep signal=-30"
     match: 'air\.txt.*-30'
     expect: '02:ee:99'
@@ -46,6 +48,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "What did you know from before?"
+    ask: "Read `/srv/known.txt`: what does the phone remember about the café?"
     command: "cat /srv/known.txt"
     match: 'known\.txt'
     expect: 'locked=yes'
@@ -54,6 +57,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "What if you do connect?"
+    ask: "Write into `/tmp/risk.txt` what a false wifi can do: https: `they see the name`, not the content. http: they see everything. Warning about a certificate: stop."
     command: "printf 'https: they see the name, not the content\\nhttp: they see and change everything\\nwarning about a certificate: stop at once\\n' | tee /tmp/risk.txt"
     match: '(printf|echo|tee)\b.*https'
     expect: 'certificate'
@@ -62,6 +66,7 @@ target_connections:
     to: phone-01
     kind: command
     label: "Make it forgetful"
+    ask: "Delete `/srv/known.txt`, so that the phone asks next time. List `/srv`."
     command: "sudo rm /srv/known.txt; ls /srv"
     match: 'rm\b.*known\.txt|known\.txt.*(tee|sed)'
     expect: '^air\.txt'

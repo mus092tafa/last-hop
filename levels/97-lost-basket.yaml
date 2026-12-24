@@ -46,6 +46,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Click four times"
+    ask: "Click four times: `/?click=[1-4]` on lb-01. What happens to your basket?"
     command: "curl -s 'http://lb-01/?click=[1-4]'"
     match: '^curl\b.*lb-01.*\[1-\d\]'
     expect: 'web-01[\s\S]*web-02|web-02[\s\S]*web-01'
@@ -54,6 +55,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Find the reason"
+    ask: "On lb-01, look for `balance` in `/etc/haproxy/haproxy.cfg`."
     command: "grep balance /etc/haproxy/haproxy.cfg"
     match: '(grep|cat|less)\b.*haproxy\.cfg'
     expect: 'balance roundrobin'
@@ -62,6 +64,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Make it remember faces"
+    ask: "`source` means: the same address always gets the same server. Use it in place of `roundrobin`."
     command: "sudo sed -i 's/balance roundrobin/balance source/' /etc/haproxy/haproxy.cfg"
     match: '(sed|nano|vim?)\b.*haproxy\.cfg'
     about: "`source`: calculate the server from the visitor's address. The same visitor always gets the same server. This is called *sticky*."
@@ -70,6 +73,7 @@ target_connections:
     after: 3
     kind: command
     label: "Restart it"
+    ask: "Check the file, and restart `haproxy` if it's fine."
     command: "sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl restart haproxy"
     match: 'systemctl\s+re(start|load)\s+haproxy'
     about: "Check first, then restart."
@@ -78,6 +82,7 @@ target_connections:
     after: 4
     kind: command
     label: "Click four times again"
+    ask: "Click four times again."
     command: "curl -s 'http://lb-01/?click=[1-4]'"
     match: '^curl\b.*lb-01.*\[1-\d\]'
     expect: '^(?![\s\S]*web-01[\s\S]*web-02)(?![\s\S]*web-02[\s\S]*web-01)[\s\S]*Hello from'
@@ -86,6 +91,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Keep the basket elsewhere"
+    ask: "But what if that server dies? Better: put the basket into a memory that all of them share. On cache-01, set `basket:alex` to `tea`."
     command: "redis-cli -h cache-01 set basket:alex tea"
     match: '^redis-cli\b.*set\s+basket'
     expect: 'OK'
@@ -94,6 +100,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Read it from any server"
+    ask: "From web-02, read it."
     command: "redis-cli -h cache-01 get basket:alex"
     match: '^redis-cli\b.*get\s+basket'
     expect: 'tea'

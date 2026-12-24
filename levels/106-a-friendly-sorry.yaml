@@ -53,6 +53,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Visit the shop"
+    ask: "Fetch the page of front-01."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: '<h1>Shop'
@@ -61,6 +62,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Break it"
+    ask: "On app-01, stop `nginx`."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -69,6 +71,7 @@ target_connections:
     to: front-01
     kind: command
     label: "See what customers see"
+    ask: "Fetch the page again."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: '502 Bad Gateway'
@@ -77,6 +80,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Use the friendly page"
+    ask: "There's already a page `/sorry.html`. On front-01, use it for the errors 502 and 504: `error_page`, after `listen 80;`."
     command: "sudo sed -i 's#listen 80;#listen 80; error_page 502 504 /sorry.html;#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The page was there all the time, but nobody had connected it. It must live on front-01: a page on app-01 would be gone together with app-01."
@@ -85,13 +89,15 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "The friendly page is ready. Now it only needs a disaster."
   - from: laptop
     to: front-01
     kind: command
     label: "See it as a customer"
+    ask: "Look at the page as a customer."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: 'basket is safe'
@@ -100,6 +106,7 @@ target_connections:
     to: front-01
     kind: command
     label: "See it as a program"
+    ask: "A program only looks at the status. Get only the code: is it still an error?"
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://front-01/"
     match: '^curl\b.*http_code.*front-01'
     expect: '502'
@@ -109,6 +116,7 @@ target_connections:
     after: 2
     kind: command
     label: "Repair the shop"
+    ask: "Start `nginx` on app-01."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -118,6 +126,7 @@ target_connections:
     after: 8
     kind: command
     label: "Visit the shop again"
+    ask: "Visit the shop again."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: '<h1>Shop'

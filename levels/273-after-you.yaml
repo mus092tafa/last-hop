@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Each takes their first shelf"
+    ask: "On cache-01, let worker1 lock `lock:A` and worker2 lock `lock:B`: `set … nx`, so only if it's free."
     command: "redis-cli -h cache-01 set lock:A worker1 nx; redis-cli -h cache-01 set lock:B worker2 nx"
     match: 'redis-cli\b.*set\s+lock:B\s+worker2\s+nx'
     expect: 'OK\s+OK'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Now each wants the second"
+    ask: "Now each wants the other shelf: worker1 `lock:B`, and worker2 `lock:A`."
     command: "redis-cli -h cache-01 set lock:B worker1 nx; redis-cli -h cache-01 set lock:A worker2 nx"
     match: 'redis-cli\b.*set\s+lock:B\s+worker1\s+nx'
     expect: '^\s*(\(nil\)\s*){0,2}\s*$'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Somebody has to give in"
+    ask: "Neither will ever let go. Decide: remove `lock:B` from worker2."
     command: "redis-cli -h cache-01 del lock:B"
     match: 'redis-cli\b.*del\s+lock:[AB]'
     expect: '1'
@@ -56,15 +59,17 @@ target_connections:
     after: 3
     kind: command
     label: "Free everything"
+    ask: "Tidy up: remove both locks."
     command: "redis-cli -h cache-01 del lock:A lock:B"
     match: 'redis-cli\b.*del\s+lock:A'
-    expect: '\d'
+    expect: '^\s*(\(integer\)\s*)?\d+\s*$'
     about: "And now so that it never happens again."
   - from: app-01
     to: cache-01
     after: 4
     kind: command
     label: "The rule: always A first"
+    ask: "New rule: everybody starts with A. Let worker1 try `lock:A`, and then worker2 the same one."
     command: "redis-cli -h cache-01 set lock:A worker1 nx; redis-cli -h cache-01 set lock:A worker2 nx"
     match: 'redis-cli\b.*set\s+lock:A\s+worker1\s+nx.*set\s+lock:A\s+worker2\s+nx'
     expect: '^\s*OK\s*(\(nil\))?\s*$'
@@ -74,6 +79,7 @@ target_connections:
     after: 5
     kind: command
     label: "Worker 1 takes B as well"
+    ask: "Worker1 has A. Nobody can be holding B now: let it lock `lock:B`."
     command: "redis-cli -h cache-01 set lock:B worker1 nx"
     match: 'redis-cli\b.*set\s+lock:B\s+worker1\s+nx'
     expect: 'OK'

@@ -47,6 +47,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Find your second address"
+    ask: "Show only your IPv6 addresses: `ip -6`."
     command: "ip -6 addr"
     match: '^ip\b.*-6'
     expect: 'inet6 fd00:10::10/64'
@@ -55,6 +56,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look for the third one"
+    ask: "Now show all of them. The one with `fe80` is only good for your own cable."
     command: "ip addr"
     match: '^ip\s+a'
     expect: 'inet6 fe80'
@@ -63,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ping the long way"
+    ask: "Send 2 pings to `fd00:10::20`."
     command: "ping -c 2 fd00:10::20"
     match: '^ping\b.*fd00:10::20'
     expect: '\b0% packet loss'
@@ -71,6 +74,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit it"
+    ask: "Fetch the page from this address. In a web address, IPv6 goes into square brackets."
     command: "curl http://[fd00:10::20]/"
     match: '^curl\b.*\[fd00:10::20\]'
     expect: 'fd00:10::10'
@@ -79,6 +83,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask DNS for both"
+    ask: "Ask DNS for `site.lab` twice: once as usual, and once for the type `AAAA`."
     command: "dig +short site.lab; dig +short AAAA site.lab"
     match: '^dig\b.*AAAA'
     expect: 'fd00:10::20'
@@ -87,6 +92,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Choose the old way"
+    ask: "Fetch `http://site.lab/`, and force IPv4 (`-4`)."
     command: "curl -4 http://site.lab/"
     match: '^curl\b.*-4.*site\.lab'
     expect: '10\.10\.0\.10'
@@ -95,6 +101,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Choose the new way"
+    ask: "And now with IPv6 (`-6`)."
     command: "curl -6 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     expect: 'fd00:10::10'

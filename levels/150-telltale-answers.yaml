@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try a stranger"
+    ask: "Log in as somebody who doesn't exist: `/login?user=tom&password=x` on web-01."
     command: "curl 'http://web-01/login?user=tom&password=x'"
     match: '^curl\b.*user=tom'
     expect: 'Unknown user'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try a customer"
+    ask: "Now `user=kim`, who does, with the same wrong password. Compare the two messages."
     command: "curl 'http://web-01/login?user=kim&password=x'"
     match: '^curl\b.*user=kim'
     expect: 'Wrong password'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask by number only"
+    ask: "Even without the text: get only the status code for `tom`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' 'http://web-01/login?user=tom&password=x'"
     match: '^curl\b.*http_code.*user=tom'
     expect: '404'
@@ -58,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Say the same to everybody"
+    ask: "Let both cases return 401 and the *same* sentence: `Name or password is wrong`. Change `/etc/nginx/conf.d/site.conf`, test, and reload."
     command: "sudo sed -i -e 's#return 404 \"Unknown user#return 401 \"Name or password is wrong#' -e 's#\"Wrong password#\"Name or password is wrong#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The same number and the same words. Honest people understand it, too."
@@ -66,15 +70,17 @@ target_connections:
     after: 4
     kind: command
     label: "Try the stranger again"
+    ask: "Try `tom` again, with headers."
     command: "curl -i 'http://web-01/login?user=tom&password=x'"
     match: '^curl\b.*user=tom'
     expect: '401[\s\S]*Name or password'
-    about: "\"Name or password is wrong.\""
+    about: "\"Name or password is wrong.\" The same sentence for both mistakes, so nobody learns who's a customer."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "Try the customer again"
+    ask: "And `kim`. Can you still tell them apart?"
     command: "curl -i 'http://web-01/login?user=kim&password=x'"
     match: '^curl\b.*user=kim'
     expect: '401[\s\S]*Name or password'

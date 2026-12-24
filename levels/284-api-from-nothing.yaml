@@ -27,6 +27,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Write version 1"
+    ask: "Write `/etc/nginx/conf.d/site.conf` on api-01: port 80, type `application/json`. `/v1/cakes` returns 200 with a list in JSON, 405 for any method but `GET`, and all other addresses return 404. Every error is JSON, too."
     command: "printf 'server {\\n    listen 80;\\n    default_type application/json;\\n    location = /v1/cakes {\\n        if ($request_method != GET) { return 405 \"{\\\\\"error\\\\\": \\\\\"only GET\\\\\"}\\\\n\"; }\\n        return 200 \"[{\\\\\"name\\\\\": \\\\\"plum\\\\\", \\\\\"price\\\\\": 5}]\\\\n\";\\n    }\\n    location / { return 404 \"{\\\\\"error\\\\\": \\\\\"no such address\\\\\"}\\\\n\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`/v1/` from the very first day. The day you want to change something, you'll be glad."
@@ -34,6 +35,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Start it"
+    ask: "Test, and start `nginx`."
     command: "sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "Now be the partner."
@@ -41,6 +43,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Ask for the cakes"
+    ask: "Fetch `/v1/cakes` with headers."
     command: "curl -i http://api-01/v1/cakes"
     match: '^curl\b.*v1/cakes'
     expect: 'application/json[\s\S]*plum'
@@ -49,6 +52,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Make a mistake"
+    ask: "Ask for `/v1/cake`."
     command: "curl -i http://api-01/v1/cake"
     match: '^curl\b.*v1/cake(\s|$)'
     expect: '404[\s\S]*"error"'
@@ -57,6 +61,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Use the wrong verb"
+    ask: "Use the method `DELETE` on `/v1/cakes`."
     command: "curl -X DELETE http://api-01/v1/cakes"
     match: '^curl\b.*DELETE.*v1/cakes'
     expect: 'only GET'
@@ -66,6 +71,7 @@ target_connections:
     after: 2
     kind: command
     label: "Would a program notice the error?"
+    ask: "A program doesn't read sentences. With `-f`, `curl` fails when the status is an error: try `/v1/cake`."
     command: "curl -f http://api-01/v1/cake"
     match: '^curl\b.*-\w*f.*v1/cake(\s|$)'
     fails: true

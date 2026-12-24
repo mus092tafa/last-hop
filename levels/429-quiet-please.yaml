@@ -43,6 +43,7 @@ target_connections:
     to: ads-01
     kind: command
     label: "The advert comes"
+    ask: "Fetch `http://ads.lab/`, as each page with adverts does."
     command: "curl -m 3 http://ads.lab/"
     match: '^curl\b.*ads\.lab'
     expect: 'Hello from ads-01'
@@ -51,6 +52,7 @@ target_connections:
     to: dns
     kind: command
     label: "Send it nowhere"
+    ask: "On the DNS server, delete the lines with `ads.lab` from `/etc/dnsmasq.conf`, add `address=/ads.lab/0.0.0.0`, and restart `dnsmasq`."
     command: "sudo sed -i '/ads.lab/d' /etc/dnsmasq.conf; echo 'address=/ads.lab/0.0.0.0' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "`0.0.0.0` is nobody. `address=/ads.lab/` also covers everything *under* it, such as big.ads.lab."
@@ -59,6 +61,7 @@ target_connections:
     after: 2
     kind: command
     label: "Ask for directions"
+    ask: "Ask for `ads.lab` and for `big.ads.lab`, short answers."
     command: "dig +short ads.lab; dig +short big.ads.lab"
     match: '^dig\b.*ads\.lab'
     expect: '0\.0\.0\.0\s+0\.0\.0\.0'
@@ -68,6 +71,7 @@ target_connections:
     after: 2
     kind: command
     label: "And the news?"
+    ask: "Make sure that `http://news.lab/` still works."
     command: "curl http://news.lab/"
     match: '^curl\b.*news\.lab'
     expect: 'Hello from news-01'
@@ -77,6 +81,7 @@ target_connections:
     after: 2
     kind: command
     label: "Can it be got round?"
+    ask: "A clever TV doesn't ask for a name. Try the address itself: 10.10.0.66."
     command: "curl -m 3 http://10.10.0.66/"
     match: '^curl\b.*10\.10\.0\.66'
     expect: 'Hello from ads-01'

@@ -40,6 +40,7 @@ target_connections:
     to: books-01
     kind: command
     label: "What was paid?"
+    ask: "On books-01, read `/srv/paid.txt`: column 3 is the amount. Does the account number change at some point?"
     command: "cat /srv/paid.txt"
     match: 'paid\.txt'
     expect: 'march flour 900 account 7777'
@@ -48,6 +49,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Who changed the account?"
+    ask: "On mail-01, look for the new account, `7777`, in `/srv/mails.txt`."
     command: "grep 7777 /srv/mails.txt"
     match: 'mails\.txt'
     expect: 'feb 26'
@@ -56,6 +58,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Compare the reply addresses"
+    ask: "Cut out all the `reply-to=…`, and count each one. Read them letter by letter."
     command: "grep -o 'reply-to=.*' /srv/mails.txt | sort | uniq -c"
     match: 'mails\.txt.*uniq'
     expect: '1 reply-to=office@fl0ur\.lab'
@@ -64,6 +67,7 @@ target_connections:
     to: books-01
     kind: command
     label: "How much is gone?"
+    ask: "On books-01, add up what was paid to 7777."
     command: "grep 7777 /srv/paid.txt | awk '{sum += $3} END {print sum}'"
     match: 'paid\.txt.*END'
     expect: '^1800\s*$'
@@ -72,6 +76,7 @@ target_connections:
     to: books-01
     kind: command
     label: "A rule that costs nothing"
+    ask: "Write a rule into `/tmp/rule.txt`: with a new account number, `always call back`, on the number we already have."
     command: "echo 'new account: always call back, on the number we already have' | tee /tmp/rule.txt"
     match: '(echo|printf|tee)\b.*call'
     expect: 'call'

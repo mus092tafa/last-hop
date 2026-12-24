@@ -30,6 +30,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "Half full"
+    ask: "One customer takes 10 ms. With the machine 50 percent busy, the waiting time is 10 × 100 / (100 − 50)."
     command: "echo $((10 * 100 / (100 - 50))) ms"
     match: 'echo\b.*100\s*-\s*50'
     expect: '^20'
@@ -38,14 +39,16 @@ target_connections:
     to: plan-01
     kind: command
     label: "80 percent"
+    ask: "And at 80 percent?"
     command: "echo $((10 * 100 / (100 - 80))) ms"
     match: 'echo\b.*100\s*-\s*80'
     expect: '^50'
-    about: "50."
+    about: "50. From half full to 80 percent, and the wait is already two and a half times as long."
   - from: plan-01
     to: plan-01
     kind: command
     label: "90, and then 95"
+    ask: "At 90, and at 95?"
     command: "echo $((10 * 100 / (100 - 90))) and $((10 * 100 / (100 - 95))) ms"
     match: 'echo\b.*100\s*-\s*90.*100\s*-\s*95'
     expect: '^100 and 200'
@@ -54,6 +57,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "Which days are too full?"
+    ask: "On which days in `/srv/busy.txt` is it busier than 75 percent (column 2)?"
     command: "awk '$2 > 75 {print $1}' /srv/busy.txt"
     match: 'busy\.txt'
     expect: '^wed\s+thu\s+fri\s*$'
@@ -62,6 +66,7 @@ target_connections:
     to: plan-01
     kind: command
     label: "A second server on Friday"
+    ask: "A second server on Friday halves it to 47.5 percent. Work it out with whole numbers: 10 × 1000 / (1000 − 475)."
     command: "echo $((10 * 1000 / (1000 - 475))) ms"
     match: 'echo\b.*1000\s*-\s*475'
     expect: '^19'

@@ -48,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See the fault"
+    ask: "Fetch the page of web-01."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: '502'
@@ -56,6 +57,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Ask the accused"
+    ask: "Before you restart the database, ask it: from web-01, `SELECT 1` on db-01, as user `app`."
     command: "psql -h db-01 -U app -c \"SELECT 1\""
     match: '^psql\b.*db-01.*SELECT'
     expect: '1 row'
@@ -65,6 +67,7 @@ target_connections:
     after: 1
     kind: command
     label: "Ask the witness"
+    ask: "It's innocent. On web-01, read the last 2 lines of `/var/log/nginx/error.log`: who couldn't be reached?"
     command: "sudo tail -n 2 /var/log/nginx/error.log"
     match: '(tail|cat|grep|less)\b.*error\.log'
     expect: '10\.20\.0\.31'
@@ -73,15 +76,17 @@ target_connections:
     to: app-01
     kind: command
     label: "Look at the real one"
+    ask: "On app-01, look at the status of `nginx`."
     command: "systemctl status nginx"
     match: 'systemctl\s+(status|is-active)\s+nginx'
     fails: true
     go: ["ssh web-01","ssh app-01"]
-    about: "Not running."
+    about: "Not running. nginx had told you the truth, and the ticket was only a guess."
   - from: app-01
     to: app-01
     kind: command
     label: "Start it"
+    ask: "Start it."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh web-01","ssh app-01"]
@@ -91,6 +96,7 @@ target_connections:
     after: 5
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the page again."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from app-01'

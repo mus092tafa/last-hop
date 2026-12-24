@@ -42,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be a customer"
+    ask: "Fetch the page of web-01, as a customer would."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'Shop'
@@ -50,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be curious"
+    ask: "From visitor-01, fetch `/robots.txt`."
     command: "curl http://web-01/robots.txt"
     match: '^curl\b.*robots\.txt'
     expect: 'old-backup'
@@ -58,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try the handle"
+    ask: "It mentions `/old-backup/`. Try it from visitor-01."
     command: "curl http://web-01/old-backup/"
     match: '^curl\b.*old-backup'
     expect: '404'
@@ -66,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look into the jar"
+    ask: "On web-01, look for `/old-backup/` in `/var/log/nginx/access.log`."
     command: "grep '/old-backup/' /var/log/nginx/access.log"
     match: 'grep\b.*old-backup.*access\.log'
     expect: '10\.10\.0\.99'
@@ -74,6 +78,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Collect the addresses"
+    ask: "From those lines, take only the address (column 1), each once."
     command: "grep '/old-backup/' /var/log/nginx/access.log | awk '{print $1}' | sort | uniq"
     match: 'old-backup.*awk.*'
     expect: '^10\.10\.0\.99\s*$'
@@ -82,6 +87,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Close the door"
+    ask: "Drop everything from that address, 10.10.0.99."
     command: "sudo iptables -A INPUT -s 10.10.0.99 -j DROP"
     match: 'iptables\b.*INPUT.*10\.10\.0\.99.*(DROP|REJECT)'
     about: "Do it for a day and not for ever: addresses change their owners."
@@ -90,15 +96,17 @@ target_connections:
     after: 6
     kind: command
     label: "Try again"
+    ask: "Try the shop from visitor-01."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     fails: true
-    about: "Silence."
+    about: "Silence. The honeypot has done its job: whoever put a hand in it stays outside."
   - from: laptop
     to: web-01
     after: 6
     kind: command
     label: "Check on the customer"
+    ask: "And your laptop, the honest customer?"
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'Shop'

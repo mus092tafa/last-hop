@@ -40,6 +40,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Visit the site"
+    ask: "Fetch the page of lb-01."
     command: "curl http://lb-01/"
     match: '^curl\b.*lb-01'
     expect: 'Hello from web-01'
@@ -48,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Break it"
+    ask: "On web-01, stop `nginx`."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh lb-01","ssh web-01"]
@@ -56,6 +58,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "See what visitors would see"
+    ask: "What do visitors see now?"
     command: "curl http://lb-01/"
     match: '^curl\b.*lb-01'
     expect: '503'
@@ -64,6 +67,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Add the spare"
+    ask: "On lb-01, add one line at the end of `/etc/haproxy/haproxy.cfg`: the server `sorry-01`, 10.20.0.40:80, with `check` and `backup`."
     command: "echo \"  server sorry-01 10.20.0.40:80 check backup\" | sudo tee -a /etc/haproxy/haproxy.cfg"
     match: 'sorry-01.*backup'
     about: "`backup` means: only use this server when all the others are gone."
@@ -72,6 +76,7 @@ target_connections:
     after: 4
     kind: command
     label: "Use it"
+    ask: "Restart `haproxy`."
     command: "sudo systemctl restart haproxy"
     match: 'systemctl\s+re(start|load)\s+haproxy'
     about: "Read the settings again."
@@ -79,6 +84,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Meet the spare"
+    ask: "Visit again."
     command: "curl http://lb-01/"
     match: '^curl\b.*lb-01'
     expect: 'Hello from sorry-01'
@@ -87,6 +93,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Repair the main server"
+    ask: "On web-01, start `nginx`."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh lb-01","ssh web-01"]
@@ -96,6 +103,7 @@ target_connections:
     after: 7
     kind: command
     label: "See it come back"
+    ask: "Give the check 3 seconds, and visit once more."
     command: "sleep 3; curl http://lb-01/"
     match: 'curl\b.*lb-01'
     expect: 'Hello from web-01'

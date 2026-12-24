@@ -50,6 +50,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Calculate the drawer"
+    ask: "Three servers, customer 17: the remainder after dividing by 3 is the number of the drawer. Work it out."
     command: "echo $((17 % 3))"
     match: 'echo\b.*17\s*%\s*3'
     expect: '^2\b'
@@ -58,6 +59,7 @@ target_connections:
     to: cache-03
     kind: command
     label: "Put the basket there"
+    ask: "Drawer 2 is cache-03. Store `cake` there as `basket:17`."
     command: "redis-cli -h cache-03 set basket:17 cake"
     match: '^redis-cli\b.*cache-03.*set\s+basket:17'
     expect: 'OK'
@@ -66,6 +68,7 @@ target_connections:
     to: cache-03
     kind: command
     label: "Find it again"
+    ask: "Fetch it from there. You didn't have to search."
     command: "redis-cli -h cache-03 get basket:17"
     match: '^redis-cli\b.*cache-03.*get\s+basket:17'
     expect: 'cake'
@@ -74,6 +77,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Buy a fourth"
+    ask: "Now there are four servers. Where would customer 17 be?"
     command: "echo $((17 % 4))"
     match: 'echo\b.*17\s*%\s*4'
     expect: '^1\b'
@@ -82,6 +86,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Look there"
+    ask: "Drawer 1 is cache-02. Look for `basket:17` there."
     command: "redis-cli -h cache-02 get basket:17"
     match: '^redis-cli\b.*cache-02.*get\s+basket:17'
     expect: 'nil'
@@ -90,6 +95,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Read a better plan"
+    ask: "Read a better plan: `/srv/slots.txt`. A hundred small drawers, spread over the servers."
     command: "cat /srv/slots.txt"
     match: '(cat|less|grep)\b.*slots\.txt'
     expect: 'cache-01'
@@ -98,6 +104,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Move to slot 17"
+    ask: "17 belongs to the slots of cache-01. Store the basket there."
     command: "redis-cli -h cache-01 set basket:17 cake"
     match: '^redis-cli\b.*cache-01.*set\s+basket:17'
     expect: 'OK'
@@ -106,6 +113,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Plan the fourth server"
+    ask: "Change only *one* line for the fourth server: cache-01 keeps the slots 00-24, and 25-33 go to cache-04."
     command: "sudo sed -i 's/slots 00-33 cache-01/slots 00-24 cache-01\\nslots 25-33 cache-04/' /srv/slots.txt"
     match: '(sed|nano|vim?)\b.*slots\.txt'
     about: "Only slots 25 to 33 move, and everybody else stays where they are, customer 17 included. Redis Cluster does just this, with 16384 slots."

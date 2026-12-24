@@ -34,6 +34,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Look at both orders"
+    ask: "On log-01, look for `kim` in `/srv/orders.log`. What's the same in both orders, and what's different?"
     command: "grep kim /srv/orders.log"
     match: 'orders\.log'
     expect: '10\.10\.0\.31[\s\S]*10\.10\.0\.66'
@@ -42,6 +43,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Did .66 ever log in?"
+    ask: "Count how often 10.10.0.66 appears in `/srv/logins.log`, or say `never`."
     command: "grep -c 10.10.0.66 /srv/logins.log || echo never"
     match: 'logins\.log'
     expect: 'never'
@@ -50,6 +52,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Where was Kim?"
+    ask: "Where was Kim's computer, 10.10.0.31? Look in `/srv/wifi.log`."
     command: "grep 10.10.0.31 /srv/wifi.log"
     match: 'grep\b.*10\.10\.0\.31.*wifi\.log'
     expect: 'left[\s\S]*back'
@@ -58,6 +61,7 @@ target_connections:
     to: log-01
     kind: command
     label: "And what was .66 up to?"
+    ask: "And 10.10.0.66, in the same file?"
     command: "grep 10.10.0.66 /srv/wifi.log"
     match: 'grep\b.*10\.10\.0\.66.*wifi\.log'
     expect: 'without tls'
@@ -66,6 +70,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Close the case"
+    ask: "Write what to do into `/tmp/case.txt`: `end session s7 now`, use HTTPS only, and ask for the password again when the address changes."
     command: "printf '1 end session s7 now\\n2 https only, cookie with Secure\\n3 new address in the middle: ask for the password again\\n' | tee /tmp/case.txt"
     match: '(printf|echo|tee)\b.*session'
     expect: 'Secure'

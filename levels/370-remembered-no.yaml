@@ -37,6 +37,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask for the name"
+    ask: "Look up `new.lab` with `dig`. Read the `status`, not just the empty answer."
     command: "dig new.lab"
     match: '^dig\s+new\.lab'
     expect: 'NXDOMAIN'
@@ -45,6 +46,7 @@ target_connections:
     to: dns
     kind: command
     label: "Enter it"
+    ask: "On the DNS server, add the line `host-record=new.lab,10.10.0.40` to `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "echo 'host-record=new.lab,10.10.0.40' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "The one who's responsible knows it now."
@@ -53,14 +55,16 @@ target_connections:
     after: 2
     kind: command
     label: "Ask the source"
+    ask: "Ask the server 10.10.0.53 directly for `new.lab`."
     command: "dig +short new.lab @10.10.0.53"
     match: '^dig\b.*new\.lab'
     expect: '10\.10\.0\.40'
-    about: "There it is."
+    about: "There it is. A name that's fine at the source and wrong at your desk is stuck in a cache on the way."
   - from: desk-01
     to: desk-01
     kind: command
     label: "What does Kim’s helper remember?"
+    ask: "Kim's computer asks a helper that remembers answers. Read its memory in `/srv/cache.txt`."
     command: "cat /srv/cache.txt"
     match: 'cache\.txt'
     expect: 'does-not-exist'
@@ -69,6 +73,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Until when?"
+    ask: "The \"no\" was noted at 9 o'clock and is kept for 3600 seconds. Until what time will Kim hear it?"
     command: "echo until $((9 + 3600 / 3600)):00"
     match: 'echo\b.*3600\s*/\s*3600'
     expect: '10:00'

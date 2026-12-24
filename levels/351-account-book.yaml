@@ -32,6 +32,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "Only the result"
+    ask: "Read `/srv/points.txt`."
     command: "cat /srv/points.txt"
     match: 'points\.txt'
     expect: 'alex 40'
@@ -40,6 +41,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "The history"
+    ask: "Now the history: find Alex's lines in `/srv/book.txt`."
     command: "grep alex /srv/book.txt"
     match: 'book\.txt'
     expect: 'thu alex -50'
@@ -48,6 +50,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "Work it out"
+    ask: "Add up column 3 of these lines."
     command: "grep alex /srv/book.txt | awk '{sum += $3} END {print sum}'"
     match: 'book\.txt.*END'
     expect: '^40\s*$'
@@ -56,6 +59,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "How was it on Tuesday evening?"
+    ask: "What was the balance on Tuesday evening? Add up only `mon` and `tue`."
     command: "grep alex /srv/book.txt | grep -E '^(mon|tue)' | awk '{sum += $3} END {print sum}'"
     match: 'book\.txt.*mon.*END'
     expect: '^100\s*$'
@@ -64,6 +68,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "Thursday was a mistake"
+    ask: "Thursday was wrong. Don't delete anything: *add* the line `fri alex +50 correction of thursday`."
     command: "echo 'fri alex +50 correction of thursday' | sudo tee -a /srv/book.txt"
     match: '(echo|tee|printf)\b.*book\.txt'
     expect: '\+50'

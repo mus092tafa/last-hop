@@ -33,14 +33,16 @@ target_connections:
     to: vault-01
     kind: command
     label: "Which door is it?"
+    ask: "From gate-01, scan the ports 22, 2022 and 2222 of 10.20.0.40."
     command: "nmap -p 22,2022,2222 10.20.0.40"
     match: '^(nmap|nc)\b.*10\.20\.0\.40|^(nmap|nc)\b.*vault-01'
     expect: '2222'
-    about: "2222."
+    about: "2222. The gate can see it. You can't, and that's intended."
   - from: laptop
     to: vault-01
     kind: command
     label: "Call through the gate"
+    ask: "From your laptop, run `hostname` on 10.20.0.40, jumping over gate-01."
     command: "ssh -J gate-01 -p 2222 10.20.0.40 hostname"
     match: '^ssh\b.*(-J|ProxyJump).*(10\.20\.0\.40|vault-01)'
     expect: 'vault-01'
@@ -49,6 +51,7 @@ target_connections:
     to: vault-01
     kind: command
     label: "Read the letter"
+    ask: "Print `/srv/letter.txt` in the same way."
     command: "ssh -J gate-01 -p 2222 10.20.0.40 cat /srv/letter.txt"
     match: '^ssh\b.*letter\.txt'
     expect: 'Well done'
@@ -57,6 +60,7 @@ target_connections:
     to: vault-01
     kind: command
     label: "Bring it home"
+    ask: "Save it on your laptop as `/tmp/letter.txt`, and show it."
     command: "ssh -J gate-01 -p 2222 10.20.0.40 cat /srv/letter.txt > /tmp/letter.txt; cat /tmp/letter.txt"
     match: '^(ssh|scp)\b.*letter\.txt.*/tmp'
     expect: 'Well done'

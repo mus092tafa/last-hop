@@ -31,6 +31,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come as a customer"
+    ask: "Fetch the page the way customers do, without a port number. Wait at most 3 seconds."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     fails: true
@@ -39,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come as an insider"
+    ask: "Now ask for port 8080, where the program really listens."
     command: "curl -m 3 http://web-01:8080/"
     match: '^curl\b.*web-01:8080'
     expect: 'port 8080'
@@ -47,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Hire the porter"
+    ask: "On web-01, add a rule to the `nat` table, chain `PREROUTING`: TCP packets to port 80 are redirected to port 8080."
     command: "sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8080"
     match: 'iptables\b.*PREROUTING.*80.*REDIRECT.*8080'
     about: "Whoever knocks at 80 is led to 8080. PREROUTING happens right when a packet arrives, before Linux looks for a listening program."
@@ -54,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come as a customer again"
+    ask: "Fetch the page without a port number again."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'port 8080'
@@ -63,6 +67,7 @@ target_connections:
     after: 3
     kind: command
     label: "Look for the listener"
+    ask: "Who's listening on port 80 now? List the listening sockets on web-01, and look carefully."
     command: "ss -tln"
     match: '^(sudo\s+)?ss\b.*l'
     expect: '^(?![\s\S]*:80\s)[\s\S]*:8080'
@@ -71,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the porter"
+    ask: "Show the `PREROUTING` list of the `nat` table to find what `ss` can't see."
     command: "sudo iptables -t nat -L PREROUTING -n"
     match: 'iptables\b.*-t\s+nat.*-\w*[LS]'
     expect: 'REDIRECT.*8080'
@@ -79,6 +85,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try it from the inside"
+    ask: "Fetch `http://localhost/` *on* web-01. Do packets from inside pass the porter?"
     command: "curl -m 3 http://localhost/"
     match: '^curl\b.*(localhost|127\.0\.0\.1)/?(\s|$)'
     fails: true

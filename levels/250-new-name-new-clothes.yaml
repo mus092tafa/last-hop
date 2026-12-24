@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How long is the design kept?"
+    ask: "Fetch `/style.css` from web-01 with headers. For how long may browsers keep it?"
     command: "curl -i http://web-01/style.css"
     match: '^curl\b.*-\w*[iI].*style\.css'
     expect: 'max-age=31536000'
@@ -44,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Change the design the old way"
+    ask: "Write `color: green` into `/var/www/shop/style.css`. Who will see that today?"
     command: "echo 'color: green' | sudo tee /var/www/shop/style.css"
     match: '(tee|sed|nano|vim?)\b.*style\.css'
     about: "Online, but whoever was here last week will see blue for another 51 weeks."
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Do it the clever way"
+    ask: "Copy the file to `/var/www/shop/style.v2.css`, and make `/var/www/shop/index.html` point to the new name."
     command: "sudo cp /var/www/shop/style.css /var/www/shop/style.v2.css; sudo sed -i 's/style.css/style.v2.css/' /var/www/shop/index.html"
     match: 'style\.v2\.css'
     about: "A new *name*. No browser has ever seen it, so it must fetch it. And the old one may stay in the cache as long as it likes."
@@ -59,6 +62,7 @@ target_connections:
     after: 3
     kind: command
     label: "Look at the page"
+    ask: "Fetch the start page: which file does it ask for now?"
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'style\.v2\.css'
@@ -68,6 +72,7 @@ target_connections:
     after: 3
     kind: command
     label: "Fetch the new clothes"
+    ask: "Fetch `/style.v2.css` with headers."
     command: "curl -i http://web-01/style.v2.css"
     match: '^curl\b.*style\.v2\.css'
     expect: 'max-age=31536000[\s\S]*green'
@@ -76,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make the name from the content"
+    ask: "Nobody likes counting versions. Take the first 8 characters of the file's `sha256sum`: a name that changes with the content."
     command: "sha256sum /var/www/shop/style.v2.css | cut -c 1-8"
     match: 'sha256sum\b.*style'
     expect: '^[0-9a-f]{8}\s*$'

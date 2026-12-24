@@ -52,6 +52,7 @@ target_connections:
     to: old-01
     kind: command
     label: "Fetch the settings from the old house"
+    ask: "Copy `/etc/nginx/conf.d/site.conf` from old-01 to your `/tmp/`."
     command: "scp old-01:/etc/nginx/conf.d/site.conf /tmp/"
     match: '^scp\b.*old-01:.*site\.conf'
     about: "Copy, and not move. The old one keeps on running."
@@ -59,6 +60,7 @@ target_connections:
     to: new-01
     kind: command
     label: "Take them to the new one"
+    ask: "Copy it on to new-01, into `/tmp/`."
     command: "scp /tmp/site.conf new-01:/tmp/"
     match: '^scp\b.*site\.conf\s+(\w+@)?new-01:'
     about: "First to /tmp, since only root may write to /etc."
@@ -66,6 +68,7 @@ target_connections:
     to: new-01
     kind: command
     label: "Put them in place, and start"
+    ask: "On new-01, put it in its place, change `by old` to `by new`, test, and start `nginx`."
     command: "sudo cp /tmp/site.conf /etc/nginx/conf.d/site.conf; sudo sed -i 's/by old/by new/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "(\"by new\", so that we can tell them apart.) Nobody knows about it yet."
@@ -73,6 +76,7 @@ target_connections:
     to: new-01
     kind: command
     label: "Test it before the customers do"
+    ask: "Visit 10.10.0.22 directly, but ask for `shop.lab` (the header `Host`)."
     command: "curl -H 'Host: shop.lab' http://10.10.0.22/"
     match: '^curl\b.*10\.10\.0\.22'
     expect: 'by new'
@@ -81,6 +85,7 @@ target_connections:
     to: dns
     kind: command
     label: "Turn the signpost"
+    ask: "On the DNS server, let `shop.lab` point to 10.10.0.22, and restart `dnsmasq`."
     command: "sudo sed -i 's/shop.lab,10.10.0.21/shop.lab,10.10.0.22/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "*Now*, and not earlier."
@@ -89,14 +94,16 @@ target_connections:
     after: 5
     kind: command
     label: "Be a customer"
+    ask: "Open `http://shop.lab/`."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'by new'
-    about: "By new."
+    about: "By new. For customers, nothing has happened at all, and that's the masterpiece."
   - from: old-01
     to: old-01
     kind: command
     label: "Who’s still knocking at the old one?"
+    ask: "On old-01, count the lines of `/var/log/nginx/access.log`."
     command: "wc -l /var/log/nginx/access.log"
     match: 'access\.log'
     about: "Some people still have the old address in their notes for a few hours. Only when *nobody* comes any more may you go on."
@@ -105,6 +112,7 @@ target_connections:
     after: 7
     kind: command
     label: "Put out the light"
+    ask: "When nobody comes any more, stop `nginx` on old-01."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     about: "Copy, test, turn, wait, switch off. Nobody noticed. That's what a masterpiece looks like: like nothing at all."

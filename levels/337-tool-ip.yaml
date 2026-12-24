@@ -32,6 +32,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Who am I?"
+    ask: "`ip` followed by `addr` shows your addresses. Find yours on `eth0`."
     command: "ip addr"
     match: '^ip\s+(a|addr|address)\s*(show)?\s*$'
     expect: 'inet 10\.10\.0\.10/24'
@@ -40,6 +41,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Which ways do I know?"
+    ask: "`ip route` shows the ways you know. Which networks are in it?"
     command: "ip route"
     match: '^ip\s+r(oute)?\s*(show)?\s*$'
     expect: '10\.10\.0\.0/24 dev'
@@ -48,6 +50,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Add a way"
+    ask: "Add a way: the network `10.20.0.0/24` is reached `via` 10.10.0.20."
     command: "sudo ip route add 10.20.0.0/24 via 10.10.0.20"
     match: 'ip\s+route\s+(add|replace)\s+10\.20\.0\.0/24\s+via\s+10\.10\.0\.20'
     about: "Read it aloud: \"To 10.20.0.0/24, by way of 10.10.0.20.\""
@@ -56,6 +59,7 @@ target_connections:
     after: 3
     kind: command
     label: "Which way would this packet take?"
+    ask: "`ip route get` answers for one single address. Ask it about 10.20.0.30."
     command: "ip route get 10.20.0.30"
     match: '^ip\s+route\s+get\s+10\.20\.0\.30'
     expect: 'via 10\.10\.0\.20'
@@ -65,15 +69,17 @@ target_connections:
     after: 3
     kind: command
     label: "Try it"
+    ask: "Send one ping to 10.20.0.30."
     command: "ping -c 1 10.20.0.30"
     match: '^ping\b.*10\.20\.0\.30'
     expect: '1 received'
-    about: "It works."
+    about: "It works. One missing line in a routing table looks exactly like a broken cable."
   - from: laptop
     to: laptop
     after: 5
     kind: command
     label: "Whom have I met?"
+    ask: "`ip neigh` lists the neighbours you've spoken to, with their hardware addresses."
     command: "ip neigh"
     match: '^ip\s+n(eigh)?'
     expect: '10\.10\.0\.20'
@@ -83,6 +89,7 @@ target_connections:
     after: 6
     kind: command
     label: "Take the way out again"
+    ask: "Remove the way to `10.20.0.0/24` again: `del` instead of `add`."
     command: "sudo ip route del 10.20.0.0/24"
     match: 'ip\s+route\s+del\s+10\.20\.0\.0/24'
     about: "`add`, `del`, `replace`. All of this is gone after a restart. That's good for trying things out, and a trap for everything else."

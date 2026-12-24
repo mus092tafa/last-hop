@@ -47,14 +47,16 @@ target_connections:
     to: front-01
     kind: command
     label: "A small picture"
+    ask: "Send the word `small` as data (`-d`) to front-01."
     command: "curl -d small http://front-01/"
     match: '^curl\b.*-d.*front-01'
     expect: 'Thank you'
-    about: "Thank you."
+    about: "It got through both servers: the reception and the app."
   - from: laptop
     to: laptop
     kind: command
     label: "Make a large one"
+    ask: "Make a text of 2000 characters in `/tmp/big.txt`, for example with `printf` and lots of zeros. Count its bytes."
     command: "printf '%02000d' 7 > /tmp/big.txt; wc -c /tmp/big.txt"
     match: 'big\.txt'
     expect: '^2000'
@@ -63,14 +65,16 @@ target_connections:
     to: front-01
     kind: command
     label: "And send it"
+    ask: "Send the file (`-d @file`), and show the headers."
     command: "curl -i -d @/tmp/big.txt http://front-01/"
     match: '^curl\b.*big\.txt.*front-01'
     expect: '413'
-    about: "413."
+    about: "413, and at once. The server read the size in the header and didn't even wait for the rest."
   - from: front-01
     to: front-01
     kind: command
     label: "Did the app ever see it?"
+    ask: "Which of the two servers refused? On front-01, look for `client_max` in the settings."
     command: "grep client_max /etc/nginx/conf.d/site.conf"
     match: 'client_max.*site\.conf|(cat|less)\b.*site\.conf'
     expect: 'client_max_body_size 1k'
@@ -79,6 +83,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Widen it, but not endlessly"
+    ask: "Raise the limit from `1k` to `1m`. Test and reload."
     command: "sudo sed -i 's/client_max_body_size 1k/client_max_body_size 1m/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The same size as behind it. Without any limit, a single visitor could fill up your disk."
@@ -87,6 +92,7 @@ target_connections:
     after: 5
     kind: command
     label: "Close the ticket"
+    ask: "Send the large file again."
     command: "curl -d @/tmp/big.txt http://front-01/"
     match: '^curl\b.*big\.txt.*front-01'
     expect: 'Thank you for the picture'

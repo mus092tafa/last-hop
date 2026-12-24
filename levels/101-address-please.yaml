@@ -51,6 +51,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Watch one device arrive"
+    ask: "Follow the device whose address ends in `00:00:01` through `/srv/dhcp.log`. Four lines, four steps."
     command: "grep 00:00:01 /srv/dhcp.log"
     match: 'grep\b.*00:00:01.*dhcp\.log'
     expect: 'DISCOVER[\s\S]*OFFER[\s\S]*REQUEST[\s\S]*ACK'
@@ -59,6 +60,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "See who got an address"
+    ask: "Which devices really got an address? Filter the log for `ACK`."
     command: "grep ACK /srv/dhcp.log"
     match: 'grep\b.*ACK.*dhcp\.log'
     expect: 'alex-phone'
@@ -67,6 +69,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look for Sam"
+    ask: "Sam's device ends in `00:00:09`. How far did it get?"
     command: "grep 00:00:09 /srv/dhcp.log"
     match: 'grep\b.*00:00:09.*dhcp\.log'
     expect: 'no address available'
@@ -75,6 +78,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Read the settings"
+    ask: "The server's settings are in `/srv/dhcp.conf`. Look at the range: how many addresses can it give away?"
     command: "cat /srv/dhcp.conf"
     match: '(cat|less|grep|head)\b.*dhcp\.conf'
     expect: 'dhcp-range=10\.10\.0\.100,10\.10\.0\.103,24h'
@@ -83,6 +87,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Make room"
+    ask: "Edit `/srv/dhcp.conf`: let the range end at `10.10.0.199`, and lend addresses for `8h` instead of `24h`."
     command: "sudo sed -i 's/10.10.0.103,24h/10.10.0.199,8h/' /srv/dhcp.conf"
     match: '(sed|nano|vim?)\b.*dhcp\.conf'
     about: "A hundred addresses, each for one working day. Keep the range away from servers: their addresses must never be given to a phone."
@@ -90,6 +95,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Check the new range"
+    ask: "Look at the `range` line again to make sure the change is there."
     command: "grep range /srv/dhcp.conf"
     match: '(cat|less|grep|head)\b.*dhcp\.conf'
     expect: '10\.10\.0\.199,8h'
@@ -98,6 +104,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look at your own address"
+    ask: "Your laptop has an address too. Show it."
     command: "ip addr"
     match: '^ip\s+a'
     expect: '10\.10\.0\.10/24'

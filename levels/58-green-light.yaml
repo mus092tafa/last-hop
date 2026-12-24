@@ -53,6 +53,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Ask like the monitoring"
+    ask: "Fetch `/health` from shop-01."
     command: "curl http://shop-01/health"
     match: '^curl\b.*shop-01/health'
     expect: '^OK'
@@ -61,6 +62,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Ask like a customer"
+    ask: "Now the page that customers see, with headers."
     command: "curl -i http://shop-01/"
     match: '^curl\b.*shop-01/(\s|$)'
     expect: '\b502\b'
@@ -69,6 +71,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "See why the light is green"
+    ask: "On shop-01, look for `health` in `/etc/nginx/conf.d/site.conf`. What does it really check?"
     command: "grep health /etc/nginx/conf.d/site.conf"
     match: 'site\.conf'
     expect: 'return 200'
@@ -77,6 +80,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Ask a better question"
+    ask: "Add a `location = /ready` that asks the stock service, 10.20.0.31:3000, and waits 2 seconds at most."
     command: "sudo sed -i 's#location = /health .*#& location = /ready { proxy_connect_timeout 2s; proxy_pass http://10.20.0.31:3000; }#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "Add a second page, `/ready`, that asks stock-01 as well. *Alive* means: don't restart me. *Ready* means: send me customers. Keep both."
@@ -85,13 +89,15 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "There are now two questions: \"are you alive?\" (`/health`) and \"can you work?\" (`/ready`)."
   - from: laptop
     to: shop-01
     kind: command
     label: "Look at the honest light"
+    ask: "Get only the status code of `/ready`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://shop-01/ready"
     match: '^curl\b.*shop-01/ready'
     expect: '502'
@@ -100,6 +106,7 @@ target_connections:
     to: stock-01
     kind: command
     label: "Repair the stock service"
+    ask: "Start `nginx` on stock-01."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh shop-01","ssh stock-01"]
@@ -108,6 +115,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "See it turn green"
+    ask: "Fetch `/ready`."
     command: "curl http://shop-01/ready"
     match: '^curl\b.*shop-01/ready'
     expect: 'stock ready'
@@ -116,6 +124,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Shop"
+    ask: "And the shop itself."
     command: "curl http://shop-01/"
     match: '^curl\b.*shop-01/(\s|$)'
     expect: '120 items'

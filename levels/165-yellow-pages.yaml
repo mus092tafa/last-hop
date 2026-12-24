@@ -43,6 +43,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look into the yellow pages"
+    ask: "Services have their own records: type `SRV`, with a name like `_chat._tcp.lab`. Ask for it."
     command: "dig +short SRV _chat._tcp.lab"
     match: '^dig\b.*_chat\._tcp\.lab'
     expect: '^\s*$'
@@ -51,6 +52,7 @@ target_connections:
     to: dns
     kind: command
     label: "Add an entry"
+    ask: "On the DNS server, add `srv-host=_chat._tcp.lab,chat-01.lab,5222,10` to `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "echo 'srv-host=_chat._tcp.lab,chat-01.lab,5222,10' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "\"Chat, over TCP: at chat-01.lab, port 5222, priority 10.\""
@@ -59,6 +61,7 @@ target_connections:
     after: 2
     kind: command
     label: "Look again"
+    ask: "Ask for the `SRV` record again: priority, weight, port, machine."
     command: "dig +short SRV _chat._tcp.lab"
     match: '^dig\b.*SRV.*_chat\._tcp\.lab'
     expect: '10 0 5222 chat-01\.lab'
@@ -67,6 +70,7 @@ target_connections:
     to: chat-01
     kind: command
     label: "Go where it says"
+    ask: "Knock on the port it gave you, on chat-01."
     command: "nc -zv chat-01 5222"
     match: '^nc\b.*chat-01\S*\s+5222'
     expect: 'succeeded|open'
@@ -76,6 +80,7 @@ target_connections:
     after: 3
     kind: command
     label: "Add a spare"
+    ask: "Add chat-02.lab, port 5223, as a second line. A higher number at the end (20) means \"only if the first one fails\". Restart `dnsmasq`."
     command: "echo 'srv-host=_chat._tcp.lab,chat-02.lab,5223,20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "Another machine, another port, priority 20. As with mail: the lower number comes first."
@@ -84,6 +89,7 @@ target_connections:
     after: 5
     kind: command
     label: "Read both"
+    ask: "Read the records once more: now there are two."
     command: "dig +short SRV _chat._tcp.lab"
     match: '^dig\b.*SRV.*_chat\._tcp\.lab'
     expect: '(?=[\s\S]*10 0 5222 chat-01)[\s\S]*20 0 5223 chat-02'

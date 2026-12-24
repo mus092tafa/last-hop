@@ -31,6 +31,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look at the queue"
+    ask: "Read `/srv/queue.txt`: who's waiting, and in which order?"
     command: "cat /srv/queue.txt"
     match: '^(cat|less)\b.*queue\.txt'
     expect: '4 voice 200'
@@ -39,6 +40,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "How long does the voice wait?"
+    ask: "In front of the voice packet there are 3 boxes of 1500 bytes. The line moves 100 bytes per ms."
     command: "echo $((3 * 1500 / 100)) ms"
     match: 'echo\b.*3\s*\*\s*1500\s*/\s*100'
     expect: '^45'
@@ -47,6 +49,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Voice first"
+    ask: "Print the queue in a better order: first the `voice` lines, then all the others."
     command: "grep voice /srv/queue.txt; grep -v voice /srv/queue.txt"
     match: 'grep\s+voice\b.*queue\.txt.*-v'
     expect: '^4 voice 200\s+6 voice 200\s+1 backup'
@@ -55,6 +58,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "What does the backup lose?"
+    ask: "The backup now waits for 2 voice packets of 200 bytes each. How long is that at 100 bytes per ms?"
     command: "echo $((2 * 200 / 100)) ms later"
     match: 'echo\b.*2\s*\*\s*200\s*/\s*100'
     expect: '^4'
@@ -63,6 +67,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "And if everybody shouts \"ambulance\"?"
+    ask: "If everything is urgent, nothing is. Write a limit into `/tmp/limit.txt`: at most `20 percent` of the line."
     command: "echo 'at most 20 percent of the line may be urgent' | tee /tmp/limit.txt"
     match: '(echo|printf|tee)\b.*urgent'
     expect: '20'

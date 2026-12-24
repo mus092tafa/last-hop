@@ -24,6 +24,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "Alex signs"
+    ask: "Sign the text `pay=100 to=kim` with HMAC: `openssl dgst -sha256 -hmac`, and the secret `alex-secret`."
     command: "printf 'pay=100 to=kim' | openssl dgst -sha256 -hmac alex-secret"
     match: 'openssl\s+dgst.*-hmac'
     expect: '[0-9a-f]{64}'
@@ -32,6 +33,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "The thief sends a copy"
+    ask: "The thief sends exactly the same letter again. Make the signature twice. Is there any difference between them?"
     command: "printf 'pay=100 to=kim' | openssl dgst -sha256 -hmac alex-secret; printf 'pay=100 to=kim' | openssl dgst -sha256 -hmac alex-secret | wc -l"
     match: 'openssl\s+dgst.*-hmac.*openssl\s+dgst'
     expect: '[0-9a-f]{64}[\s\S]*1'
@@ -40,6 +42,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "Give each letter a number"
+    ask: "Give each letter a number of its own: add ` nr=7781` to the text, and sign it again."
     command: "printf 'pay=100 to=kim nr=7781' | openssl dgst -sha256 -hmac alex-secret"
     match: 'nr=7781.*-hmac'
     expect: '[0-9a-f]{64}'
@@ -48,6 +51,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "The bank writes it down"
+    ask: "The bank remembers used numbers. In Redis, set `nr:7781` to `used`, only if it's new (`nx`), for 300 seconds."
     command: "redis-cli set nr:7781 used nx ex 300"
     match: 'redis-cli\b.*set\s+nr:7781\b.*nx'
     expect: 'OK'
@@ -57,6 +61,7 @@ target_connections:
     after: 4
     kind: command
     label: "And the copy arrives"
+    ask: "Now the copy arrives, with the same number. Send the same Redis command again."
     command: "redis-cli set nr:7781 used nx ex 300"
     match: 'redis-cli\b.*set\s+nr:7781\b.*nx'
     expect: '^\s*(\(nil\))?\s*$'
@@ -65,6 +70,7 @@ target_connections:
     to: bank-01
     kind: command
     label: "Must it be remembered for ever?"
+    ask: "Remembering every number for ever costs space. Write into `/tmp/rule.txt`: `letters older than 300 seconds are refused`."
     command: "echo 'letters older than 300 seconds are refused' | tee /tmp/rule.txt"
     match: '(echo|printf|tee)\b.*(older|300)'
     expect: '300'

@@ -50,6 +50,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Try it"
+    ask: "Fetch `/office` from front-01, with headers."
     command: "curl -i http://front-01/office"
     match: '^curl\b.*front-01/office'
     expect: '403'
@@ -59,6 +60,7 @@ target_connections:
     after: 1
     kind: command
     label: "Who does the app think you are?"
+    ask: "On app-01, read the last line of `/var/log/nginx/access.log`. Whose address is in there?"
     command: "tail -n 1 /var/log/nginx/access.log"
     match: 'access\.log'
     expect: '^10\.20\.0\.20'
@@ -68,6 +70,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Check where the visitor is known"
+    ask: "Check where the visitor is still known. On front-01, add a `location /office` that allows 10.10.0.10, denies all others, and passes on to 10.20.0.31. Test and reload."
     command: "sudo sed -i 's#location / {#location /office { allow 10.10.0.10; deny all; proxy_pass http://10.20.0.31; }\\n    &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The reception still sees the real address. So the check belongs *here*."
@@ -75,6 +78,7 @@ target_connections:
     to: app-01
     kind: command
     label: "And the app trusts only the reception"
+    ask: "app-01 should trust the reception, 10.20.0.20, and no longer the laptop. Test and reload."
     command: "sudo sed -i 's/allow 10.10.0.10;/allow 10.20.0.20;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh app-01"]
@@ -84,6 +88,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Fetch `/office` again."
     command: "curl http://front-01/office"
     match: '^curl\b.*front-01/office'
     expect: 'the plans'

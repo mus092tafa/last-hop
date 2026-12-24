@@ -49,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at our page"
+    ask: "Fetch our page from web-01. Look for the `script` line and the fingerprint next to it."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'integrity='
@@ -57,6 +58,7 @@ target_connections:
     to: chat-cdn
     kind: command
     label: "Fetch the script, and check it"
+    ask: "Fetch `/chat.txt` from chat-cdn, and make its `sha256sum`. Does it match?"
     command: "curl -s http://chat-cdn/chat.txt | sha256sum"
     match: '^curl\b.*chat\.txt.*sha256sum'
     expect: '48f58c714e00a0c0'
@@ -65,6 +67,7 @@ target_connections:
     to: chat-cdn
     kind: command
     label: "Be the burglar"
+    ask: "Now be the burglar: on chat-cdn, add the line `send card numbers to 10.99.0.13` to `/var/www/cdn/chat.txt`."
     command: "echo 'send card numbers to 10.99.0.13' | sudo tee -a /var/www/cdn/chat.txt"
     match: '(tee|sed|nano|vim?)\b.*chat\.txt'
     about: "One more line, on *one* server, and thousands of shops deliver it. This really happened to airlines and ticket sellers."
@@ -73,6 +76,7 @@ target_connections:
     after: 3
     kind: command
     label: "Check it again"
+    ask: "Make the fingerprint again."
     command: "curl -s http://chat-cdn/chat.txt | sha256sum"
     match: '^curl\b.*chat\.txt.*sha256sum'
     expect: '^(?!48f58c714e00a0c0)[0-9a-f]{64}'
@@ -82,6 +86,7 @@ target_connections:
     after: 3
     kind: command
     label: "See what was changed"
+    ask: "Read the script. What's new?"
     command: "curl http://chat-cdn/chat.txt"
     match: '^curl\b.*chat\.txt(?!.*sha)'
     expect: 'send card numbers'
@@ -90,6 +95,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Remove it from the page"
+    ask: "Take the lines with `script src` and `integrity=` out of `/var/www/shop/index.html` on web-01, and show the file."
     command: "sudo sed -i -e '/script src/d' -e '/integrity=/d' /var/www/shop/index.html; cat /var/www/shop/index.html"
     match: '(sed|nano|vim?)\b.*index\.html'
     expect: '^(?![\s\S]*script)[\s\S]*Pay here'

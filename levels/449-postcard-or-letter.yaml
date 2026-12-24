@@ -1,0 +1,110 @@
+id: 449-postcard-or-letter
+title: "Postcard or letter?"
+topic: "STARTTLS, downgrade attacks, MTA-STS"
+skills: [tls, dns, packets]
+proves: "Explains how mail encryption can be stripped off, and what prevents it"
+brief: >
+  Mail servers begin their conversations in plain text, and then agree to whisper: "I can encrypt. You too?" The question itself isn't encrypted. What if somebody in the middle coughs at that very moment?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: dns
+    kind: dns
+    user: dev
+    networks: { office: 10.10.0.53 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: dnsmasq, port: 53, transport: udp }
+      - { name: dnsmasq, port: 53 }
+  - id: tap-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/monday.txt: |
+        server: 220 mail.shop.lab
+        client: EHLO office.lab
+        server: 250-mail.shop.lab
+        server: 250-STARTTLS
+        server: 250 SIZE 10240000
+        client: STARTTLS
+        server: 220 ready, go ahead
+        (only noise from here on)
+      /srv/tuesday.txt: |
+        server: 220 mail.shop.lab
+        client: EHLO office.lab
+        server: 250-mail.shop.lab
+        server: 250-XXXXXXXX
+        server: 250 SIZE 10240000
+        client: MAIL FROM:<kim@office.lab>
+        client: RCPT TO:<boss@shop.lab>
+        client: Subject: my new salary
+
+dns_records:
+  mail.shop.lab: 10.10.0.25
+dns_extra:
+  - { name: _mta-sts.shop.lab, type: TXT, value: "v=STSv1; id=20260312" }
+  - { name: _smtp._tls.shop.lab, type: TXT, value: "v=TLSRPTv1; rua=mailto:tls@shop.lab" }
+
+target_connections:
+  - from: tap-01
+    to: tap-01
+    kind: command
+    label: "Listen on Monday"
+    ask: "tap-01 sits on the line between two mail servers. Read what it heard on Monday, in `/srv/monday.txt`."
+    command: "cat /srv/monday.txt"
+    match: 'monday\.txt'
+    expect: 'STARTTLS'
+    about: "The server lists what it can do. `STARTTLS` is among it, the client says yes, and from then on you hear only noise."
+  - from: tap-01
+    to: tap-01
+    kind: command
+    label: "What could you read?"
+    ask: "Count the lines with `Subject` in Monday's recording."
+    command: "grep -c Subject /srv/monday.txt"
+    match: 'grep\b.*Subject.*monday'
+    expect: '^0'
+    fails: true
+    about: "0. A letter in an envelope."
+  - from: tap-01
+    to: tap-01
+    kind: command
+    label: "Listen on Tuesday"
+    ask: "Look for the `Subject` in Tuesday's recording."
+    command: "grep Subject /srv/tuesday.txt"
+    match: 'grep\b.*Subject.*tuesday'
+    expect: 'my new salary'
+    about: "A postcard. The same two servers, the same settings. What happened?"
+  - from: tap-01
+    to: tap-01
+    kind: command
+    label: "Compare the two days"
+    ask: "Let `diff` compare the two files."
+    command: "diff /srv/monday.txt /srv/tuesday.txt"
+    match: '^diff\b'
+    expect: '250-XXXXXXXX'
+    fails: true
+    about: "One line was overwritten: `250-XXXXXXXX`. Somebody in the middle hid the offer. The client thought: \"What a pity, it can't encrypt\", and sent everything openly. This has really been seen, on whole countries' networks."
+  - from: laptop
+    to: dns
+    kind: command
+    label: "A promise that nobody can cough over"
+    ask: "The shop publishes a promise in the DNS. From the laptop, ask for the `TXT` record of `_mta-sts.shop.lab`."
+    command: "dig +short TXT _mta-sts.shop.lab"
+    match: '^dig\b.*_mta-sts'
+    expect: 'STSv1'
+    about: "This record says: \"We have rules for mail. Read them on our HTTPS site.\""
+  - from: laptop
+    to: dns
+    kind: command
+    label: "And if it breaks?"
+    ask: "One more `TXT` record: `_smtp._tls.shop.lab`."
+    command: "dig +short TXT _smtp._tls.shop.lab"
+    match: '^dig\b.*_smtp\._tls'
+    expect: 'TLSRPTv1'
+    about: "The rules say: \"Always encrypt with us, or don't deliver at all.\" And this record says where to complain when it doesn't work. A *may* can be coughed away. A *must* can't."

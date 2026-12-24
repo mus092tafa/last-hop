@@ -37,13 +37,15 @@ target_connections:
     to: db-01
     kind: command
     label: "Put one cake on the shelf"
+    ask: "On db-01, create a table `stock` with `name` and `pieces`, and put one `cake` in it."
     command: "psql -h db-01 -U app -c \"CREATE TABLE stock (name text, pieces int); INSERT INTO stock VALUES ('cake', 1)\""
     match: '^psql\b.*stock.*cake'
-    about: "A tiny shop."
+    about: "A tiny shop with a single cake. That's enough to make the mistake."
   - from: app-01
     to: db-01
     kind: command
     label: "app-01 looks"
+    ask: "You're app-01. How many pieces of `cake` are there?"
     command: "psql -h db-01 -U app -c \"SELECT pieces FROM stock WHERE name = 'cake'\""
     match: '^psql\b.*SELECT.*stock'
     expect: '\b1\b'
@@ -52,6 +54,7 @@ target_connections:
     to: db-01
     kind: command
     label: "app-02 looks, too"
+    ask: "You're app-02, a blink later. Look as well."
     command: "psql -h db-01 -U app -c \"SELECT pieces FROM stock WHERE name = 'cake'\""
     match: '^psql\b.*SELECT.*stock'
     expect: '\b1\b'
@@ -60,6 +63,7 @@ target_connections:
     to: db-01
     kind: command
     label: "app-01 sells"
+    ask: "app-01 sells: lower `pieces` by 1."
     command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake'\""
     match: '^psql\b.*UPDATE\s+stock'
     expect: 'UPDATE 1'
@@ -68,6 +72,7 @@ target_connections:
     to: db-01
     kind: command
     label: "app-02 sells"
+    ask: "app-02 does the same, because it saw a cake. Then look at the shelf."
     command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake'; SELECT pieces FROM stock\""
     match: '^psql\b.*UPDATE\s+stock'
     expect: '-1'
@@ -77,6 +82,7 @@ target_connections:
     after: 5
     kind: command
     label: "Bake one more"
+    ask: "Bake one: set `pieces` back to 1."
     command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = 1 WHERE name = 'cake'\""
     match: '^psql\b.*pieces = 1'
     expect: 'UPDATE 1'
@@ -86,6 +92,7 @@ target_connections:
     after: 6
     kind: command
     label: "Look and sell in one step"
+    ask: "Now sell only if there's something: lower it by 1 where it's a cake *and* `pieces > 0`."
     command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake' AND pieces > 0\""
     match: '^psql\b.*UPDATE.*pieces\s*>\s*0'
     expect: 'UPDATE 1'
@@ -95,6 +102,7 @@ target_connections:
     after: 7
     kind: command
     label: "Come too late"
+    ask: "From app-02, send exactly the same command. What does the database say?"
     command: "psql -h db-01 -U app -c \"UPDATE stock SET pieces = pieces - 1 WHERE name = 'cake' AND pieces > 0\""
     match: '^psql\b.*UPDATE.*pieces\s*>\s*0'
     expect: 'UPDATE 0'

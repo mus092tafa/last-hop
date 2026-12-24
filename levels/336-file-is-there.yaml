@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "This one works"
+    ask: "Fetch `/menu.txt` from web-01."
     command: "curl http://web-01/menu.txt"
     match: '^curl\b.*menu\.txt'
     expect: 'plum cake'
@@ -44,22 +45,25 @@ target_connections:
     to: web-01
     kind: command
     label: "This one doesn’t"
+    ask: "Now the one from the ticket: `/cards/birthday.txt`."
     command: "curl http://web-01/cards/birthday.txt"
     match: '^curl\b.*birthday'
     expect: '404'
-    about: "404."
+    about: "404. nginx looked for the file, and didn't find it *where it was looking*."
   - from: web-01
     to: web-01
     kind: command
     label: "Is it really there?"
+    ask: "On web-01, print `/var/www/shop/cards/birthday.txt`."
     command: "cat /var/www/shop/cards/birthday.txt"
     match: '(cat|ls)\b.*cards'
     expect: 'birthday'
-    about: "Yes."
+    about: "Yes. So the file's fine, and the address is fine. Only the translation between them can be wrong."
   - from: web-01
     to: web-01
     kind: command
     label: "Where is nginx looking?"
+    ask: "Look for `root` in `/etc/nginx/conf.d/site.conf`. nginx adds the *whole* address to it."
     command: "grep root /etc/nginx/conf.d/site.conf"
     match: '(grep|cat|less)\b.*site\.conf'
     expect: 'root /var/www/shop/cards;'
@@ -68,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Correct the root"
+    ask: "So `cards` is in there twice. Correct the `root`, test, and reload."
     command: "sudo sed -i 's#root /var/www/shop/cards;#root /var/www/shop;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Now /var/www/shop + /cards/birthday.txt. (The error log always gives the full path it tried. That would have been the shortcut.)"
@@ -76,7 +81,8 @@ target_connections:
     after: 5
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the card again."
     command: "curl http://web-01/cards/birthday.txt"
     match: '^curl\b.*birthday'
     expect: 'Happy birthday'
-    about: "Happy birthday!"
+    about: "Happy birthday! With `root`, nginx adds the whole address. With `alias`, it would replace the first part."

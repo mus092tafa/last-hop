@@ -34,6 +34,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Find the faults"
+    ask: "`grep WORD file` prints the lines that contain the word. Find all lines with `ERROR` in `/srv/diary.log`."
     command: "grep ERROR /srv/diary.log"
     match: '^grep\s+ERROR\s.*diary\.log'
     expect: 'oven too hot[\s\S]*till is stuck'
@@ -42,6 +43,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Only count them"
+    ask: "You only want the number of `ERROR` lines, not the lines. There's an option for *count*: `-c`."
     command: "grep -c ERROR /srv/diary.log"
     match: '^grep\b.*-c.*diary\.log'
     expect: '^3\s*$'
@@ -50,6 +52,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Big or small letters"
+    ask: "Someone wrote `Warning`, someone else `WARNING`. Find them all: `-i` ignores big and small."
     command: "grep -i warning /srv/diary.log"
     match: '^grep\b.*-i.*diary\.log'
     expect: 'milk[\s\S]*flour'
@@ -58,6 +61,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Everything except"
+    ask: "Show everything that is *not* `INFO`. `-v` turns the search around."
     command: "grep -v INFO /srv/diary.log"
     match: '^grep\b.*-v.*diary\.log'
     expect: '^08:05'
@@ -66,6 +70,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "This or that"
+    ask: "Find the lines with `oven` or `till`. With `-E`, a `|` between the words means \"or\"."
     command: "grep -E 'oven|till' /srv/diary.log"
     match: '^grep\b.*-E.*\|.*diary\.log'
     expect: 'oven[\s\S]*till'
@@ -74,6 +79,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Only at the beginning"
+    ask: "Find only lines that *begin* with `09`. A `^` stands for the beginning."
     command: "grep '^09' /srv/diary.log"
     match: '^grep\b.*\^09.*diary\.log'
     expect: '^09:00 INFO cake sold\s*$'

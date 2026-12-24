@@ -435,6 +435,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Count them"
+    ask: "On mon-01, count the lines in `/srv/alarms.txt`."
     command: "wc -l /srv/alarms.txt"
     match: 'wc\b.*alarms\.txt'
     expect: '410'
@@ -443,6 +444,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Sort them by kind"
+    ask: "Count each kind, the most frequent first. The text begins in column 2 (`cut -f 2-`)."
     command: "cut -d ' ' -f 2- /srv/alarms.txt | sort | uniq -c | sort -rn"
     match: 'alarms\.txt.*uniq\s+-c'
     expect: '212 disk at 81%[\s\S]*2 shop does not answer'
@@ -451,6 +453,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Ask of each: must somebody get up?"
+    ask: "Must somebody get out of bed for `backup finished`? Count how often it rang."
     command: "grep -c 'backup finished' /srv/alarms.txt"
     match: 'grep\b.*backup.*alarms\.txt'
     expect: '^31\s*$|backup finished'
@@ -459,6 +462,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Find the real ones"
+    ask: "Show only the alarms that matter: `shop does not` and `certificate`."
     command: "grep -e 'shop does not' -e 'certificate' /srv/alarms.txt"
     match: 'grep\b.*alarms\.txt'
     expect: '^(?![\s\S]*disk)(?=[\s\S]*certificate)[\s\S]*shop does not answer'
@@ -467,6 +471,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Write new rules"
+    ask: "Write new rules into `/tmp/rules.txt`: `wake me:` the shop does not answer; `mail me:` certificate, disk; `only show:` the rest."
     command: "printf 'wake me: shop does not answer\\nmail me: certificate, disk above 95%%\\nonly show: cpu, backup\\n' > /tmp/rules.txt"
     match: '(printf|echo|nano|vim?|tee)\b.*rules'
     about: "Three drawers. The rule of thumb: an alarm at night must be urgent, *and* there must be something that you can do right now."
@@ -474,6 +479,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Try them on yesterday"
+    ask: "With these rules, how often would the phone have rung? Count `shop does not`."
     command: "grep -c 'shop does not' /srv/alarms.txt"
     match: 'grep\b.*-c.*shop.*alarms\.txt'
     expect: '^2\s*$'

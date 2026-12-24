@@ -32,6 +32,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Look at the request"
+    ask: "Read `/srv/request.txt` on front-01. Two lines say how long the request is, and they disagree."
     command: "cat /srv/request.txt"
     match: '^(cat|less)\b.*request\.txt'
     expect: 'Content-Length[\s\S]*chunked'
@@ -40,6 +41,7 @@ target_connections:
     to: front-01
     kind: command
     label: "One reads \"until 0\""
+    ask: "The reception believes in \"chunks\", which end with a `0`. Print the first 5 lines: that's its whole request."
     command: "head -n 5 /srv/request.txt"
     match: '(sed\s+-n|head)\b.*request\.txt'
     expect: '^POST[\s\S]*\n0\s*$'
@@ -48,6 +50,7 @@ target_connections:
     to: front-01
     kind: command
     label: "And what’s left over?"
+    ask: "The other server counts differently. Print the last line: what remains in the cable?"
     command: "tail -n 1 /srv/request.txt"
     match: 'tail\b.*request\.txt'
     expect: 'GET /admin'
@@ -56,6 +59,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Count the statements"
+    ask: "How many lines state a length? Count `Content-Length` and `Transfer-Encoding`."
     command: "grep -c -E \"Content-Length|Transfer-Encoding\" /srv/request.txt"
     match: 'grep\b.*request\.txt'
     expect: '^2\s*$'
@@ -64,6 +68,7 @@ target_connections:
     to: front-01
     kind: command
     label: "The rule"
+    ask: "Write the rule into `/tmp/rule.txt`: unclear requests: `reject`, never guess."
     command: "echo 'unclear requests: reject, never guess' | tee /tmp/rule.txt"
     match: '(echo|printf|tee)\b.*(reject|unclear)'
     expect: 'reject'

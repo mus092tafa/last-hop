@@ -33,6 +33,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Who has no internet?"
+    ask: "Sam and Lee have different luck. Look up both in `/srv/offers.log` and compare their lines."
     command: "grep -e sam -e lee /srv/offers.log"
     match: '(grep|cat|less)\b.*offers\.log'
     expect: 'sam offer=192\.168\.0\.7'
@@ -41,6 +42,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Who sends such offers?"
+    ask: "Column 5 names the machine that made the offer. Cut it out, sort it, and count each sender."
     command: "cut -d ' ' -f 5 /srv/offers.log | sort | uniq -c"
     match: 'offers\.log.*uniq\s+-c'
     expect: 'from=10\.10\.0\.1\s[\s\S]*from=10\.10\.0\.77'
@@ -49,6 +51,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Is it dangerous?"
+    ask: "Show the offers with a gateway that starts with `192`. Everything those people send goes there first."
     command: "grep gateway=192 /srv/offers.log"
     match: 'grep\b.*192.*offers\.log'
     expect: 'gateway=192\.168\.0\.1'
@@ -57,6 +60,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Look at the switch"
+    ask: "Read `/srv/switch.txt`: which socket is trusted to hand out addresses?"
     command: "cat /srv/switch.txt"
     match: '(cat|less|grep)\b.*switch\.txt'
     expect: 'port=12 trusted=yes'
@@ -65,6 +69,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Withdraw the trust"
+    ask: "In `/srv/switch.txt`, change `trusted=yes` to `trusted=no`, but only on the `meeting` line."
     command: "sudo sed -i '/meeting/s/trusted=yes/trusted=no/' /srv/switch.txt"
     match: '(sed|nano|vim?)\b.*switch\.txt'
     about: "From now on, the switch throws away address offers from there. It's called *DHCP snooping*."
@@ -73,6 +78,7 @@ target_connections:
     after: 5
     kind: command
     label: "Count who’s trusted"
+    ask: "How many sockets are trusted now? Count them."
     command: "grep -c trusted=yes /srv/switch.txt"
     match: 'grep\b.*trusted=yes.*switch\.txt'
     expect: '^1\s*$|real dhcp'

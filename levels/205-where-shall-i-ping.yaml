@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it properly"
+    ask: "Our form calls `/ping?host=dns` on web-01. Do what it does. (Put the address in single quotes.)"
     command: "curl 'http://web-01/ping?host=dns'"
     match: '^curl\b.*ping\?host=dns\S?(\s|$)'
     expect: 'running: ping dns\s'
@@ -44,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it improperly"
+    ask: "In a shell, `;` starts a second command. Add `;id` after `dns`, and see who answers."
     command: "curl 'http://web-01/ping?host=dns;id'"
     match: '^curl\b.*host=dns(;|%3B)'
     expect: 'ping dns(;|%3B)'
@@ -52,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Did somebody find out before you?"
+    ask: "On web-01, look for a `;` in `/srv/program.log`."
     command: "grep ';' /srv/program.log"
     match: 'grep\b.*program\.log'
     expect: '10\.99\.0\.13'
@@ -60,6 +63,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Only let names through"
+    ask: "In `/etc/nginx/conf.d/site.conf`, answer 400 in `location = /ping` if `$arg_host` has anything but `a-z`, `0-9`, `.` and `-`. Test and reload."
     command: "sudo sed -i 's#location = /ping {#& if ($arg_host !~ \"^[a-z0-9.-]+$\") { return 400 \"not a name\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Don't make a list of what's *forbidden* (`;`, `|`, `&`, and ten others that you forget). Say what's *allowed*: letters, digits, dot and hyphen."
@@ -68,15 +72,17 @@ target_connections:
     after: 4
     kind: command
     label: "Try it again"
+    ask: "Try the trick with `;id` again."
     command: "curl 'http://web-01/ping?host=dns;id'"
     match: '^curl\b.*host=dns(;|%3B)'
     expect: 'not a name'
-    about: "\"not a name\"."
+    about: "\"not a name\". The server no longer tries to guess what's dangerous. It only lets through what looks like a name."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "And properly?"
+    ask: "And the honest `host=dns`? That must still work."
     command: "curl 'http://web-01/ping?host=dns'"
     match: '^curl\b.*ping\?host=dns\S?(\s|$)'
     expect: 'running: ping dns\s'

@@ -28,6 +28,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Into a box"
+    ask: "`>` sends the output into a file. Put the word `first` into `/tmp/box.txt`, and show it."
     command: "echo first > /tmp/box.txt; cat /tmp/box.txt"
     match: 'echo\s+first\s*>\s*/tmp/box\.txt'
     expect: '^first\s*$'
@@ -36,6 +37,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "The danger"
+    ask: "Do the same with `second`. What happened to `first`?"
     command: "echo second > /tmp/box.txt; cat /tmp/box.txt"
     match: 'echo\s+second\s*>\s*/tmp/box\.txt'
     expect: '^second\s*$'
@@ -44,6 +46,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Add to it"
+    ask: "`>>` adds at the end. Add `third`, and show the file."
     command: "echo third >> /tmp/box.txt; cat /tmp/box.txt"
     match: 'echo\s+third\s*>>\s*/tmp/box\.txt'
     expect: '^second\s+third\s*$'
@@ -52,6 +55,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "A pipe"
+    ask: "`|` hands the output to the next command. Send `/srv/cakes.txt` through `sort`."
     command: "cat /srv/cakes.txt | sort"
     match: 'cakes\.txt\s*\|\s*sort'
     expect: '^apple\s+cherry\s+plum'
@@ -60,6 +64,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "See it and keep it"
+    ask: "`tee` writes a file *and* shows the text. Sort the cakes, and keep the result in `/tmp/sorted.txt`."
     command: "sort /srv/cakes.txt | tee /tmp/sorted.txt"
     match: '\|\s*tee\s+/tmp/'
     expect: '^apple'
@@ -68,6 +73,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "When the file belongs to root"
+    ask: "`/srv/cakes.txt` belongs to root, and `sudo echo … >>` doesn't help. Add `lemon` with `sudo tee -a`."
     command: "echo lemon | sudo tee -a /srv/cakes.txt"
     match: '\|\s*sudo\s+tee\s+-a'
     expect: 'lemon'

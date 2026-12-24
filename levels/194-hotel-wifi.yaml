@@ -58,6 +58,7 @@ target_connections:
     to: portal-01
     kind: command
     label: "Read the news"
+    ask: "Fetch `http://news.lab/` with headers. Is that the news?"
     command: "curl -i http://news.lab/"
     match: '^curl\b.*news\.lab'
     expect: '302[\s\S]*portal\.lab/welcome'
@@ -66,6 +67,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask for the address"
+    ask: "Ask DNS for `news.lab` and `weather.lab` together, short answers. What do they have in common?"
     command: "dig +short news.lab weather.lab"
     match: '^dig\b.*(news|weather)\.lab'
     expect: '10\.10\.0\.30'
@@ -74,6 +76,7 @@ target_connections:
     to: portal-01
     kind: command
     label: "See where you end up"
+    ask: "Fetch `http://weather.lab/` and follow the signs."
     command: "curl -L http://weather.lab/"
     match: '^curl\b.*-\w*L.*(weather|news)\.lab'
     expect: 'room number'
@@ -82,6 +85,7 @@ target_connections:
     to: portal-01
     kind: command
     label: "Try it with HTTPS"
+    ask: "Try `https://news.lab/`, with 3 seconds of patience. Can the hotel fake that as well?"
     command: "curl -m 3 https://news.lab/"
     match: '^curl\b.*https://news\.lab'
     fails: true
@@ -90,6 +94,7 @@ target_connections:
     to: dns
     kind: command
     label: "Room 12 has paid"
+    ask: "You've paid. On the DNS server, give `news.lab` its real address, 10.10.0.20, in `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "sudo sed -i 's/news.lab,10.10.0.30/news.lab,10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "Now the hotel tells you the truth."
@@ -98,6 +103,7 @@ target_connections:
     after: 5
     kind: command
     label: "Read the news"
+    ask: "Fetch the news."
     command: "curl http://news.lab/"
     match: '^curl\b.*news\.lab'
     expect: 'Hello from news-01'

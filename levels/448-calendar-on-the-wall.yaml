@@ -1,0 +1,84 @@
+id: 448-calendar-on-the-wall
+title: "The calendar on the wall"
+topic: "watching certificates before they expire"
+skills: [tls, troubleshooting]
+proves: "Checks automatically which certificates expire soon"
+brief: >
+  Every certificate says on which day it will die. And yet, whole companies go offline because of one: phone networks, game stores, even space agencies' websites. Hang up a calendar that reads itself.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "One that dies soon"
+    ask: "On web-01, make a certificate that signs itself, for `/CN=bakery.lab`, valid for 20 days: `openssl req -x509` with a new key `rsa:2048`, `-nodes`, into `/tmp/bakery.key` and `/tmp/bakery.crt`."
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 20 -subj /CN=bakery.lab -keyout /tmp/bakery.key -out /tmp/bakery.crt"
+    match: 'openssl\s+req\b.*-days\s+\d+.*bakery\.crt'
+    about: "Twenty days. That sounds like a lot, until somebody goes on holiday."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "One that lives longer"
+    ask: "The same for `/CN=shop.lab`, but for 200 days, into `/tmp/shop.key` and `/tmp/shop.crt`."
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 200 -subj /CN=shop.lab -keyout /tmp/shop.key -out /tmp/shop.crt"
+    match: 'openssl\s+req\b.*-days\s+\d+.*shop\.crt'
+    about: "Two shops, two dates."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read a date yourself"
+    ask: "Let `openssl x509` show only the end date (`-enddate`) of the bakery's certificate."
+    command: "openssl x509 -noout -enddate -in /tmp/bakery.crt"
+    match: 'openssl\s+x509\b.*bakery\.crt'
+    expect: 'notAfter='
+    about: "For people, that's fine. For a program, dates are a nuisance."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Thirty days in seconds"
+    ask: "A program wants seconds. Calculate how many there are in 30 days."
+    command: "echo $((30 * 24 * 3600))"
+    match: '30\s*\*\s*24'
+    expect: '^2592000'
+    about: "2592000."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Will the bakery last 30 days?"
+    ask: "Ask with `-checkend` and that number whether the bakery's certificate will still be valid then."
+    command: "openssl x509 -noout -checkend 2592000 -in /tmp/bakery.crt"
+    match: 'openssl\s+x509\b.*-checkend.*bakery'
+    expect: 'will expire'
+    fails: true
+    about: "`will expire`. And the exit code says so too, so an alarm can use it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "All of them at once"
+    ask: "With a `for` loop, print the name for bakery and shop, and check their certificates."
+    command: "for n in bakery shop; do echo $n; openssl x509 -noout -checkend 2592000 -in /tmp/$n.crt; done"
+    match: '^for\b.*checkend'
+    expect: 'shop\s+Certificate will not expire'
+    about: "That's the whole calendar. Run it every morning, and send a message when it says `will expire`."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Renew the bakery"
+    ask: "Make the bakery's certificate again, now for 90 days, and check it once more."
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=bakery.lab -keyout /tmp/bakery.key -out /tmp/bakery.crt; openssl x509 -noout -checkend 2592000 -in /tmp/bakery.crt"
+    match: 'bakery\.crt'
+    expect: 'will not expire'
+    about: "Thirty days of warning are thirty days in which one person can be ill. Better still, let a program do the renewing. And keep the calendar anyway: the program can be ill, too."

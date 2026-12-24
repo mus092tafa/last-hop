@@ -37,6 +37,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who’s coming?"
+    ask: "Sort `/srv/rush.txt` by column 2: 1 is the most important."
     command: "sort -k 2 -n /srv/rush.txt"
     match: 'rush\.txt'
     expect: 'suggestions 60'
@@ -45,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Whom can you do without?"
+    ask: "On web-01, let `/suggestions` return 503, with the header `Retry-After 60` and `later, please`. Test and reload."
     command: "sudo sed -i 's#location /suggestions .*#location /suggestions { add_header Retry-After 60 always; return 503 \"later, please\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The suggestions. A quick, friendly no costs next to nothing."
@@ -53,6 +55,7 @@ target_connections:
     after: 2
     kind: command
     label: "What do they see?"
+    ask: "Fetch `/suggestions` with headers."
     command: "curl -i http://web-01/suggestions"
     match: '^curl\b.*suggestions'
     expect: '503[\s\S]*Retry-After: 60'
@@ -62,6 +65,7 @@ target_connections:
     after: 2
     kind: command
     label: "And the till?"
+    ask: "And `/pay`?"
     command: "curl http://web-01/pay"
     match: '^curl\b.*web-01/pay'
     expect: 'Thank you'
@@ -70,6 +74,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What would have happened without it?"
+    ask: "Without this, 150 would share the room of 100. How many percent would work, for *everybody*?"
     command: "echo $((100 * 100 / 150)) percent, for everybody, the till too"
     match: 'echo\b.*100\s*\*\s*100\s*/\s*150'
     expect: '^66'

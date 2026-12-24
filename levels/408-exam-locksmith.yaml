@@ -26,6 +26,7 @@ target_connections:
     to: box-01
     kind: command
     label: "A random secret of 16 bytes, in hexadecimal"
+    ask: "Print it to the screen. No file needed."
     command: "openssl rand -hex 16"
     match: 'openssl\s+rand'
     expect: '[0-9a-f]{32}'
@@ -34,23 +35,26 @@ target_connections:
     to: box-01
     kind: command
     label: "Lock up the letter with the password \"oak\", as /tmp/letter.enc"
+    ask: "Use AES-256-CBC with `-pbkdf2` on `/srv/letter.txt`. Then list `/tmp`."
     command: "openssl enc -aes-256-cbc -pbkdf2 -pass pass:oak -in /srv/letter.txt -out /tmp/letter.enc; ls /tmp"
     match: 'openssl\s+enc\b(?!.*\s-d\b).*oak'
     expect: 'letter\.enc'
-    about: "Unreadable."
+    about: "Unreadable. `-pbkdf2` stretches the password, so that guessing takes much longer."
   - from: box-01
     to: box-01
     after: 2
     kind: command
     label: "And open it again"
+    ask: "Print the text of `/tmp/letter.enc`."
     command: "openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:oak -in /tmp/letter.enc"
     match: 'openssl\s+enc\b.*\s-d\b.*oak'
     expect: 'in the clock'
-    about: "In the clock!"
+    about: "In the clock! The same password, and the same options as when you locked it."
   - from: box-01
     to: box-01
     kind: command
     label: "A certificate for clock.lab, 90 days, signed by itself: /tmp/clock.crt"
+    ask: "Put the name into the subject and into `subjectAltName`. The key goes to `/tmp/clock.key`. Then list `/tmp`."
     command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=clock.lab -addext subjectAltName=DNS:clock.lab -keyout /tmp/clock.key -out /tmp/clock.crt; ls /tmp"
     match: 'openssl\s+req\b.*clock\.lab'
     expect: 'clock\.crt'
@@ -60,6 +64,7 @@ target_connections:
     after: 4
     kind: command
     label: "Who is it for, and until when?"
+    ask: "Print the subject and the dates of `/tmp/clock.crt`."
     command: "openssl x509 -noout -subject -dates -in /tmp/clock.crt"
     match: 'openssl\s+x509\b.*clock\.crt'
     expect: 'clock\.lab[\s\S]*notAfter'

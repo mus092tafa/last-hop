@@ -50,6 +50,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Follow the signs"
+    ask: "Fetch `http://shop.lab/`, and let `curl` follow the signs (`-L`)."
     command: "curl -L http://shop.lab/"
     match: '^curl\b.*-\w*L.*shop\.lab'
     expect: 'redirects followed'
@@ -59,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take one step"
+    ask: "Without following: look only at the headers. Where does the sign point?"
     command: "curl -I http://shop.lab/"
     match: '^curl\b.*//shop\.lab'
     expect: 'Location: http://www\.shop\.lab'
@@ -67,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take the next step"
+    ask: "Ask at that place in the same way. Where does *that* sign point?"
     command: "curl -I http://www.shop.lab/"
     match: '^curl\b.*//www\.shop\.lab'
     expect: 'Location: http://shop\.lab'
@@ -75,6 +78,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test another page"
+    ask: "Test `/tea` too: follow, throw the page away, and print `%{http_code}` and `%{num_redirects}`."
     command: "curl -s -L -o /dev/null -w '%{http_code} after %{num_redirects} redirects\\n' http://shop.lab/tea"
     match: '^curl\b.*shop\.lab/tea'
     expect: '200 after 1'
@@ -83,6 +87,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the settings"
+    ask: "Read `/etc/nginx/conf.d/site.conf` on web-01, and find the two signs."
     command: "cat /etc/nginx/conf.d/site.conf"
     match: 'site\.conf'
     expect: 'server_name www\.shop\.lab'
@@ -91,6 +96,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Break the circle"
+    ask: "Break the circle: `www.shop.lab` should answer 200 with a page of its own, instead of returning a 301 to `shop.lab`."
     command: "sudo sed -i 's#return 301 http://shop.lab.*;#return 200 \"<h1>Welcome to the shop</h1>\";#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "Choose *one* main address: www. It shows the page, and the other name only points to it. (With `#` between the parts, sed isn't confused by the slashes.)"
@@ -99,6 +105,7 @@ target_connections:
     after: 6
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "`&&` starts the second command only if the first one worked. So you never load broken settings."
@@ -106,6 +113,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Follow the signs again"
+    ask: "Follow the signs from `http://shop.lab/` once more."
     command: "curl -L http://shop.lab/"
     match: '^curl\b.*-\w*L.*shop\.lab'
     expect: 'Welcome to the shop'

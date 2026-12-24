@@ -38,6 +38,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Who said how much last night?"
+    ask: "Column 3 of `/srv/night.log` says how much each device sent. Who's at the top?"
     command: "sort -k 3 -rn /srv/night.log | head -n 1"
     match: 'night\.log'
     expect: '^fridge spy\.lab 4800\s*$'
@@ -46,6 +47,7 @@ target_connections:
     to: laptop
     kind: command
     label: "What else could it do?"
+    ask: "You're the fridge now. Can it reach your laptop? One ping to 10.10.0.10."
     command: "ping -c 1 -W 2 10.10.0.10"
     match: '^ping\b.*10\.10\.0\.10'
     expect: '1 received'
@@ -55,6 +57,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "A room of its own, with a door in one direction"
+    ask: "On gw-01, let packets of existing connections pass. Then drop everything from 10.30.0.0/24 to 10.10.0.0/24."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; sudo iptables -A FORWARD -s 10.30.0.0/24 -d 10.10.0.0/24 -j DROP"
     match: 'iptables\b.*FORWARD.*10\.30\.0\.0/24.*(DROP|REJECT)'
     about: "You may go to the fridge. The fridge may not come to you, only answer."
@@ -63,16 +66,18 @@ target_connections:
     after: 3
     kind: command
     label: "The fridge tries again"
+    ask: "Let the fridge try again."
     command: "ping -c 1 -W 2 10.10.0.10"
     match: '^ping\b.*10\.10\.0\.10'
     fails: true
     go: ["ssh 10.10.0.20","ssh fridge"]
-    about: "Silence."
+    about: "Silence. The fridge can't start a conversation with your laptop any more."
   - from: laptop
     to: fridge
     after: 3
     kind: command
     label: "And you?"
+    ask: "Can *you* still reach the fridge, at `http://10.30.0.60/`?"
     command: "curl -m 3 http://10.30.0.60/"
     match: '^curl\b.*10\.30\.0\.60'
     expect: 'Hello from fridge'

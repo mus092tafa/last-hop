@@ -55,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What happened first?"
+    ask: "On web-01, read the first 2 lines of `/srv/events.log`."
     command: "head -n 2 /srv/events.log"
     match: 'events\.log'
     expect: '03:19 disk 100 percent'
@@ -63,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who took up the space?"
+    ask: "Sort `/srv/disk.txt` by size, the largest first. What's at the top?"
     command: "sort -rn /srv/disk.txt | head -n 1"
     match: 'disk\.txt'
     expect: '^388 /srv/backup\s*$'
@@ -71,6 +73,7 @@ target_connections:
     to: backup-01
     kind: command
     label: "Ask the one who makes backups"
+    ask: "On backup-01, look for `sat` in `/srv/jobs.log`."
     command: "grep sat /srv/jobs.log"
     match: 'jobs\.log'
     expect: 'store-01 not found'
@@ -79,6 +82,7 @@ target_connections:
     to: dns-01
     kind: command
     label: "Why wasn’t it found?"
+    ask: "The backup should have gone elsewhere, by name. On dns-01, read `/srv/changes.log`."
     command: "cat /srv/changes.log"
     match: 'changes\.log'
     expect: 'store-01 by mistake'
@@ -87,6 +91,7 @@ target_connections:
     to: laptop
     kind: command
     label: "And who was the magician?"
+    ask: "Put the end of the story in order, and print it: `03:48 name back`, 03:50 copy moved, 03:51 light on."
     command: "echo 03:48 name back, 03:50 copy moved, 03:51 light on"
     match: 'echo\b.*03:48.*03:5'
     expect: '03:48'
@@ -95,6 +100,7 @@ target_connections:
     to: laptop
     kind: command
     label: "What do you change?"
+    ask: "Write what you'll change into `/tmp/lessons.txt`: backups `never go on web servers`, a warning at 80 percent, a second pair of eyes for DNS."
     command: "printf '1 backups never go on web servers\\n2 warn at 80 percent disk\\n3 a second pair of eyes on dns changes\\n4 no changes on friday at five\\n' | tee /tmp/lessons.txt"
     match: '(printf|echo|tee)\b.*(lessons|backup)'
     expect: '80'

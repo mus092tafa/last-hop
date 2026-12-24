@@ -30,6 +30,7 @@ target_connections:
     to: music-01
     kind: command
     label: "What does the server see?"
+    ask: "Read `/srv/visitors.txt`: whose address changed on the way?"
     command: "cat /srv/visitors.txt"
     match: 'visitors\.txt'
     expect: '100\.64\.3\.9'
@@ -38,6 +39,7 @@ target_connections:
     to: music-01
     kind: command
     label: "How do you still get on with the song?"
+    ask: "The music carries on, because the app asks for the right second. Cut out `second=…`, and show each one once."
     command: "grep -o 'second=[0-9]*' /srv/visitors.txt | uniq"
     match: 'visitors\.txt.*uniq'
     expect: '^second=61\s*$'
@@ -46,6 +48,7 @@ target_connections:
     to: music-01
     kind: command
     label: "The newer way"
+    ask: "Read `/srv/quic.txt`. How does the server recognise the phone here?"
     command: "cat /srv/quic.txt"
     match: 'quic\.txt'
     expect: 'id=c7f1[\s\S]*id=c7f1'
@@ -54,6 +57,7 @@ target_connections:
     to: music-01
     kind: command
     label: "How long does the switch take?"
+    ask: "The old way needs 3 new round trips of 80 ms each. How long is that?"
     command: "echo old: $((3 * 80)) ms, new: 0 extra"
     match: 'echo\b.*3\s*\*\s*80'
     expect: '240'
@@ -62,6 +66,7 @@ target_connections:
     to: music-01
     kind: command
     label: "For whoever builds apps"
+    ask: "Write a rule for app builders into `/tmp/app.txt`: `expect the line to break` at any time, and carry on."
     command: "echo 'expect the line to break at any time, and carry on' | tee /tmp/app.txt"
     match: '(echo|printf|tee)\b.*(break|carry)'
     expect: 'carry on'

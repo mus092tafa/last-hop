@@ -45,6 +45,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Read the letter with its envelope"
+    ask: "Read the whole letter, `/srv/mail.txt`, on mail-01. Compare `From` with the sender on the envelope."
     command: "cat /srv/mail.txt"
     match: '(cat|less|head)\b.*mail\.txt'
     expect: 'Received: from printer-cheap'
@@ -53,6 +54,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "See where an answer would go"
+    ask: "Where would your answer go? Find the `Reply-To` line."
     command: "grep Reply-To /srv/mail.txt"
     match: 'grep\b.*mail\.txt'
     expect: 'freemail'
@@ -61,6 +63,7 @@ target_connections:
     to: dns
     kind: command
     label: "Who may send for us?"
+    ask: "A domain can publish who may send its mail (SPF), as a `TXT` record. Ask for the one of `shop.lab`."
     command: "dig +short TXT shop.lab"
     match: '^dig\b.*TXT.*shop\.lab|^dig\b.*shop\.lab.*TXT'
     expect: 'v=spf1'
@@ -69,6 +72,7 @@ target_connections:
     to: dns
     kind: command
     label: "What should others do with forgeries?"
+    ask: "The rule for forgeries (DMARC) is a `TXT` record too, at `_dmarc.shop.lab`. What does it ask others to do?"
     command: "dig +short TXT _dmarc.shop.lab"
     match: '^dig\b.*_dmarc\.shop\.lab'
     expect: 'p=none'
@@ -77,6 +81,7 @@ target_connections:
     to: dns
     kind: command
     label: "Be strict"
+    ask: "On the DNS server, change `p=none` to `p=reject` in `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "sudo sed -i 's/p=none/p=reject/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: '(sed|nano|vim?)\b.*dnsmasq\.conf'
     about: "`reject`: throw it away at the door. In real life you read the reports for some weeks first. Otherwise you also lose your own newsletter, if somebody else sends it for you."
@@ -85,6 +90,7 @@ target_connections:
     after: 5
     kind: command
     label: "Check it from outside"
+    ask: "Ask for the `_dmarc` record again."
     command: "dig +short TXT _dmarc.shop.lab"
     match: '^dig\b.*_dmarc\.shop\.lab'
     expect: 'p=reject'

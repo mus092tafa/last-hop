@@ -1,0 +1,103 @@
+id: 457-postcards-from-the-road
+title: "Postcards from the road"
+topic: "reading a long traceroute: places, jumps, stars"
+skills: [routing, packets, troubleshooting]
+proves: "Reads a traceroute and tells real problems from harmless ones"
+brief: >
+  A packet travels from Munich to San Francisco, and sends a postcard from every stop. The names of the routers often tell you where they are: engineers like to use the codes of airports.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/trip.txt: |
+        1 192.168.1.1 1 ms
+        2 gate1.muc.isp.example 8 ms
+        3 core2.fra.isp.example 14 ms
+        4 ae5.lon.transit.example 27 ms
+        5 ae1.nyc.transit.example 98 ms
+        6 edge3.sfo.cdn.example 162 ms
+        7 * * *
+        8 www.far-shop.example 163 ms
+      /srv/evening.txt: |
+        1 192.168.1.1 1 ms
+        2 gate1.muc.isp.example 8 ms
+        3 core2.fra.isp.example 210 ms
+        4 ae5.lon.transit.example 28 ms
+        5 ae1.nyc.transit.example 251 ms
+        6 edge3.sfo.cdn.example 318 ms
+        7 * * *
+        8 www.far-shop.example 319 ms
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the postcards"
+    ask: "On web-01, read `/srv/trip.txt`: stop, name, and the time there *and back*."
+    command: "cat /srv/trip.txt"
+    match: 'trip\.txt'
+    expect: 'nyc'
+    about: "muc, fra, lon, nyc, sfo: Munich, Frankfurt, London, New York, San Francisco."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The big jump"
+    ask: "Between London and New York, the time jumps. Calculate by how much."
+    command: "echo $((98 - 27))"
+    match: '98\s*-\s*27'
+    expect: '^71'
+    about: "71 milliseconds. A fault?"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What does physics say?"
+    ask: "It's 5600 kilometres, there and back, and light in glass fibre travels 200 kilometres per millisecond. Calculate the least that's possible."
+    command: "echo $((5600 * 2 / 200))"
+    match: '5600.*200'
+    expect: '^56'
+    about: "56. So 71 is quite good: that's simply the Atlantic."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Three stars"
+    ask: "Show the last two lines. Is stop 7 broken?"
+    command: "tail -n 2 /srv/trip.txt"
+    match: '(tail|grep|sed|awk)\b.*trip\.txt'
+    expect: '^7 \* \* \*'
+    about: "No: stop 8 answers, and the way to it leads through 7. This router simply doesn't write postcards. Only if there are stars *to the end* does something end there."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "In the evening, it’s slow"
+    ask: "In the evening, everything's slow. Read `/srv/evening.txt`."
+    command: "cat /srv/evening.txt"
+    match: 'evening\.txt'
+    expect: '210'
+    about: "Two stops stand out: Frankfurt with 210, and New York with 251."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Frankfurt: guilty or not?"
+    ask: "Show only the lines of Frankfurt and London."
+    command: "grep -e fra -e lon /srv/evening.txt"
+    match: 'grep\b.*evening\.txt'
+    expect: 'fra.*210[\s\S]*lon.*28'
+    about: "Not guilty. London is *behind* Frankfurt, and it's fast. The router in Frankfurt is busy, and answers postcards last. It carries packets as quickly as ever."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "And New York?"
+    ask: "Show the last four lines."
+    command: "tail -n 4 /srv/evening.txt"
+    match: '(tail|grep|sed|awk)\b.*evening\.txt'
+    expect: '^5 ae1\.nyc[\s\S]*far-shop'
+    about: "Guilty: from there on, *everything* is slow, to the end. Between London and New York, there's a jam. Remember: a number only counts if it stays."

@@ -39,6 +39,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "See who is on the air"
+    ask: "The access point listened around. Read `/srv/survey.txt`: loudness, name, channel."
     command: "cat /srv/survey.txt"
     match: '(cat|less|sort)\b.*survey\.txt'
     expect: 'our-office 3'
@@ -47,6 +48,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "Sort by loudness"
+    ask: "Sort the list by its numbers, the largest first. The numbers are negative: closer to zero means louder."
     command: "sort -rn /srv/survey.txt"
     match: '^sort\b.*-\w*r.*survey\.txt'
     expect: '^-38'
@@ -55,6 +57,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "Count by channel"
+    ask: "How many networks are on each channel? Take column 3 (`awk`), sort it, and count equal lines (`uniq -c`)."
     command: "awk '{print $3}' /srv/survey.txt | sort -n | uniq -c"
     match: 'survey\.txt.*uniq\s+-c'
     expect: '5 6'
@@ -63,6 +66,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "See who disturbs us"
+    ask: "We're on channel 3. Only 1, 6 and 11 stay out of each other's way. List names and channels of everybody who is *not* on 11."
     command: "awk '$3 != 11 {print $2, $3}' /srv/survey.txt"
     match: '(awk|grep)\b.*survey\.txt'
     expect: '^(?![\s\S]*flat-7)[\s\S]*bakery'
@@ -71,6 +75,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "Look at the quiet one"
+    ask: "Now the networks on channel 11: show their loudness and name. Would they bother us?"
     command: "awk '$3 == 11 {print $1, $2}' /srv/survey.txt"
     match: '(awk|grep)\b.*survey\.txt'
     expect: '^-71 flat-7( 11)?\s*$'
@@ -79,6 +84,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "Move"
+    ask: "Change `channel=3` to `channel=11` in `/srv/hostapd.conf`."
     command: "sudo sed -i s/channel=3/channel=11/ /srv/hostapd.conf"
     match: '(sed|nano|vim?)\b.*hostapd\.conf'
     about: "The access point would restart now, and all devices would follow by themselves."
@@ -86,6 +92,7 @@ target_connections:
     to: ap-01
     kind: command
     label: "Check it"
+    ask: "Check the channel in the file."
     command: "grep channel /srv/hostapd.conf"
     match: '(grep|cat)\b.*hostapd\.conf'
     expect: 'channel=11'

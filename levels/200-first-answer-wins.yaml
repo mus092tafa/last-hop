@@ -45,6 +45,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask for the bank"
+    ask: "Ask for `bank.lab`, short answer. The real bank has 10.10.0.20."
     command: "dig +short bank.lab"
     match: '^dig\b.*bank\.lab'
     expect: '10\.99\.0\.13'
@@ -53,6 +54,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look at the first round"
+    ask: "On the DNS server, read the first 5 lines of `/srv/night.log`. Somebody is answering in a hurry."
     command: "head -n 5 /srv/night.log"
     match: '(head|cat|less)\b.*night\.log'
     expect: 'id=4711.*accepted'
@@ -61,6 +63,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look at the second"
+    ask: "And the last 3 lines?"
     command: "tail -n 3 /srv/night.log"
     match: '(tail|cat|less)\b.*night\.log'
     expect: '10\.99\.0\.13 accepted[\s\S]*too late'
@@ -69,6 +72,7 @@ target_connections:
     to: dns
     kind: command
     label: "How hard is it to guess?"
+    ask: "Each question carries a number from 0 to 65535, which the answer must repeat. How many possibilities are 256 × 256?"
     command: "echo $((256 * 256))"
     match: 'echo\b.*256\s*\*\s*256'
     expect: '^65536\b'
@@ -77,6 +81,7 @@ target_connections:
     to: dns
     kind: command
     label: "What stayed the same every time?"
+    ask: "How many questions left from the *same* port, `port=5353`? Count."
     command: "grep -c port=5353 /srv/night.log"
     match: 'grep\b.*5353.*night\.log'
     expect: '^8\s*$|port=5353'
@@ -85,6 +90,7 @@ target_connections:
     to: dns
     kind: command
     label: "How hard is it now?"
+    ask: "With a random port as well (28,000 of them), how many combinations are there?"
     command: "echo $((65536 * 28000)) possibilities"
     match: 'echo\b.*65536\s*\*\s*28000'
     expect: '^1835008000\b'
@@ -93,6 +99,7 @@ target_connections:
     to: dns
     kind: command
     label: "Throw out the poison"
+    ask: "In `/etc/dnsmasq.conf`, give `bank.lab` its real address again, 10.10.0.20, and restart `dnsmasq`."
     command: "sudo sed -i 's/bank.lab,10.99.0.13/bank.lab,10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "A restart also empties the server's memory."
@@ -101,6 +108,7 @@ target_connections:
     after: 7
     kind: command
     label: "Visit the bank"
+    ask: "Visit `http://bank.lab/`."
     command: "curl http://bank.lab/"
     match: '^curl\b.*bank\.lab'
     expect: 'Hello from web-01'

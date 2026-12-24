@@ -31,6 +31,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Scan it"
+    ask: "Scan the ports 22, 80 and 5432 on box-01 with `nmap`. Note what it calls 5432."
     command: "nmap -p 22,80,5432 box-01"
     match: '^nmap\b.*box-01'
     expect: '5432/tcp\s+open\s+postgresql'
@@ -39,6 +40,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Speak to it as a browser would"
+    ask: "Don't trust the name. Speak HTTP to port 5432 with `curl` and see who answers."
     command: "curl http://box-01:5432/"
     match: '^curl\b.*box-01:5432'
     expect: 'I am a web page'
@@ -47,6 +49,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Look from the inside"
+    ask: "On box-01, list the listening sockets with their programs. Who really owns 5432?"
     command: "sudo ss -tlnp"
     match: '\bss\b.*-\w*p'
     expect: '5432[\s\S]*nginx'
@@ -55,6 +58,7 @@ target_connections:
     to: box-01
     kind: command
     label: "Why would anybody do that?"
+    ask: "Bring the website home: change `listen 5432;` to `listen 80;` in `/etc/nginx/conf.d/site.conf`, test the file, and restart `nginx`."
     command: "sudo sed -i 's/listen 5432;/listen 80;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Sometimes to get through a firewall that only looks at numbers, and sometimes because 80 was taken. Here it was a joke by the last trainee. Put it back."
@@ -63,6 +67,7 @@ target_connections:
     after: 4
     kind: command
     label: "Scan it again"
+    ask: "Run the same scan again and compare."
     command: "nmap -p 22,80,5432 box-01"
     match: '^nmap\b.*box-01'
     expect: '80/tcp\s+open\s+http'

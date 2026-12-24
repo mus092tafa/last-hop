@@ -25,14 +25,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Confirm it"
+    ask: "Fetch the page of 10.10.0.20."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     fails: true
-    about: "Silence."
+    about: "Silence. So the packet is dropped, although there's a rule that allows it."
   - from: web-01
     to: web-01
     kind: command
     label: "Look at the counters"
+    ask: "On web-01, list `INPUT` with counters and line numbers. Which rule does all the work?"
     command: "sudo iptables -L INPUT -v -n --line-numbers"
     match: 'iptables\b.*-\w*v'
     expect: 'dpt:80'
@@ -41,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Move it up"
+    ask: "Rules are read from top to bottom. Delete number 3, and insert it again in place 1."
     command: "sudo iptables -D INPUT 3; sudo iptables -I INPUT 1 -p tcp --dport 80 -j ACCEPT"
     match: 'iptables\b.*-I\s+INPUT.*80.*ACCEPT'
     about: "`-A` appends at the bottom, and `-I` inserts at the top. The *same* rule in a different place."
@@ -49,6 +52,7 @@ target_connections:
     after: 3
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the page again."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|web-01)'
     expect: 'Hello from web-01'

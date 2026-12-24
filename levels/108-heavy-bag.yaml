@@ -46,6 +46,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look at some lines"
+    ask: "On gw-01, read the last 5 lines of `/srv/flows.txt`: time, from, to, port, bytes."
     command: "tail -n 5 /srv/flows.txt"
     match: '(tail|head|cat|less)\b.*flows\.txt'
     expect: '443'
@@ -54,6 +55,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Weigh everything"
+    ask: "Add up column 5 of all lines."
     command: "awk '{s += $5} END {print s}' /srv/flows.txt"
     match: 'awk\b.*\+=.*flows\.txt'
     expect: '^4\d{8}\s*$'
@@ -62,6 +64,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Weigh by destination"
+    ask: "Now add it up per destination (column 3), the biggest first. `awk` can keep one sum per name: `s[$3] += $5`."
     command: "awk '{s[$3] += $5} END {for (k in s) print s[k], k}' /srv/flows.txt | sort -rn"
     match: 'awk\b.*\[\$3\].*flows\.txt'
     expect: '^\s*4\d{8} 10\.99\.0\.13'
@@ -70,6 +73,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Find the sender and the time"
+    ask: "The most went to 10.99.0.13. Who sent it, and at what time?"
     command: "grep 10.99.0.13 /srv/flows.txt"
     match: 'grep\b.*10\.99\.0\.13.*flows\.txt'
     expect: '02:\d\d 10\.10\.0\.66'
@@ -78,6 +82,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Compare with its days"
+    ask: "Is that normal for 10.10.0.66? Look at what it otherwise sends to addresses that begin with 10.90."
     command: "grep '10.10.0.66 10.90' /srv/flows.txt"
     match: 'grep\b.*10\.10\.0\.66.*flows\.txt'
     expect: '11:20'
@@ -86,6 +91,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Close the way out"
+    ask: "Drop everything that's passed on *to* 10.99.0.13."
     command: "sudo iptables -A FORWARD -d 10.99.0.13 -j DROP"
     match: 'iptables\b.*FORWARD.*10\.99\.0\.13.*(DROP|REJECT)'
     about: "First stop the loss, for the whole office: perhaps there's a second computer."
@@ -93,6 +99,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Set the computer aside"
+    ask: "Also drop everything that's passed on *from* 10.10.0.66."
     command: "sudo iptables -A FORWARD -s 10.10.0.66 -j DROP"
     match: 'iptables\b.*FORWARD.*10\.10\.0\.66.*(DROP|REJECT)'
     about: "No way out at all until it has been examined. Don't switch it off: the traces in its memory would be gone."
@@ -100,6 +107,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Write down what you know"
+    ask: "For the report: how many transfers to 10.99.0.13 were there?"
     command: "grep -c 10.99.0.13 /srv/flows.txt"
     match: 'grep\b.*-c.*flows\.txt'
     expect: '^8\s*$'

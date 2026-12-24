@@ -77,6 +77,7 @@ target_connections:
     to: dns
     kind: command
     label: "1: The phone book is asleep"
+    ask: "`shop.lab` has no address at all. On the DNS server, start `dnsmasq`."
     command: "sudo systemctl start dnsmasq"
     match: 'systemctl\s+(re)?start\s+dnsmasq'
     about: "Without names, nothing begins."
@@ -84,6 +85,7 @@ target_connections:
     to: front-01
     kind: command
     label: "2: So is the reception"
+    ask: "front-01 refuses the connection. Start `nginx`."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "Connection refused, as you know by now, means: nobody at home."
@@ -91,6 +93,7 @@ target_connections:
     to: front-01
     kind: command
     label: "3: It doesn’t know the way"
+    ask: "app-01 lives in 10.30.0.0/24. On front-01, add the way there, through gw-01, 10.20.0.30."
     command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
     match: 'ip\s+r\w*\s+(add|replace)\s+(10\.30\.0\.\S+|default)\s+via\s+10\.20\.0\.30'
     about: "The route was only typed in by hand, and never saved. A restart forgets such things."
@@ -98,6 +101,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "4: The router lets nobody pass"
+    ask: "On gw-01, look at the policy of `FORWARD`, and change it to `ACCEPT`."
     command: "sudo iptables -P FORWARD ACCEPT"
     match: 'iptables\b.*(FORWARD).*ACCEPT'
     go: ["ssh front-01","ssh 10.20.0.30"]
@@ -107,6 +111,7 @@ target_connections:
     after: 4
     kind: command
     label: "See how far you’ve got"
+    ask: "Open the shop from your laptop."
     command: "curl -s http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'maintenance'
@@ -115,6 +120,7 @@ target_connections:
     to: app-01
     kind: command
     label: "5: Still in maintenance"
+    ask: "On app-01, the page returns 503 with `maintenance`. Make it a 200 with `The shop is open`. Test and reload."
     command: "sudo sed -i 's/return 503 \"maintenance/return 200 \"The shop is open/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh 10.20.0.30","ssh 10.30.0.31"]
@@ -123,6 +129,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "6: The store is locked"
+    ask: "On cache-01, the first rule of `INPUT` locks everybody out. Delete it."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
     go: ["ssh front-01","ssh 10.20.0.30","ssh 10.30.0.41"]
@@ -132,16 +139,18 @@ target_connections:
     after: 7
     kind: command
     label: "Check the inside"
+    ask: "From app-01, say `ping` to Redis on 10.30.0.41."
     command: "redis-cli -h 10.30.0.41 ping"
     match: '^(redis-cli|nc)\b.*10\.30\.0\.41'
     expect: 'PONG|open|succeeded'
     go: ["ssh front-01","ssh 10.20.0.30","ssh 10.30.0.31"]
-    about: "PONG."
+    about: "PONG. The app can reach its store again."
   - from: laptop
     to: front-01
     after: 6
     kind: command
     label: "Open the shop"
+    ask: "Open the shop."
     command: "curl -s http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'The shop is open'

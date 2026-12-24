@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Say what you want"
+    ask: "Write down on cache-01 what you *want*: `want` is 3 servers."
     command: "redis-cli -h cache-01 set want 3"
     match: 'redis-cli\b.*set\s+want\s+3'
     expect: 'OK'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Look at what there is"
+    ask: "Two are running. Set `have` to 2, and read it."
     command: "redis-cli -h cache-01 set have 2; redis-cli -h cache-01 get have"
     match: 'redis-cli\b.*(set\s+have\s+2|get\s+have)'
     expect: '2'
@@ -47,6 +49,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Compare"
+    ask: "How many are missing?"
     command: "echo $((3 - 2)) missing"
     match: 'echo\b.*3\s*-\s*2'
     expect: '^1\b'
@@ -56,6 +59,7 @@ target_connections:
     after: 2
     kind: command
     label: "Act"
+    ask: "Start one: raise `have` by 1."
     command: "redis-cli -h cache-01 incr have"
     match: 'redis-cli\b.*incr\s+have'
     expect: '3'
@@ -64,6 +68,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Two die in the night"
+    ask: "Two die in the night: set `have` to 1. How many are missing now?"
     command: "redis-cli -h cache-01 set have 1; echo $((3 - 1)) missing"
     match: 'redis-cli\b.*set\s+have\s+1\b'
     expect: '2 missing'
@@ -72,6 +77,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Somebody helps by hand"
+    ask: "In the morning, there are 4, because somebody helped by hand. Compare again: 3 − 4."
     command: "echo $((3 - 4)) missing"
     match: 'echo\b.*3\s*-\s*4'
     expect: '^-1\b'

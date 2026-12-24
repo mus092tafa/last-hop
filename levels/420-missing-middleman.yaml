@@ -1,0 +1,115 @@
+id: 420-missing-middleman
+title: "The missing middleman"
+topic: "intermediate certificates, certificate chains"
+skills: [tls, http, troubleshooting]
+proves: "Finds and repairs an incomplete certificate chain"
+brief: >
+  "Your certificate is broken!" "But it works for me." Both are right. The big authorities keep their most valuable key in a safe, and let a deputy do the signing. Forget to introduce the deputy, and half of your visitors see a warning.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, hosts: { shop.lab: 10.10.0.20 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443, running: false }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / { return 200 "the shop is open\n"; }
+        }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The authority"
+    ask: "On web-01, make an authority that signs itself: `openssl req -x509` with a new key `rsa:2048`, no password (`-nodes`), 3650 days, the subject `/CN=Old-Root`, into `/tmp/root.key` and `/tmp/root.crt`."
+    command: "openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=Old-Root -keyout /tmp/root.key -out /tmp/root.crt"
+    match: 'openssl\s+req\b.*-x509.*root\.crt'
+    about: "Its key would now go into a safe. If it's ever stolen, every device on earth must learn to forget it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The deputy"
+    ask: "Make a request for `/CN=Deputy` with the extension `basicConstraints=critical,CA:TRUE` (\"may sign for others\"), in `/tmp/deputy.csr`. Then let the root sign it (`openssl x509 -req`, `-copy_extensions copy`), into `/tmp/deputy.crt`."
+    command: "openssl req -newkey rsa:2048 -nodes -subj /CN=Deputy -addext basicConstraints=critical,CA:TRUE -keyout /tmp/deputy.key -out /tmp/deputy.csr; openssl x509 -req -in /tmp/deputy.csr -CA /tmp/root.crt -CAkey /tmp/root.key -CAcreateserial -copy_extensions copy -days 900 -out /tmp/deputy.crt"
+    match: 'openssl\b.*deputy\.crt'
+    expect: 'Deputy'
+    about: "An *intermediate certificate*: signed by the root, and allowed to sign for others."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The shop"
+    ask: "The same again for the shop: a request for `/CN=shop.lab` with `subjectAltName=DNS:shop.lab`. This time, the *deputy* signs. The result goes into `/tmp/shop.crt`."
+    command: "openssl req -newkey rsa:2048 -nodes -subj /CN=shop.lab -addext subjectAltName=DNS:shop.lab -keyout /tmp/shop.key -out /tmp/shop.csr; openssl x509 -req -in /tmp/shop.csr -CA /tmp/deputy.crt -CAkey /tmp/deputy.key -CAcreateserial -copy_extensions copy -days 90 -out /tmp/shop.crt"
+    match: 'openssl\b.*shop\.crt'
+    expect: 'shop\.lab'
+    about: "The root has never heard of this shop, and doesn't need to."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Check it like a visitor"
+    ask: "Visitors only know the root. Let `openssl verify` check the shop's certificate, with the root as the trusted one (`-CAfile`)."
+    command: "openssl verify -CAfile /tmp/root.crt /tmp/shop.crt"
+    match: 'openssl\s+verify\b.*shop\.crt'
+    expect: 'unable to get local issuer'
+    fails: true
+    about: "`unable to get local issuer certificate`: \"Signed by a certain Deputy. Who's that?\""
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Introduce the deputy"
+    ask: "Check again, and show the deputy's certificate too: `-untrusted` and its file."
+    command: "openssl verify -CAfile /tmp/root.crt -untrusted /tmp/deputy.crt /tmp/shop.crt"
+    match: 'openssl\s+verify\b.*-untrusted.*shop\.crt'
+    expect: 'shop\.crt: OK'
+    about: "`OK`. You needn't trust the deputy. It's enough to *see* the paper that the root signed for it."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put it on the website, the usual way"
+    ask: "Copy the shop's certificate to `/tmp/site.crt`. In `/etc/nginx/conf.d/site.conf`, add `listen 443 ssl;`, `ssl_certificate /tmp/site.crt;` and `ssl_certificate_key /tmp/shop.key;`. Test and restart nginx."
+    command: "sudo sed -i 's#listen 80;#listen 80; listen 443 ssl; ssl_certificate /tmp/site.crt; ssl_certificate_key /tmp/shop.key;#' /etc/nginx/conf.d/site.conf; cp /tmp/shop.crt /tmp/site.crt; sudo nginx -t && sudo systemctl restart nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf|systemctl\s+re(start|load)\s+nginx'
+    about: "Key and certificate match, nginx is happy. Most people stop here."
+  - from: laptop
+    to: web-01
+    after: 6
+    port: 443
+    kind: command
+    label: "Visit as somebody who knows the root"
+    ask: "On the laptop, fetch the root's certificate from web-01 with `scp`, and visit `https://shop.lab/` with it as `--cacert`."
+    command: "scp web-01:/tmp/root.crt /tmp/; curl -s -S --cacert /tmp/root.crt https://shop.lab/"
+    match: 'curl\b.*https://shop\.lab'
+    expect: 'issuer certificate'
+    fails: true
+    about: "Refused. Some browsers remember deputies from other websites, and quietly fill the gap. That's why it \"works for me\"."
+  - from: web-01
+    to: web-01
+    after: 7
+    kind: command
+    label: "The whole chain"
+    ask: "On web-01, write the shop's certificate *and* the deputy's into `/tmp/site.crt`, the shop first. Reload nginx."
+    command: "cat /tmp/shop.crt /tmp/deputy.crt > /tmp/site.crt; sudo systemctl reload nginx"
+    match: 'cat\b.*shop\.crt\s+\S*deputy\.crt'
+    about: "That's all a `fullchain.pem` is: your own first, then whoever signed it, and so on. Leave out the root: visitors have that one, or it's worthless."
+  - from: laptop
+    to: web-01
+    after: 8
+    port: 443
+    kind: command
+    label: "Visit again"
+    ask: "From the laptop, visit the shop again."
+    command: "curl -s -S --cacert /tmp/root.crt https://shop.lab/"
+    match: 'curl\b.*https://shop\.lab'
+    expect: 'open'
+    about: "Open, for everybody. If you ever hear \"it works in the browser, but not in the app\", look at the chain first."

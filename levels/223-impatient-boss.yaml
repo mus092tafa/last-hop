@@ -29,6 +29,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Look at the chain"
+    ask: "Read `/srv/chain.txt` on front-01: who waits for whom, how long, and how often do they try?"
     command: "cat /srv/chain.txt"
     match: '(cat|less)\b.*chain\.txt'
     expect: 'app timeout=60'
@@ -37,6 +38,7 @@ target_connections:
     to: front-01
     kind: command
     label: "How much is done for nothing?"
+    ask: "The customer leaves after 10 seconds, and the last one goes on working for up to 60. How many seconds are wasted?"
     command: "echo $((60 - 10)) seconds"
     match: 'echo\b.*60\s*-\s*10'
     expect: '^50\b'
@@ -45,6 +47,7 @@ target_connections:
     to: front-01
     kind: command
     label: "And the retries?"
+    ask: "Two of them try 3 times each. How many queries can one click cause?"
     command: "echo $((3 * 3)) queries for one click"
     match: 'echo\b.*3\s*\*\s*3'
     expect: '^9\b'
@@ -53,6 +56,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Turn the patience round"
+    ask: "Whoever's further back must give up *earlier*. In the file, set the timeouts to front=8, app=5 and database=3. Show it."
     command: "sudo sed -i -e 's/front timeout=30/front timeout=8/' -e 's/app timeout=60/app timeout=5/' -e 's/database timeout=none/database timeout=3/' /srv/chain.txt; cat /srv/chain.txt"
     match: '(sed|nano|vim?)\b.*chain\.txt'
     expect: 'front timeout=8[\s\S]*app timeout=5[\s\S]*database timeout=3'
@@ -62,6 +66,7 @@ target_connections:
     after: 4
     kind: command
     label: "Retry in one place only"
+    ask: "Only one of them should retry. Set `tries` of the app to 1. How many queries are possible now?"
     command: "sudo sed -i 's/app timeout=5 tries=3/app timeout=5 tries=1/' /srv/chain.txt; echo $((3 * 1)) queries at most"
     match: '(sed|nano|vim?)\b.*chain\.txt'
     expect: '^3\b'
@@ -71,6 +76,7 @@ target_connections:
     after: 5
     kind: command
     label: "Check your work"
+    ask: "Count the lines with `tries=1`."
     command: "grep -c tries=1 /srv/chain.txt"
     match: 'grep\b.*tries.*chain\.txt'
     expect: '^3\s*$|tries=3'

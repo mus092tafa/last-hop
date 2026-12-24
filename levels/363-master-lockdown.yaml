@@ -40,6 +40,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Look around like a burglar"
+    ask: "Scan the ports 22, 80 and 6379 of shop-01."
     command: "nmap -p 22,80,6379 shop-01"
     match: '^nmap\b.*shop-01'
     expect: '6379/tcp\s+open'
@@ -48,6 +49,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Try the usual files"
+    ask: "Fetch `/.env` and `/old/`."
     command: "curl http://shop-01/.env; curl http://shop-01/old/"
     match: '^curl\b.*\.env'
     expect: 'KEY=12345[\s\S]*backup\.sql'
@@ -56,6 +58,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Lock up Redis"
+    ask: "On shop-01, accept everything through `lo`, and drop TCP port 6379 for everybody else."
     command: "sudo iptables -A INPUT -i lo -j ACCEPT; sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
     match: 'iptables\b.*INPUT.*6379.*(DROP|REJECT)'
     about: "The shop itself still gets there (`lo`), and nobody else does."
@@ -63,6 +66,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Take out what doesn’t belong there"
+    ask: "Delete `old/backup.sql` and `.env` from `/var/www/shop`."
     command: "sudo rm /var/www/shop/old/backup.sql /var/www/shop/.env"
     match: 'rm\b.*backup\.sql.*\.env|rm\b.*\.env.*backup\.sql'
     about: "Away with it. And the key has to be *changed*: whoever's seen it still knows it."
@@ -70,6 +74,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Shut the drawers, and say less"
+    ask: "In the settings, turn off `autoindex` and `server_tokens`. Test and reload."
     command: "sudo sed -i -e 's/autoindex on;/autoindex off;/' -e 's/server_tokens on;/server_tokens off;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "No more lists, and no version number (hole five) that thieves can look up."
@@ -78,24 +83,27 @@ target_connections:
     after: 3
     kind: command
     label: "Prove it: the outside"
+    ask: "Knock on port 6379 from your laptop."
     command: "nc -zv -w 3 shop-01 6379"
     match: '^(nc|redis-cli)\b.*shop-01'
     fails: true
-    about: "Silence."
+    about: "Silence. From outside, the Redis no longer exists."
   - from: laptop
     to: shop-01
     after: 4
     kind: command
     label: "Prove it: the files"
+    ask: "Print only the status code of `/.env`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://shop-01/.env"
     match: '^curl\b.*\.env'
     expect: '^404'
-    about: "404."
+    about: "404. But its password was public, so change it anyway."
   - from: laptop
     to: shop-01
     after: 5
     kind: command
     label: "And the shop?"
+    ask: "Fetch the shop's page."
     command: "curl http://shop-01/"
     match: '^curl\b.*shop-01/?(\s|$)'
     expect: 'Shop'

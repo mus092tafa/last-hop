@@ -1,0 +1,95 @@
+id: 425-the-next-byte-please
+title: "The next byte, please"
+topic: "TCP sequence numbers, ACK, selective acknowledgements"
+skills: [packets, troubleshooting]
+proves: "Follows sequence numbers in a trace and finds the lost packet"
+brief: >
+  The internet loses things. Still, your files arrive complete. The trick is a polite sentence that the receiver repeats, over and over: "I've got everything up to here. The next byte, please."
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/trace.txt: |
+        1 server > phone: seq 1:1001
+        2 server > phone: seq 1001:2001
+        3 phone > server: ack 2001
+        4 server > phone: seq 3001:4001
+        5 phone > server: ack 2001, sack 3001:4001
+        6 server > phone: seq 4001:5001
+        7 phone > server: ack 2001, sack 3001:5001
+        8 server > phone: seq 2001:3001
+        9 phone > server: ack 5001
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Read the conversation"
+    ask: "On web-01, read `/srv/trace.txt`: a server sends a picture to a phone."
+    command: "cat /srv/trace.txt"
+    match: 'trace\.txt'
+    expect: 'seq 1:1001'
+    about: "`seq 1:1001` means: here are the bytes from 1 up to, but not including, 1001. So 1000 bytes."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Only what the server sent"
+    ask: "Show only the lines with `seq`."
+    command: "grep seq /srv/trace.txt"
+    match: '(grep|awk)\b.*trace\.txt'
+    expect: 'seq 2001:3001'
+    about: "After 2001 comes 3001. Somewhere, 1000 bytes went missing. The last line is out of order."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Only what the phone said"
+    ask: "Show only what the phone sent."
+    command: "grep 'phone >' /srv/trace.txt"
+    match: '(grep|awk)\b.*trace\.txt'
+    expect: 'ack 5001'
+    about: "`ack 2001`: \"The next byte I need is 2001.\" It's not the last one it has, but the first one it hasn't."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How often did it ask?"
+    ask: "Count the lines with `ack 2001`."
+    command: "grep -c 'ack 2001' /srv/trace.txt"
+    match: 'trace\.txt'
+    expect: '^3\s*$'
+    about: "Three times. Repeating itself is the only way the phone can say \"something's missing\". Real TCP waits for three *repeats*, then sends again at once, without waiting for a timer."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What did it have already?"
+    ask: "Show the lines with `sack`."
+    command: "grep sack /srv/trace.txt"
+    match: '(grep|awk)\b.*sack.*trace\.txt'
+    expect: 'sack 3001:5001'
+    about: "*Selective* ack: \"...but I do have 3001 to 5000 already.\" Without it, the server might send all of that again."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The repair"
+    ask: "Find the line in which the missing bytes were sent."
+    command: "grep 'seq 2001' /srv/trace.txt"
+    match: 'grep\b.*2001.*trace'
+    expect: '^8 '
+    about: "Line 8. Only this one piece was repeated."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How many bytes arrived?"
+    ask: "The last answer was `ack 5001`. The first byte was number 1. Calculate how many bytes the phone has now."
+    command: "echo $((5001 - 1))"
+    match: '5001\s*-\s*1'
+    expect: '^5000'
+    about: "5000. With one single number, `ack` jumped over everything that had been waiting. That's all TCP is: counting, and asking politely."

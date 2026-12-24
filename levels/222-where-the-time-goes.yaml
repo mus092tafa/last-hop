@@ -54,6 +54,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Look at the page"
+    ask: "Fetch the page of front-01, and feel how long it takes."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'app-02'
@@ -62,6 +63,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Use the stopwatch"
+    ask: "Let `curl` print its times: `%{time_namelookup}`, `%{time_connect}`, `%{time_starttransfer}` and `%{time_total}`."
     command: "curl -s -o /dev/null -w 'name %{time_namelookup} connect %{time_connect} answer %{time_starttransfer} total %{time_total}\\n' http://front-01/"
     match: '^curl\b.*time_connect.*time_starttransfer.*front-01'
     expect: 'connect 0\.0\d+ answer 3\.'
@@ -70,6 +72,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Go one step further"
+    ask: "From front-01, visit both apps, 10.20.0.31 and 10.20.0.32, with one second of patience, and print their status codes."
     command: "curl -s -m 1 -o /dev/null -w 'app-01 %{http_code}\\n' http://10.20.0.31/; curl -s -m 1 -o /dev/null -w 'app-02 %{http_code}\\n' http://10.20.0.32/"
     match: 'curl\b.*10\.20\.0\.3[12]'
     expect: 'app-02 200'
@@ -78,6 +81,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Take the silent one out"
+    ask: "In front-01's settings, mark 10.20.0.31 as `down` instead of `max_fails=0`. Test and reload."
     command: "sudo sed -i 's/server 10.20.0.31 max_fails=0;/server 10.20.0.31 down;/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`down`: don't even ask."
@@ -86,6 +90,7 @@ target_connections:
     after: 4
     kind: command
     label: "Use the stopwatch again"
+    ask: "Print the times again."
     command: "curl -s -o /dev/null -w 'name %{time_namelookup} connect %{time_connect} answer %{time_starttransfer} total %{time_total}\\n' http://front-01/"
     match: '^curl\b.*time_connect.*time_starttransfer.*front-01'
     expect: 'answer 0\.0'
@@ -94,6 +99,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Learn to read the hands"
+    ask: "Write into `/tmp/hands.txt` what each one means: `late name = dns`, late connect = network, late answer = program, late total = big file."
     command: "printf 'late name = dns\\nlate connect = network or full server\\nlate answer = program or database\\nlate total = big file or thin line\\n' | tee /tmp/hands.txt"
     match: '(printf|echo|tee)\b.*hands'
     expect: 'late answer'

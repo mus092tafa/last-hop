@@ -33,6 +33,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Put them in order"
+    ask: "`/srv/sold.txt` has one cake per line. Put the lines in order."
     command: "sort /srv/sold.txt"
     match: '^sort\s.*sold\.txt\s*$'
     expect: '^apple\s+cherry\s+cherry\s+lemon'
@@ -41,6 +42,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Each only once"
+    ask: "`uniq` removes equal lines that stand *next to* each other. So sort first, then pipe it into `uniq`."
     command: "sort /srv/sold.txt | uniq"
     match: '^sort\b.*sold\.txt.*\|\s*uniq\s*$'
     expect: '^apple\s+cherry\s+lemon\s+plum\s*$'
@@ -49,6 +51,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "How often?"
+    ask: "`uniq` can also count: `-c`."
     command: "sort /srv/sold.txt | uniq -c"
     match: 'sold\.txt.*uniq\s+-c\s*$'
     expect: '4 plum'
@@ -57,6 +60,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "The most on top"
+    ask: "Sort the counted list once more: by number (`-n`), the largest first (`-r`)."
     command: "sort /srv/sold.txt | uniq -c | sort -rn"
     match: 'sold\.txt.*uniq\s+-c.*sort\s+-(rn|nr)\s*$'
     expect: '^\s*4 plum'
@@ -65,6 +69,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Only the winners"
+    ask: "Take only the first two lines of it, with `head`."
     command: "sort /srv/sold.txt | uniq -c | sort -rn | head -n 2"
     match: 'sold\.txt.*uniq\s+-c.*sort\s+-(rn|nr).*head'
     expect: '^\s*4 plum\s+2 cherry\s*$'

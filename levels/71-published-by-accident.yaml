@@ -41,6 +41,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the note to robots"
+    ask: "Fetch `/robots.txt` from web-01. It's meant for search engines, and everybody can read it."
     command: "curl http://web-01/robots.txt"
     match: '^curl\b.*robots\.txt'
     expect: 'backup\.sql'
@@ -49,6 +50,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look there"
+    ask: "It mentions a file that nobody should look at. So look at it."
     command: "curl http://web-01/backup.sql"
     match: '^curl\b.*backup\.sql'
     expect: 'INSERT INTO customers'
@@ -57,6 +59,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try a famous name"
+    ask: "Some file names are tried on every server in the world. One of them is `.env`. Try it."
     command: "curl http://web-01/.env"
     match: '^curl\b.*/\.env'
     expect: 'DB_PASSWORD'
@@ -65,6 +68,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take the backup away"
+    ask: "Move `/var/www/shop/backup.sql` out of the website's folder, to `/srv/`."
     command: "sudo mv /var/www/shop/backup.sql /srv/backup.sql"
     match: '(mv|rm)\b.*/var/www/shop/backup\.sql'
     about: "The best repair: files that aren't in the web folder can't be shown."
@@ -72,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Refuse hidden files"
+    ask: "In `/etc/nginx/conf.d/site.conf`, add a `location /.` that returns 404, in front of `location /`."
     command: "sudo sed -i 's#location / {#location /. { return 404; } location / {#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "A safety net for the next time: everything that starts with a dot is `404`. Not 403, since that would say \"there is something\"."
@@ -80,21 +85,24 @@ target_connections:
     after: 5
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "`.env` is still there for the program that needs it, but nginx no longer hands it out."
   - from: laptop
     to: web-01
     kind: command
     label: "Try all of it again"
+    ask: "Get only the status codes of `/backup.sql` and `/.env`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/backup.sql; curl -s -o /dev/null -w '%{http_code}\\n' http://web-01/.env"
     match: '^curl\b.*/\.env'
     expect: '404'
-    about: "404 twice."
+    about: "404 twice. One file has gone and the other is only hidden, and from outside nobody can tell which is which."
   - from: web-01
     to: web-01
     kind: command
     label: "Find out who was faster"
+    ask: "Who was here before you? Search `/var/log/nginx/access.log` for `env` or `backup`."
     command: "grep -E 'env|backup' /var/log/nginx/access.log"
     match: 'grep\b.*access\.log'
     expect: 'backup\.sql'

@@ -25,22 +25,25 @@ target_connections:
     to: web-01
     kind: command
     label: "See it for yourself"
+    ask: "Fetch the page of web-01, with 3 seconds of patience."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     fails: true
-    about: "Silence."
+    about: "Silence. A closed port would have said \"refused\"."
   - from: web-01
     to: web-01
     kind: command
     label: "Where is the program listening?"
+    ask: "On web-01, list the listening sockets."
     command: "ss -ltn"
     match: '^(sudo\s+)?ss\b'
     expect: ':80\b'
-    about: "On port 80."
+    about: "On port 80. So the program's fine, and the question is what the doorman does."
   - from: web-01
     to: web-01
     kind: command
     label: "What does the doorman let through?"
+    ask: "Print the rules of `INPUT` as commands. Compare the port numbers with what you've just seen."
     command: "sudo iptables -S INPUT"
     match: 'iptables\b.*-\w*[SL]'
     expect: '--dport 8 '
@@ -49,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Replace rule 4"
+    ask: "Rule 4 has the wrong port. Replace it (`-R`), so that TCP port 80 is let in."
     command: "sudo iptables -R INPUT 4 -p tcp --dport 80 -j ACCEPT"
     match: 'iptables\s+-[RI]\s+INPUT.*80\b.*ACCEPT'
     about: "In the same place, *before* the DROP."
@@ -57,6 +61,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the page again."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'

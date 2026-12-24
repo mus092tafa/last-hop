@@ -52,6 +52,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Visit the website"
+    ask: "Fetch the page of front-01."
     command: "curl -s http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'cake 5'
@@ -60,6 +61,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Change the price, as in the ticket"
+    ask: "On app-01, change `cake 5` to `cake 7`, as in the ticket. Test and reload."
     command: "sudo sed -i 's/cake 5/cake 7/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh app-01"]
@@ -69,6 +71,7 @@ target_connections:
     after: 2
     kind: command
     label: "Ask app-01 directly"
+    ask: "From front-01, ask app-01 directly, at 10.20.0.31."
     command: "curl -s http://10.20.0.31/"
     match: '^curl\b.*(10\.20\.0\.31|app-01)'
     expect: 'cake 7'
@@ -78,6 +81,7 @@ target_connections:
     after: 2
     kind: command
     label: "Ask the front"
+    ask: "Now ask front-01 again, with headers. Do they say where the answer comes from?"
     command: "curl -i http://front-01/"
     match: '^curl\b.*-\w*[iIv].*front-01'
     expect: 'X-Cache: HIT[\s\S]*cake 5'
@@ -86,6 +90,7 @@ target_connections:
     to: front-01
     kind: command
     label: "How long would it take by itself?"
+    ask: "On front-01, look for `cache_valid` in the settings. How long does an answer stay?"
     command: "grep cache_valid /etc/nginx/conf.d/site.conf"
     match: '(grep|cat|less)\b.*site\.conf'
     expect: '60m'
@@ -94,6 +99,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Prices only for a moment"
+    ask: "Keep prices for 1 second instead of 60 minutes, and use a new, empty store: `prices` in place of `shop`, wherever it's named. Test, and restart `nginx`."
     command: "sudo sed -i 's/200 60m/200 1s/; s#keys_zone=shop:1m#keys_zone=prices:1m#; s/proxy_cache shop/proxy_cache prices/; s#nginx/shop#nginx/prices#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "A new shelf, so the old answers are gone as well, and from now on they're thrown away after one second."
@@ -102,6 +108,7 @@ target_connections:
     after: 6
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the page with headers."
     command: "curl -i http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'cake 7'

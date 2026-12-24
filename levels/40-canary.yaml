@@ -40,6 +40,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Count the shares"
+    ask: "Visit lb-01 ten times (`/[1-10]`), and count which version answers how often."
     command: "curl -s http://lb-01/[1-10] | sort | uniq -c"
     match: 'curl\b.*lb-01.*uniq\s+-c'
     expect: '^\s*5 .*web-01'
@@ -48,6 +49,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Give the old version more weight"
+    ask: "On lb-01, give web-01 the weight 9 in `/etc/haproxy/haproxy.cfg`. web-02 keeps 1."
     command: "sudo sed -i 's/server web-01.*/& weight 9/' /etc/haproxy/haproxy.cfg"
     match: 'haproxy\.cfg'
     about: "Every server has a weight, normally 1. `&` stands for the text that sed found, so this adds words at the end of that line."
@@ -55,6 +57,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Check before you restart"
+    ask: "haproxy can check its file without a restart: `-c -f`."
     command: "sudo haproxy -c -f /etc/haproxy/haproxy.cfg"
     match: '^(sudo\s+)?haproxy\s.*-c'
     about: "A typo in this file would take the whole site down. `-c` only checks. Nearly every server program has such an option: nginx has `nginx -t`."
@@ -63,6 +66,7 @@ target_connections:
     after: 2
     kind: command
     label: "Use it"
+    ask: "Restart `haproxy`."
     command: "sudo systemctl restart haproxy"
     match: 'systemctl\s+re(start|load)\s+haproxy'
     about: "The file is fine, so go."
@@ -70,6 +74,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Count again"
+    ask: "Count ten visits again."
     command: "curl -s http://lb-01/[1-10] | sort | uniq -c"
     match: 'curl\b.*lb-01.*uniq\s+-c'
     expect: '^\s*9 .*web-01'
@@ -78,6 +83,7 @@ target_connections:
     to: web-02
     kind: command
     label: "Watch the canary"
+    ask: "How's the canary? Count web-02's answers with ` 200 ` in `/var/log/nginx/access.log`."
     command: "grep -c ' 200 ' /var/log/nginx/access.log"
     match: 'access\.log'
     expect: '^[1-9]\d*$'
@@ -88,6 +94,7 @@ target_connections:
     after: 5
     kind: command
     label: "Turn it around"
+    ask: "All good! Remove the weight, and mark web-01 as `disabled`."
     command: "sudo sed -i -e 's/ weight 9//' -e 's/server web-01.*/& disabled/' /etc/haproxy/haproxy.cfg"
     match: 'haproxy\.cfg'
     about: "Everyone gets the new version now. The old one stays ready: to go back, you only have to change this file again."
@@ -96,6 +103,7 @@ target_connections:
     after: 7
     kind: command
     label: "Release it"
+    ask: "Restart `haproxy`."
     command: "sudo systemctl restart haproxy"
     match: 'systemctl\s+re(start|load)\s+haproxy'
     about: "And the new version is live."
@@ -103,6 +111,7 @@ target_connections:
     to: lb-01
     kind: command
     label: "Count a last time"
+    ask: "Count one last time."
     command: "curl -s http://lb-01/[1-10] | sort | uniq -c"
     match: 'curl\b.*lb-01.*uniq\s+-c'
     expect: '^\s*10 .*web-02'

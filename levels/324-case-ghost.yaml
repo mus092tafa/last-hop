@@ -57,6 +57,7 @@ target_connections:
     to: admin-01
     kind: command
     label: "Read the list"
+    ask: "On admin-01, read `/srv/list.txt`. Who's at home here?"
     command: "cat /srv/list.txt"
     match: 'list\.txt'
     expect: '10\.10\.0\.60 printer-01'
@@ -65,6 +66,7 @@ target_connections:
     to: ghost
     kind: command
     label: "Knock at a suspicious number"
+    ask: "10.10.0.66 isn't on the list. Send it one ping."
     command: "ping -c 1 10.10.0.66"
     match: '^(ping|nmap)\b.*10\.10\.0\.66'
     expect: '1 received|Host is up'
@@ -73,6 +75,7 @@ target_connections:
     to: ghost
     kind: command
     label: "Which doors does it have?"
+    ask: "Scan its ports 22, 80, 443 and 8080."
     command: "nmap -p 22,80,443,8080 10.10.0.66"
     match: '^nmap\b.*10\.10\.0\.66'
     expect: '8080/tcp\s+open'
@@ -81,6 +84,7 @@ target_connections:
     to: ghost
     kind: command
     label: "Look inside"
+    ask: "Open the page on port 8080."
     command: "curl http://10.10.0.66:8080/"
     match: '^curl\b.*(10\.10\.0\.66|ghost):8080'
     expect: 'Coffee machine'
@@ -89,6 +93,7 @@ target_connections:
     to: admin-01
     kind: command
     label: "Put it on the list"
+    ask: "Mystery solved. Add `10.10.0.66 coffee-machine (sam)` to the list on admin-01."
     command: "echo '10.10.0.66 coffee-machine (sam)' | sudo tee -a /srv/list.txt"
     match: '(tee|sed|nano|vim?|echo)\b.*list\.txt'
     expect: 'coffee'
@@ -97,6 +102,7 @@ target_connections:
     to: ghost
     kind: command
     label: "And only let the right ones in"
+    ask: "On the machine itself, drop TCP port 8080 for everybody except admin-01, 10.10.0.20."
     command: "sudo iptables -A INPUT -p tcp --dport 8080 ! -s 10.10.0.20 -j DROP"
     match: 'iptables\b.*INPUT.*(DROP|REJECT)'
     about: "Only admin-01 needs to know about the beans."

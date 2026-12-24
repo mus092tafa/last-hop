@@ -1,0 +1,89 @@
+id: 445-nobody-gave-me-one
+title: "Nobody gave me one"
+topic: "169.254 addresses, when DHCP stays silent"
+skills: [addressing, troubleshooting]
+proves: "Recognises a self-made address and finds out why DHCP gave none"
+brief: >
+  The printer is on, the cable is in, and nobody can print. It even has an address! But look closely: it's one that the printer made up itself.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: admin-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/devices.txt: |
+        kim-laptop 10.10.0.31/24
+        printer 169.254.17.8/16
+        alex-phone 10.10.0.44/24
+        till 169.254.200.3/16
+        camera 10.10.0.52/24
+      /srv/dhcp.log: |
+        09:01 kim-laptop gets 10.10.0.31
+        09:02 alex-phone gets 10.10.0.44
+        09:03 camera gets 10.10.0.52
+        09:04 printer: no free address
+        09:05 printer: no free address
+        09:07 till: no free address
+
+target_connections:
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Read the list of devices"
+    ask: "On admin-01, read `/srv/devices.txt`: every device and its address."
+    command: "cat /srv/devices.txt"
+    match: 'devices\.txt'
+    expect: 'printer'
+    about: "Three of them look like yours. Two don't."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Find the odd ones out"
+    ask: "Show only the devices whose address starts with 169.254."
+    command: "grep 169.254 /srv/devices.txt"
+    match: 'grep\b.*169.*devices'
+    expect: '^till'
+    about: "The printer and the till. `169.254` is what a device takes when it called for an address, and nobody answered. Windows calls it \"automatic private\". It means: help."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "How big is that network?"
+    ask: "Let `ipcalc` calculate the network of `169.254.17.8/16`."
+    command: "ipcalc 169.254.17.8/16"
+    match: '^ipcalc\b.*169\.254'
+    expect: '169\.254\.255\.254'
+    about: "Room for 65534. Each device rolls the dice for a number and asks around whether it's free. So the printer and the till can talk to each other. To nobody else."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Is the printer your neighbour?"
+    ask: "On your laptop, ask which way a packet to 169.254.17.8 would take (`ip route get`)."
+    command: "ip route get 169.254.17.8"
+    match: 'ip\s+r\w*\s+get\s+169\.254\.17\.8'
+    expect: 'via'
+    about: "Out through the gateway, although the printer stands right beside you. And no router ever passes on a 169.254."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Ask the one who gives out addresses"
+    ask: "In `/srv/dhcp.log`, show the lines *without* `gets`."
+    command: "grep -v gets /srv/dhcp.log"
+    match: 'dhcp\.log'
+    expect: 'printer: no free'
+    about: "`no free address`. The DHCP server is there, but its box is empty."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Who came too late?"
+    ask: "From the lines with `no free`, show each device once."
+    command: "grep 'no free' /srv/dhcp.log | cut -d' ' -f2 | sort -u"
+    match: 'dhcp\.log'
+    expect: '^printer:\s*till:\s*$'
+    about: "Two devices, both with 169.254. That fits. Now make the range bigger, or shorten the time for which an address is lent. And if *everybody* has 169.254, the DHCP server itself is dead."

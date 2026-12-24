@@ -46,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit it like you always do"
+    ask: "Fetch `http://site.lab/` with IPv4."
     command: "curl -4 http://site.lab/"
     match: '^curl\b.*site\.lab'
     expect: 'Welcome'
@@ -54,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit it like they do"
+    ask: "Now with IPv6 only, and 5 seconds of patience."
     command: "curl -6 -m 5 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     fails: true
@@ -62,6 +64,7 @@ target_connections:
     to: dns
     kind: command
     label: "Look at the address"
+    ask: "Which IPv6 address does DNS give for `site.lab` (type `AAAA`)?"
     command: "dig +short AAAA site.lab"
     match: '^dig\b.*AAAA'
     expect: 'fd00:10::2$'
@@ -70,6 +73,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask web-01 itself"
+    ask: "And which one does web-01 really have? Look on the machine itself."
     command: "ip -6 addr"
     match: '^ip\b.*(-6|\ba)'
     expect: 'fd00:10::20/64'
@@ -78,6 +82,7 @@ target_connections:
     to: dns
     kind: command
     label: "Correct the record"
+    ask: "Correct the record on the DNS server: `fd00:10::2` becomes `fd00:10::20` in `/etc/dnsmasq.conf`. Restart `dnsmasq`."
     command: "sudo sed -i 's/fd00:10::2$/fd00:10::20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "`$` is the end of the line, so only this address changes."
@@ -86,6 +91,7 @@ target_connections:
     after: 5
     kind: command
     label: "Try again"
+    ask: "Try IPv6 again. Is the message a different one?"
     command: "curl -6 -m 5 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     fails: true
@@ -94,6 +100,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Listen on both"
+    ask: "nginx only listens on IPv4. After `listen 80;`, add `listen [::]:80;`."
     command: "sudo sed -i 's/listen 80;/listen 80; listen [::]:80;/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "`listen 80` means IPv4 only. `[::]` is IPv6's word for \"every address\", like 0.0.0.0."
@@ -102,6 +109,7 @@ target_connections:
     after: 7
     kind: command
     label: "Test and restart"
+    ask: "Test, and restart `nginx`."
     command: "sudo nginx -t && sudo systemctl restart nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "A new address needs a restart."
@@ -109,6 +117,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be the happy customer"
+    ask: "Fetch the page with IPv6."
     command: "curl -6 -m 5 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     expect: 'Welcome'

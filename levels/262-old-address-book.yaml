@@ -42,6 +42,7 @@ target_connections:
     to: wiki-old
     kind: command
     label: "See what the user sees"
+    ask: "Fetch `http://wiki.lab/`."
     command: "curl http://wiki.lab/"
     match: '^curl\b.*wiki\.lab'
     expect: 'wiki-old'
@@ -50,6 +51,7 @@ target_connections:
     to: dns
     kind: command
     label: "What does the DNS say?"
+    ask: "What does DNS say about `wiki.lab`?"
     command: "dig +short wiki.lab"
     match: '^(dig|nslookup|host)\b.*wiki\.lab'
     expect: '10\.10\.0\.22'
@@ -58,6 +60,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Ask the way a program asks"
+    ask: "`dig` only asks DNS. Now ask as programs do, with `getent hosts`."
     command: "getent hosts wiki.lab"
     match: '^getent\b.*wiki\.lab'
     expect: '10\.10\.0\.21'
@@ -66,6 +69,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Find the note"
+    ask: "There's another address! Search for `wiki` in `/etc/hosts`."
     command: "grep wiki /etc/hosts"
     match: '/etc/hosts'
     expect: '10\.10\.0\.21'
@@ -74,6 +78,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Take it out"
+    ask: "Remove that line. (Edit a copy in `/tmp/hosts`, and copy it back.)"
     command: "sed '/wiki.lab/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts"
     match: '(sed|nano|vim?|tee|cp)\b.*/etc/hosts'
     about: "Then the DNS decides again."
@@ -82,6 +87,7 @@ target_connections:
     after: 5
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the wiki again."
     command: "curl http://wiki.lab/"
     match: '^curl\b.*wiki\.lab'
     expect: 'wiki-new'

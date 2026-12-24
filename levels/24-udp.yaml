@@ -35,6 +35,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask over UDP"
+    ask: "Ask the DNS server 10.10.0.53 for `site.lab` with `dig`. It uses UDP unless you say otherwise."
     command: "dig @10.10.0.53 +short site.lab"
     match: '^dig\b(?!.*\+tcp).*site\.lab'
     expect: '10\.10\.0\.20'
@@ -43,6 +44,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask over TCP"
+    ask: "Ask the same question again, but tell `dig` to use TCP."
     command: "dig @10.10.0.53 +tcp +short site.lab"
     match: '^dig\b.*\+tcp.*'
     expect: '10\.10\.0\.20'
@@ -51,6 +53,7 @@ target_connections:
     to: dns
     kind: command
     label: "See both ears"
+    ask: "On the DNS server, list the listening sockets of both kinds, TCP and UDP, with their programs. Find port 53 twice."
     command: "ss -tulnp"
     match: '^(sudo\s+)?ss\b.*u'
     expect: '^udp.*:53\b'
@@ -59,6 +62,7 @@ target_connections:
     to: dns
     kind: command
     label: "Block one of them"
+    ask: "Add a firewall rule on the DNS server that drops UDP packets to port 53. Leave TCP alone."
     command: "sudo iptables -A INPUT -p udp --dport 53 -j DROP"
     match: 'iptables\s.*INPUT.*udp.*53.*DROP'
     about: "Firewall rules name the protocol. This one stops UDP to port 53 and doesn't touch TCP."
@@ -66,6 +70,7 @@ target_connections:
     to: dns
     kind: command
     label: "Shout into the void"
+    ask: "Ask over UDP again. Tell `dig` to try once and wait one second, or you'll sit there for a while."
     command: "dig @10.10.0.53 +time=1 +tries=1 site.lab"
     match: '^dig\b(?!.*\+tcp)'
     expect: 'timed out|no servers could be reached'
@@ -75,6 +80,7 @@ target_connections:
     kind: command
     after: 5
     label: "Take the other road"
+    ask: "UDP is blocked, TCP isn't. Get the answer for `site.lab` anyway."
     command: "dig @10.10.0.53 +tcp +short site.lab"
     match: '^dig\b.*\+tcp.*'
     expect: '10\.10\.0\.20'
@@ -83,6 +89,7 @@ target_connections:
     to: dns
     kind: command
     label: "Open it again"
+    ask: "Delete the rule you added on the DNS server."
     command: "sudo iptables -D INPUT -p udp --dport 53 -j DROP"
     match: 'iptables\s+-(D\s+INPUT|F)\b'
     about: "Delete the rule by writing it again with `-D`."
@@ -90,6 +97,7 @@ target_connections:
     to: dns
     kind: command
     label: "Now stop the program"
+    ask: "Now stop the DNS program itself (`dnsmasq`) with `systemctl`. The machine stays up."
     command: "sudo systemctl stop dnsmasq"
     match: '(systemctl\s+stop\s+dnsmasq|service\s+dnsmasq\s+stop)'
     about: "This time no firewall, but nobody is listening either."
@@ -97,6 +105,7 @@ target_connections:
     to: dns
     kind: command
     label: "Get a clear no"
+    ask: "Ask over UDP once more, one try, one second. Compare it with the silence from before."
     command: "dig @10.10.0.53 +time=1 +tries=1 site.lab"
     match: '^dig\b(?!.*\+tcp)'
     expect: 'refused'
@@ -105,6 +114,7 @@ target_connections:
     to: dns
     kind: command
     label: "Bring DNS back"
+    ask: "Start `dnsmasq` again."
     command: "sudo systemctl start dnsmasq"
     match: '(systemctl\s+(re)?start\s+dnsmasq|service\s+dnsmasq\s+(re)?start)'
     about: "Everyone in the office needs this machine."
@@ -112,6 +122,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it like everyone else"
+    ask: "Fetch `http://site.lab/` by its name. Two protocols work together here: which comes first?"
     command: "curl http://site.lab/"
     match: '^curl\b.*site\.lab'
     expect: 'Hello from web-01'

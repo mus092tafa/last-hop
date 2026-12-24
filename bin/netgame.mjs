@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// netgame — start the network game from a terminal (Linux, macOS, Windows).
+// lasthop — start Last Hop, the networking game, from a terminal (Linux, macOS, Windows).
 // Uses only Node built-ins so it runs before `npm install`.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
@@ -31,15 +31,15 @@ const fail = (msg, hint) => {
   process.exit(1);
 };
 
-const HELP = `${bold('netgame')} — learn networking by playing
+const HELP = `${bold('Last Hop')} — learn networking by playing
 
 ${bold('Usage')}
-  netgame start [options]     start everything (Docker, machines, browser) and play
-  netgame stop                remove the game's Docker containers and networks
+  lasthop start [options]     start everything (Docker, machines, browser) and play
+  lasthop stop                remove the game's Docker containers and networks
                               (the guide's sign-in is kept)
-  netgame status              show whether Docker and the containers are ready
-  netgame install             put \`netgame\` (and \`net-game\`) on your PATH and prepare everything
-  netgame help
+  lasthop status              show whether Docker and the containers are ready
+  lasthop install             put \`lasthop\` on your PATH (\`netgame\` works too) and prepare everything
+  lasthop help
 
 ${bold('Options')}
   --docker        real machines in Docker containers, or fail (default: Docker, else simulator)
@@ -243,7 +243,7 @@ async function start(opts) {
 
   let mode = opts.mode;
   const docker = mode === 'sim' ? null : await readyDocker();
-  if (mode === 'docker' && !docker.ok) fail(docker.problem, `${docker.hint}\n\nOr play without Docker:  netgame --sim`);
+  if (mode === 'docker' && !docker.ok) fail(docker.problem, `${docker.hint}\n\nOr play without Docker:  lasthop --sim`);
   if (!mode) {
     mode = docker.ok ? 'docker' : 'sim';
     if (!docker.ok) warn(`${docker.problem} Using the built-in simulator instead.\n  ${dim(`To use real machines: ${docker.hint.split('\n')[0]}`)}`);
@@ -282,8 +282,8 @@ async function start(opts) {
     fail(`The game server didn't answer on ${url}.`);
   }
   console.log('');
-  console.log(`  ${bold(green('netgame is running'))}  →  ${bold(cyan(url))}`);
-  console.log(`  ${dim('Press Ctrl+C to stop.')}${mode === 'docker' ? dim(' The machines keep running; `netgame stop` removes them.') : ''}`);
+  console.log(`  ${bold(green('Last Hop is running'))}  →  ${bold(cyan(url))}`);
+  console.log(`  ${dim('Press Ctrl+C to stop.')}${mode === 'docker' ? dim(' The machines keep running; `lasthop stop` removes them.') : ''}`);
   console.log('');
   if (opts.open && !openBrowser(url)) warn(`Couldn't open a browser. Open ${url} yourself.`);
 }
@@ -303,7 +303,7 @@ function stopCmd() {
 function status() {
   console.log(`node     ${process.versions.node}`);
   const deps = existsSync(join(ROOT, 'node_modules', '@esbuild', `${platform()}-${process.arch}`));
-  console.log(`deps     ${deps ? green('installed') : yellow('not installed (netgame installs them)')}`);
+  console.log(`deps     ${deps ? green('installed') : yellow('not installed (lasthop installs them)')}`);
   const d = dockerState();
   console.log(`docker   ${d.ok ? green('ready') : yellow(d.problem)}`);
   if (!d.ok) console.log(dim(d.hint.replace(/^/gm, '         ')));
@@ -314,7 +314,7 @@ function status() {
   }
 }
 
-/** Everything the first `netgame start` would otherwise have to do. */
+/** Everything the first `lasthop start` would otherwise have to do. */
 async function prepare() {
   ensureDeps(false);
   ensureWebBuild(false);
@@ -329,26 +329,27 @@ async function prepare() {
 
 function link() {
   if (IS_WIN) {
-    step('Linking `netgame` with npm…');
+    step('Linking `lasthop` with npm…');
     if (!runVisible('npm', ['link'])) fail('npm link failed.');
-    ok('Command installed: netgame start');
+    ok('Command installed: lasthop start');
     return;
   }
   const binDir = join(homedir(), '.local', 'bin');
   mkdirSync(binDir, { recursive: true });
-  for (const name of ['netgame', 'net-game']) {
+  // The last two are the game's old name.
+  for (const name of ['lasthop', 'last-hop', 'netgame', 'net-game']) {
     const target = join(binDir, name);
     try {
       if (lstatSync(target)) unlinkSync(target);
     } catch {
       /* nothing there */
     }
-    symlinkSync(join(ROOT, 'netgame'), target);
+    symlinkSync(join(ROOT, 'lasthop'), target);
   }
-  ok(`Commands installed in ${binDir}: netgame, net-game`);
+  ok(`Commands installed in ${binDir}: lasthop (the old name, netgame, works too)`);
   const onPath = (process.env.PATH ?? '').split(':').some((p) => resolve(p) === binDir);
   if (process.env.NETGAME_INSTALLER) return; // the installer sorts out the PATH
-  if (onPath) ok('Run it from anywhere: netgame start');
+  if (onPath) ok('Run it from anywhere: lasthop start');
   else warn(`${binDir} is not on your PATH. Add this to ~/.bashrc (or your shell's rc file):\n  export PATH="$HOME/.local/bin:$PATH"`);
 }
 
@@ -365,7 +366,7 @@ function parse(argv) {
     else if (a === '--rebuild') opts.rebuild = true;
     else if (a === '--port') opts.port = Number(argv[++i]);
     else if (a.startsWith('--port=')) opts.port = Number(a.slice(7));
-    else fail(`Unknown option: ${a}`, 'Run `netgame help` for the list of options.');
+    else fail(`Unknown option: ${a}`, 'Run `lasthop help` for the list of options.');
   }
   if (!Number.isInteger(opts.port) || opts.port < 1 || opts.port > 65535) fail('--port needs a number between 1 and 65535.');
   return opts;

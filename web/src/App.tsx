@@ -143,7 +143,7 @@ export function App() {
         <div className="brand">
           <span className="brand-mark">◇</span>
           <div>
-            <div className="brand-name">NETWORK <i>GAME</i></div>
+            <div className="brand-name">LAST <i>HOP</i></div>
             <div className="brand-sub">{state.level ? `LEVEL ${levelIndex + 1} · ${state.level.title.toUpperCase()}` : 'CONNECTING…'}</div>
           </div>
         </div>

@@ -39,14 +39,16 @@ target_connections:
     to: oven-01
     kind: command
     label: "Try to call the bakery"
+    ask: "Try to reach the bakery: `http://10.40.0.31/`."
     command: "curl -m 3 http://10.40.0.31/"
     match: '^curl\b.*10\.40\.0\.31'
     fails: true
-    about: "No way there."
+    about: "Your laptop has no road there, so the packet goes to the wrong exit or nowhere."
   - from: laptop
     to: laptop
     kind: command
     label: "The way there"
+    ask: "Tell your laptop the way: 10.40.0.0/24 is behind 10.10.0.20."
     command: "sudo ip route add 10.40.0.0/24 via 10.10.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.40\.0\.0/24\s+via\s+10\.10\.0\.20'
     about: "\"Everything for the bakery goes to gw-01.\""
@@ -55,6 +57,7 @@ target_connections:
     after: 2
     kind: command
     label: "Try again"
+    ask: "Try again. Is it the same silence?"
     command: "curl -m 3 http://10.40.0.31/"
     match: '^curl\b.*10\.40\.0\.31'
     fails: true
@@ -63,6 +66,7 @@ target_connections:
     to: oven-01
     kind: command
     label: "The way back"
+    ask: "Your question arrives, but the answer doesn't find its way home. On oven-01, add the way to 10.10.0.0/24 through 10.40.0.20."
     command: "sudo ip route add 10.10.0.0/24 via 10.40.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.0/24\s+via\s+10\.40\.0\.20'
     go: ["ssh gw-01","ssh 10.40.0.31"]
@@ -72,6 +76,7 @@ target_connections:
     after: 4
     kind: command
     label: "Call the bakery"
+    ask: "Call the bakery."
     command: "curl -m 3 http://10.40.0.31/"
     match: '^curl\b.*10\.40\.0\.31'
     expect: 'Hello from oven-01'
@@ -80,6 +85,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "The guard: answers may pass"
+    ask: "Now the guard on gw-01: let packets of existing connections pass."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
     match: 'iptables\b.*FORWARD.*ESTABLISHED.*ACCEPT'
     about: "First this rule again, for everything that's already running."
@@ -87,6 +93,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "The office may visit the oven"
+    ask: "Accept what goes from the office, 10.10.0.0/24, to the bakery, 10.40.0.0/24."
     command: "sudo iptables -A FORWARD -s 10.10.0.0/24 -d 10.40.0.0/24 -j ACCEPT"
     match: 'iptables\b.*FORWARD.*-s\s+10\.10\.0\.0/24.*ACCEPT'
     about: "In this direction, new conversations are welcome."
@@ -94,6 +101,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Nobody else"
+    ask: "Set the policy of `FORWARD` to `DROP`."
     command: "sudo iptables -P FORWARD DROP"
     match: 'iptables\b.*-P\s+FORWARD\s+DROP'
     about: "The bakery's computers are old, and nobody knows what's on them. They answer, but they don't start anything."
@@ -102,15 +110,17 @@ target_connections:
     after: 8
     kind: command
     label: "Test one direction"
+    ask: "Test from your laptop."
     command: "curl -m 3 http://10.40.0.31/"
     match: '^curl\b.*10\.40\.0\.31'
     expect: 'Hello from oven-01'
-    about: "Works."
+    about: "It works, because the question *and* the answer may pass."
   - from: oven-01
     to: laptop
     after: 8
     kind: command
     label: "Test the other"
+    ask: "Test from the oven: one ping to 10.10.0.10."
     command: "ping -c 1 -W 2 10.10.0.10"
     match: '^ping\b.*10\.10\.0\.10'
     fails: true

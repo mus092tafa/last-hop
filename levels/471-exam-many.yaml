@@ -1,0 +1,126 @@
+id: 471-exam-many
+title: "Exam: many machines"
+topic: "five jobs for a loop, without hints"
+skills: [ssh, logs, troubleshooting]
+proves: "Checks and repairs a group of machines with loops, without help"
+brief: >
+  Four machines: app-01 to app-04. Their names are in `~/all.txt`. Something's wrong with two of them. Whoever visits each one by hand will still pass, but needs four times as long.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    files:
+      /home/dev/all.txt: |
+        app-01
+        app-02
+        app-03
+        app-04
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/owner.txt: |
+        alex
+      /srv/errors.log: |
+        09:00 error 500
+        09:01 error 500
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80, running: false }
+    files:
+      /srv/owner.txt: |
+        alex
+      /srv/errors.log: |
+        no errors
+  - id: app-03
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.23 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/owner.txt: |
+        alex
+      /srv/errors.log: |
+        09:00 error 500
+        09:01 error 500
+        09:02 error 500
+        09:03 error 500
+        09:04 error 500
+        09:05 error 500
+        09:06 error 500
+        09:07 error 500
+        09:08 error 500
+  - id: app-04
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.24 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/owner.txt: |
+        kim
+      /srv/errors.log: |
+        09:00 error 500
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which page doesn’t open?"
+    ask: "Test port 80 of all four machines with one line."
+    command: "for h in $(cat ~/all.txt); do nc -zv -w 2 $h 80; done"
+    match: '^for\b.*(nc|curl)\b'
+    expect: 'app-02[^\n]*[Rr]efused'
+    about: "app-02 refuses."
+  - from: app-02
+    to: app-02
+    kind: command
+    label: "Repair it"
+    ask: "Repair it on the machine itself."
+    command: "sudo systemctl start nginx"
+    match: 'systemctl\s+(re)?start\s+nginx'
+    about: "The program was simply off."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which one has a different owner?"
+    ask: "In `/srv/owner.txt`, there's a name on every machine. Show all four, each with its machine."
+    command: "for h in $(cat ~/all.txt); do echo $h; ssh $h cat /srv/owner.txt; done"
+    match: '^for\b.*owner\.txt'
+    expect: 'app-04\s+kim'
+    about: "app-04 still belongs to kim."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which one has the most errors?"
+    ask: "Count the lines with `error 500` in `/srv/errors.log`, everywhere at once."
+    command: "for h in $(cat ~/all.txt); do echo $h; ssh $h grep -c error.500 /srv/errors.log; done"
+    match: '^for\b.*errors\.log'
+    expect: 'app-03\s+9'
+    about: "app-03 with 9."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "The same owner everywhere"
+    ask: "Write `alex` into `/srv/owner.txt` on all four, and prove with a single line of output that it worked four times."
+    command: "for h in $(cat ~/all.txt); do ssh $h 'echo alex | sudo tee /srv/owner.txt'; done | sort | uniq -c"
+    match: '^for\b.*owner\.txt'
+    expect: '^\s*4 alex\s*$'
+    about: "`4 alex`. **Passed.** Whoever can do this with four can do it with four hundred."

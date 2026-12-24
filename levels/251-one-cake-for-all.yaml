@@ -50,6 +50,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Who has how much to do?"
+    ask: "Read `/srv/asks.txt`: how many questions does each server get?"
     command: "cat /srv/asks.txt"
     match: '(cat|less|sort)\b.*asks\.txt'
     expect: 'cache-02 48000'
@@ -58,6 +59,7 @@ target_connections:
     to: app-01
     kind: command
     label: "In which drawer is cake 7?"
+    ask: "The rule is: remainder by 3, plus 1. Where does cake 7 live?"
     command: "echo $((7 % 3 + 1))"
     match: 'echo\b.*7\s*%\s*3\s*\+\s*1'
     expect: '^2\b'
@@ -66,6 +68,7 @@ target_connections:
     to: cache-02
     kind: command
     label: "Look at it"
+    ask: "Store `cherry` as `cake:7` on cache-02, and read it."
     command: "redis-cli -h cache-02 set cake:7 cherry; redis-cli -h cache-02 get cake:7"
     match: 'redis-cli\b.*cache-02.*cake:7'
     expect: 'cherry'
@@ -74,6 +77,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Put a copy into each drawer"
+    ask: "Make three copies with different names: `cake:7:a` on cache-01, `cake:7:b` on cache-02, `cake:7:c` on cache-03."
     command: "redis-cli -h cache-01 set cake:7:a cherry; redis-cli -h cache-02 set cake:7:b cherry; redis-cli -h cache-03 set cake:7:c cherry"
     match: 'redis-cli\b.*cake:7:[abc]'
     expect: 'OK'
@@ -82,6 +86,7 @@ target_connections:
     to: app-01
     kind: command
     label: "How much is it now?"
+    ask: "48,000 questions, shared by three. How many for each?"
     command: "echo $((48000 / 3)) for each"
     match: 'echo\b.*48000\s*/\s*3'
     expect: '^16000\b'
@@ -90,6 +95,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "The price changes"
+    ask: "Copies have a price. Change `cake:7:a` to `plum`, and read `cake:7:b`."
     command: "redis-cli -h cache-01 set cake:7:a plum; redis-cli -h cache-02 get cake:7:b"
     match: 'redis-cli\b.*cake:7:a\s+plum'
     expect: 'cherry'

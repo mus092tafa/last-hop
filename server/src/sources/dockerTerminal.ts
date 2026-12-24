@@ -252,7 +252,7 @@ export class DockerTerminals {
       const msg = (err as Error).message;
       if (msg !== s.error)
         this.emit(s, `\r\n\x1b[31mCan't open a shell on ${s.root}: ${msg}\x1b[0m\r\n` +
-          `\x1b[2mIs the machine running? Check with: netgame status. Retrying…\x1b[0m\r\n`);
+          `\x1b[2mIs the machine running? Check with: lasthop status. Retrying…\x1b[0m\r\n`);
       s.error = msg;
       setTimeout(() => void this.open(s), RETRY_MS).unref();
     } finally {

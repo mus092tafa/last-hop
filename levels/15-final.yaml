@@ -1,5 +1,5 @@
 id: 15-final
-title: The final exam
+title: "The portal is down"
 topic: DNS, NAT, firewall, database and packets in one outage
 skills: [troubleshooting, routing, firewalls, data, packets]
 proves: Restores a multi-network site alone, from the first error to the last unwanted visitor
@@ -57,12 +57,14 @@ target_connections:
     port: 80
     kind: refused
     label: "Reproduce the outage"
+    ask: "Open `http://portal.lab/`, with 3 seconds of patience."
     command: curl -m 3 http://portal.lab/
     about: "See what the visitors of portal.lab see."
   - from: gw-01
     to: gw-01
     kind: command
     label: "Find out what the router forwards"
+    ask: "On gw-01, list the forwarding rules: table `nat`, chain `PREROUTING`."
     command: sudo iptables -t nat -L PREROUTING -n
     match: 'iptables\s.*nat'
     expect: 'dpt:8080'
@@ -71,6 +73,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Forward the right port"
+    ask: "Forward TCP port 80 to the website, 10.20.0.30:80."
     command: sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to-destination 10.20.0.30:80
     match: 'iptables\s.*PREROUTING.*--dport 80\b.*DNAT.*10\.20\.0\.30'
     about: "Add what's missing. The masquerade rule is already there."
@@ -79,12 +82,14 @@ target_connections:
     port: 80
     kind: timeout
     label: "Test, and meet the next error"
+    ask: "Open the portal again."
     command: curl -m 3 http://portal.lab/
     about: "Test as a visitor again. The error changed. What does this kind of error usually mean?"
   - from: web-01
     to: web-01
     kind: command
     label: "Remove what blocks the visitors"
+    ask: "On web-01, a firewall rule drops TCP port 80. Delete it."
     command: sudo iptables -D INPUT -p tcp --dport 80 -j DROP
     match: 'iptables\s+-(D\s+INPUT|F)\b'
     go: ["ssh gw-01", "ssh web-01"]
@@ -93,6 +98,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Get the site back"
+    ask: "Open the portal once more."
     command: curl -m 3 http://portal.lab/
     match: '^curl\b.*portal\.lab'
     expect: 'Hello from web-01'
@@ -102,6 +108,7 @@ target_connections:
     port: 5432
     kind: refused
     label: "Check the database"
+    ask: "From web-01, knock on port 5432 of db-01."
     command: nc -zv -w 3 db-01 5432
     go: ["ssh gw-01", "ssh web-01"]
     about: "The site needs PostgreSQL on db-01. Test it from the machine that uses it."
@@ -110,6 +117,7 @@ target_connections:
     port: 5432
     kind: service
     label: "Bring the database back"
+    ask: "On db-01, start `postgres`."
     command: sudo systemctl start postgres
     go: ["ssh gw-01", "ssh db-01"]
     about: "You know what \"refused\" means. Fix it where the problem is."
@@ -117,6 +125,7 @@ target_connections:
     to: db-01
     port: 5432
     label: "Ask the database a question"
+    ask: "From web-01, ask the database for `SELECT 1`, as user `app`."
     command: psql -h db-01 -U app -c 'SELECT 1'
     go: ["ssh gw-01", "ssh web-01"]
     about: "An open port isn't proof yet. Log in as user `app` and run a query."
@@ -124,6 +133,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the uninvited caller"
+    ask: "Somebody else keeps calling. Record 6 packets on TCP port 80."
     command: sudo tcpdump -n -c 6 tcp port 80
     match: 'tcpdump\b'
     expect: '10\.20\.0\.66'
@@ -133,6 +143,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Show it the door"
+    ask: "Drop everything from that address, 10.20.0.66."
     command: sudo iptables -A INPUT -s 10.20.0.66 -j DROP
     match: 'iptables\s.*INPUT.*10\.20\.0\.66.*(DROP|REJECT)'
     go: ["ssh gw-01", "ssh web-01"]

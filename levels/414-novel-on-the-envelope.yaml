@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A short question"
+    ask: "Search on web-01: `/search?q=plum`."
     command: "curl 'http://web-01/search?q=plum'"
     match: '^curl\b.*search\?q=plum'
     expect: 'found 3'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A long one"
+    ask: "Now search for forty times the letter `a`, with headers."
     command: "curl -i 'http://web-01/search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'"
     match: '^curl\b.*search\?q=a{20}'
     expect: '414'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Put it inside the letter"
+    ask: "Send the same text as *data* (`-d`), so that it travels inside the letter."
     command: "curl -d q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa http://web-01/search"
     match: '^curl\b.*-d.*web-01/search'
     expect: 'found 3'
@@ -60,6 +63,7 @@ target_connections:
     after: 3
     kind: command
     label: "And what does the diary say?"
+    ask: "On web-01, look for `search` in `/var/log/nginx/access.log`. Which of your texts can everybody read there?"
     command: "grep search /var/log/nginx/access.log"
     match: 'access\.log'
     expect: 'q=plum[\s\S]*POST /search'

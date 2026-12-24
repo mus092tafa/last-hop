@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Notice the outage"
+    ask: "Try to reach the branch office: `http://10.20.0.30/`, with 3 seconds of patience."
     command: "curl -m 3 http://10.20.0.30/"
     match: '^curl\b.*10\.20\.0\.30'
     fails: true
@@ -47,6 +48,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Ask the router how it feels"
+    ask: "Ping gw-01, 10.10.0.20, twice."
     command: "ping -c 2 10.10.0.20"
     match: '^ping\b.*10\.10\.0\.20'
     expect: '\b0% packet loss'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look past it"
+    ask: "It answers, but does it pass things on? Use `traceroute` for 10.20.0.30: at most 3 steps, one second each."
     command: "traceroute -n -w 1 -m 3 10.20.0.30"
     match: '^traceroute\b.*10\.20'
     expect: '^\s*1\s+10\.10\.0\.20'
@@ -63,6 +66,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Switch to the second router"
+    ask: "Send everything (`default`) through the second router, 10.10.0.21."
     command: "sudo ip route replace default via 10.10.0.21"
     match: 'ip\s+r\w*\s+(replace|change)\s+default\s+via\s+10\.10\.0\.21'
     about: "gw-02 stands ready at 10.10.0.21."
@@ -71,6 +75,7 @@ target_connections:
     after: 4
     kind: command
     label: "Be patient with the result"
+    ask: "Try the branch office again. Think about the way *back*."
     command: "curl -m 3 http://10.20.0.30/"
     match: '^curl\b.*10\.20\.0\.30'
     fails: true
@@ -79,6 +84,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Switch the other end too"
+    ask: "On web-01, answers still go to the broken router. Let its `default` go through 10.20.0.21."
     command: "sudo ip route replace default via 10.20.0.21"
     match: 'ip\s+r\w*\s+(replace|change)\s+default\s+via\s+10\.20\.0\.21'
     go: ["ssh gw-02","ssh web-01"]
@@ -87,6 +93,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Celebrate"
+    ask: "Try once more."
     command: "curl -m 3 http://10.20.0.30/"
     match: '^curl\b.*10\.20\.0\.30'
     expect: 'Hello from web-01'

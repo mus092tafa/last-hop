@@ -31,6 +31,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The check"
+    ask: "From watch-01, get only the status code of `http://web-01/`, with 3 seconds of patience."
     command: "curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://web-01/"
     match: '^curl\b.*http_code.*web-01'
     expect: '^200'
@@ -39,6 +40,7 @@ target_connections:
     to: watch-01
     kind: command
     label: "The memory"
+    ask: "Remember the result in the Redis on watch-01 itself: `shop` is `up`."
     command: "redis-cli set shop up"
     match: 'redis-cli\b.*set\s+shop\s+up'
     expect: 'OK'
@@ -47,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Now cause an outage"
+    ask: "On web-01, stop `nginx`."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     about: "An alarm that has never been tested isn't one."
@@ -55,6 +58,7 @@ target_connections:
     after: 3
     kind: command
     label: "Check again"
+    ask: "Check again, and say `down` if `curl` fails."
     command: "curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://web-01/ || echo down"
     match: '^curl\b.*web-01.*\|\|'
     expect: 'down'
@@ -63,6 +67,7 @@ target_connections:
     to: watch-01
     kind: command
     label: "Compare, and ring"
+    ask: "Read the old state, then store the new one, `down`. Ring only when the two differ."
     command: "redis-cli get shop; redis-cli set shop down"
     match: 'redis-cli\b.*set\s+shop\s+down'
     expect: 'up"?\s+OK'
@@ -72,6 +77,7 @@ target_connections:
     after: 5
     kind: command
     label: "Repair it"
+    ask: "Start `nginx` on web-01."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "And now the message everybody forgets."
@@ -80,6 +86,7 @@ target_connections:
     after: 6
     kind: command
     label: "The all-clear"
+    ask: "Check again, and if it works, set `shop` to `up`."
     command: "curl -s -m 3 -o /dev/null -w '%{http_code}\\n' http://web-01/ && redis-cli set shop up"
     match: '^curl\b.*web-01.*redis-cli\s+set\s+shop\s+up'
     expect: '200\s+OK'

@@ -28,6 +28,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "And if it worked"
+    ask: "`A && B` runs B only if A worked. Look for `plum` in `/srv/list.txt`, and say `found` if it's there."
     command: "grep plum /srv/list.txt && echo found"
     match: 'grep\s+plum\b.*&&'
     expect: 'plum\s+found'
@@ -36,6 +37,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "If it didn’t"
+    ask: "The same with `cherry`. It isn't in the list: what gets printed?"
     command: "grep cherry /srv/list.txt && echo found"
     match: 'grep\s+cherry\b.*&&\s*echo\s+found\s*$'
     fails: true
@@ -44,6 +46,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Or else"
+    ask: "`A || B` runs B only if A *failed*. Look for `cherry`, or else say `no cherry`."
     command: "grep cherry /srv/list.txt || echo 'no cherry'"
     match: 'grep\s+cherry\b.*\|\|'
     expect: '^no cherry'
@@ -52,6 +55,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "In any case"
+    ask: "`A ; B` always runs both. Look for `cherry`, and say `done` in any case."
     command: "grep cherry /srv/list.txt; echo done"
     match: 'grep\s+cherry\b.*;\s*echo'
     expect: '^done'
@@ -60,6 +64,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Where this saves lives"
+    ask: "Test nginx's settings (`nginx -t`), *and only if they're fine*, reload it."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'nginx\s+-t\s*&&.*reload\s+nginx'
     expect: 'successful'

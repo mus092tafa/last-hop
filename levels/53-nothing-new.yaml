@@ -51,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Fetch the logo"
+    ask: "Fetch `/logo.txt` from web-01 with headers, and find its fingerprint, the `ETag`."
     command: "curl -i http://web-01/logo.txt"
     match: '^curl\b.*logo\.txt'
     expect: 'ETag: "'
@@ -59,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Remember the fingerprint"
+    ask: "Fetch it again quietly, into `/tmp/logo`, and save the fingerprint in `/tmp/tag` (`--etag-save`)."
     command: "curl -s -o /tmp/logo --etag-save /tmp/tag http://web-01/logo.txt"
     match: '^curl\b.*--etag-save'
     about: "Your browser does this for each picture: it keeps the file and its ETag."
@@ -66,6 +68,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask only for news"
+    ask: "Ask with `--etag-compare /tmp/tag`: \"anything new?\" Throw the page away, and print `%{http_code}` and `%{size_download}`."
     command: "curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' --etag-compare /tmp/tag http://web-01/logo.txt"
     match: '^curl\b.*--etag-compare'
     expect: '^304 0'
@@ -74,6 +77,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Change the file"
+    ask: "On web-01, write `NEW LOGO` into `/var/www/shop/logo.txt`."
     command: "echo \"NEW LOGO\" | sudo tee /var/www/shop/logo.txt"
     match: '(tee|sed|nano|vim?|cp)\b.*logo\.txt'
     about: "On web-01, the company gets a new logo."
@@ -82,6 +86,7 @@ target_connections:
     after: 4
     kind: command
     label: "Ask again"
+    ask: "Ask with your old fingerprint again, and print the status code."
     command: "curl -s -w '%{http_code}\\n' --etag-compare /tmp/tag http://web-01/logo.txt"
     match: '^curl\b.*--etag-compare'
     expect: 'NEW LOGO'
@@ -90,6 +95,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the prices"
+    ask: "Fetch `/prices.txt` with headers. How long may a browser keep it *without asking*?"
     command: "curl -i http://web-01/prices.txt"
     match: '^curl\b.*prices\.txt'
     expect: 'max-age=604800'
@@ -98,6 +104,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make browsers ask every time"
+    ask: "In `/etc/nginx/conf.d/site.conf`, replace `max-age=604800` with `no-cache`, which means \"keep it, but always ask\"."
     command: "sudo sed -i 's/max-age=604800/no-cache/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "`no-cache` has a confusing name. It means: keep a copy, but ask before you use it. That's right for prices. Long times are good for files that never change."
@@ -106,6 +113,7 @@ target_connections:
     after: 7
     kind: command
     label: "Use the setting"
+    ask: "Reload `nginx`."
     command: "sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "Visitors notice nothing."
@@ -113,6 +121,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the header"
+    ask: "Check the headers of `/prices.txt`."
     command: "curl -I http://web-01/prices.txt"
     match: '^curl\b.*prices\.txt'
     expect: 'Cache-Control: no-cache'

@@ -50,6 +50,7 @@ target_connections:
     to: clock-01
     kind: command
     label: "How right are the clocks?"
+    ask: "On clock-01, read `/srv/clocks.txt`. Which clock is wrong, and by how much?"
     command: "cat /srv/clocks.txt"
     match: 'clocks\.txt'
     expect: 'door-01 shows 11:10'
@@ -58,6 +59,7 @@ target_connections:
     to: door-01
     kind: command
     label: "What does the door say?"
+    ask: "On door-01, look for `opened` in `/srv/door.log`."
     command: "grep opened /srv/door.log"
     match: 'door\.log'
     expect: '21:15 opened card=lost-card'
@@ -66,6 +68,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Calculate the true time"
+    ask: "The door's clock is 50 minutes behind. Add them to 21:15: work in minutes, then turn the sum back into hours and minutes."
     command: "echo $(((21 * 60 + 15 + 50) / 60)):$(((21 * 60 + 15 + 50) % 60))"
     match: 'echo\b.*21\s*\*\s*60\s*\+\s*15\s*\+\s*50'
     expect: '^22:5\s*$'
@@ -74,6 +77,7 @@ target_connections:
     to: cam-01
     kind: command
     label: "Check it with a second event"
+    ask: "One match can be chance. Look for `sam` in `/srv/cam.log` on cam-01: does that event fit the door's log too?"
     command: "grep sam /srv/cam.log"
     match: 'cam\.log'
     expect: '18:52 sam leaves'
@@ -82,6 +86,7 @@ target_connections:
     to: cam-01
     kind: command
     label: "And what was Kim doing there?"
+    ask: "What was Kim carrying? Look for `parcel`."
     command: "grep parcel /srv/cam.log"
     match: 'cam\.log'
     expect: 'without parcel'
@@ -90,6 +95,7 @@ target_connections:
     to: clock-01
     kind: command
     label: "So that it doesn’t happen again"
+    ask: "Write into `/tmp/ntp.txt` on clock-01: `all machines ask the same time server`."
     command: "echo 'all machines ask the same time server' | tee /tmp/ntp.txt"
     match: '(echo|printf|tee)\b.*time'
     expect: 'time'

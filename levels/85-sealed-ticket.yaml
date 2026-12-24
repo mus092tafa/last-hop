@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come without a ticket"
+    ask: "Fetch `/me` from web-01, with headers."
     command: "curl -i http://web-01/me"
     match: '^curl\b.*web-01/me'
     expect: '\b401\b'
@@ -44,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at your ticket"
+    ask: "Your ticket is in `/srv/ticket.txt`: three parts, with dots between them."
     command: "cat /srv/ticket.txt"
     match: '(cat|less|head)\b.*ticket\.txt'
     expect: '\.[0-9a-f]{64}'
@@ -52,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the first part"
+    ask: "The first part (`cut -d.`) isn't secret, just written differently. Read it with `base64 -d`."
     command: "cut -d. -f1 /srv/ticket.txt | base64 -d"
     match: 'ticket\.txt.*base64\s+(-d|--decode)'
     expect: '"role":"guest"'
@@ -60,6 +63,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make the seal yourself"
+    ask: "The seal is an HMAC of that part, made with the key `paper-boat`. Make it: `openssl dgst -sha256 -hmac`. (Take the line break away first.)"
     command: "cut -d. -f1 /srv/ticket.txt | tr -d '\\n' | openssl dgst -sha256 -hmac paper-boat"
     match: 'openssl\s+dgst.*-hmac\s+\S*paper-boat'
     expect: '660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738'
@@ -68,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Write a better ticket"
+    ask: "Write yourself a better one: turn `{\"user\":\"alex\",\"role\":\"admin\"}` into base64."
     command: "printf '{\"user\":\"alex\",\"role\":\"admin\"}' | base64"
     match: 'role.*admin.*base64'
     expect: 'eyJ1c2VyIjoiYWxleCIs'
@@ -76,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Guess the key"
+    ask: "For the seal you'd need the key. Guess: seal your new text with `secret123`."
     command: "printf eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJhZG1pbiJ9 | openssl dgst -sha256 -hmac secret123"
     match: 'openssl\s+dgst.*-hmac\s+(?!\S*paper-boat)'
     expect: '[0-9a-f]{64}'
@@ -84,6 +90,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Show the forged ticket"
+    ask: "Come to `/me` with `Authorization: Bearer`, your new first part, a dot, and the *old* seal."
     command: "curl -i -H 'Authorization: Bearer eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJhZG1pbiJ9.660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738' http://web-01/me"
     match: '^curl\b.*Bearer.*web-01/me'
     expect: '\b401\b'
@@ -92,6 +99,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Show the real one"
+    ask: "Now show the real ticket."
     command: "curl -H 'Authorization: Bearer eyJ1c2VyIjoiYWxleCIsInJvbGUiOiJndWVzdCJ9.660f70d03769f5ce82ccdff80af09029b05c45cf4e0430f57845e8b7d3d6d738' http://web-01/me"
     match: '^curl\b.*Bearer.*web-01/me'
     expect: 'Hello alex'

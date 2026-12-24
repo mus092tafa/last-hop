@@ -13,7 +13,7 @@ export function describeGame(level: Level, engine: Engine, progress: LevelProgre
     `- ${n.id} (${n.kind}, ${n.status}): ${n.ifaces.map((i) => `${i.ip} on ${i.network}`).join(', ')}; listens on ` +
     (n.listening.map((l) => `${l.port}/${l.transport} ${(l.process !== '?' && l.process) || level.machines.find((m) => m.id === n.id)?.services?.find((s) => s.port === l.port)?.name || 'unknown program'}`).join(', ') || 'nothing reachable from outside');
   const tasks = (level.target_connections ?? []).map((t, i) =>
-    `${i + 1}. [${progress.done.includes(i) ? 'done' : progress.hints.includes(i) ? 'command shown' : ' '}] ${t.label}${i === task ? '  <- selected now' : ''}\n   on ${t.from}: ${t.command}${t.go ? ` (get there with: ${t.go.join(' then ')})` : ''}`);
+    `${i + 1}. [${progress.done.includes(i) ? 'done' : progress.hints.includes(i) ? 'command shown' : ' '}] ${t.label}${i === task ? '  <- selected now' : ''}${t.ask ? `\n   the player reads: ${t.ask}` : ''}\n   on ${t.from}: ${t.command}${t.go ? ` (get there with: ${t.go.join(' then ')})` : ''}`);
   const edges = engine.state.allEdges().map((e) => `- ${name(e.client.machine)} -> ${name(e.server.machine)}:${e.server.port} ${e.service} ${e.state}`);
   const head = [
     '<netgame-state>',

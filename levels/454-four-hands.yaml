@@ -1,0 +1,116 @@
+id: 454-four-hands
+title: "Many hands"
+topic: "one command on many machines"
+skills: [ssh, troubleshooting]
+proves: "Checks and repairs many machines with SSH in a loop"
+brief: >
+  Four servers, all the same. That's the theory. With four, you can still look at each one by hand. With forty, you need a list and a loop.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    files:
+      /home/dev/all.txt: |
+        app-01
+        app-02
+        app-03
+        app-04
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/version.txt: |
+        2.0
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/version.txt: |
+        2.0
+  - id: app-03
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.23 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/version.txt: |
+        1.9
+  - id: app-04
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.24 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/version.txt: |
+        2.0
+
+target_connections:
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Roll call"
+    ask: "In a `for` loop over app-01 to app-04, run `hostname` on each one over SSH."
+    command: "for h in app-01 app-02 app-03 app-04; do ssh $h hostname; done"
+    match: '^for\b.*ssh\b.*hostname'
+    expect: 'app-01\s+app-02\s+app-03\s+app-04'
+    about: "All present."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Read the names from a list"
+    ask: "The names are also in `~/all.txt`. Let the loop read them with `$(cat ...)`, and run `whoami` everywhere."
+    command: "for h in $(cat ~/all.txt); do ssh $h whoami; done"
+    match: '^for\b.*all\.txt.*ssh'
+    expect: 'dev\s+dev\s+dev\s+dev'
+    about: "One list, used everywhere: whoever adds app-05 there has done it for all scripts."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Compare the versions"
+    ask: "Read `/srv/version.txt` on each machine, and count how often each version occurs."
+    command: "for h in $(cat ~/all.txt); do ssh $h cat /srv/version.txt; done | sort | uniq -c"
+    match: '^for\b.*version\.txt'
+    expect: '1 1\.9'
+    about: "Three times 2.0, once 1.9. One of them has missed the update."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Which one?"
+    ask: "Do it again without counting, but print the name (`echo $h`) before each answer."
+    command: "for h in $(cat ~/all.txt); do echo $h; ssh $h cat /srv/version.txt; done"
+    match: '^for\b.*echo\s+\$\{?h\w*\}?.*version\.txt'
+    expect: 'app-03\s+1\.9'
+    about: "app-03. Always print the name as well. An answer without a sender is half an answer."
+  - from: laptop
+    to: app-03
+    kind: command
+    label: "Repair it"
+    ask: "Write `2.0` into `/srv/version.txt` on app-03, from here: `echo`, a pipe, and `sudo tee` over SSH."
+    command: "echo 2.0 | ssh app-03 'sudo tee /srv/version.txt'"
+    match: 'ssh\s+app-03.*version\.txt'
+    expect: '2\.0'
+    about: "Only that one. Don't \"repair\" the healthy ones, too."
+  - from: laptop
+    to: laptop
+    after: 5
+    kind: command
+    label: "Check all of them again"
+    ask: "Count the versions once more."
+    command: "for h in $(cat ~/all.txt); do ssh $h cat /srv/version.txt; done | sort | uniq -c"
+    match: '^for\b.*version\.txt'
+    expect: '^\s*4 2\.0\s*$'
+    about: "Four times 2.0. Tools like Ansible do the same, with nicer words: a list of machines, a wish, and a loop."

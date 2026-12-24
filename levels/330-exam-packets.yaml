@@ -33,6 +33,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Is it alive?"
+    ask: "Send one ping to 10.20.0.30."
     command: "ping -c 1 10.20.0.30"
     match: '^ping\b.*10\.20\.0\.30'
     expect: '1 received'
@@ -41,6 +42,7 @@ target_connections:
     to: files-01
     kind: command
     label: "How many stops are on the way?"
+    ask: "Show the stops on the way, with numbers instead of names."
     command: "traceroute -n -w 1 10.20.0.30"
     match: '^traceroute\b.*10\.20\.0\.30'
     expect: '10\.10\.0\.20[\s\S]*10\.20\.0\.30'
@@ -49,14 +51,16 @@ target_connections:
     to: files-01
     kind: command
     label: "Does a full packet fit through?"
+    ask: "A full packet has 1472 bytes of data. Send one, and forbid cutting it up."
     command: "ping -c 1 -W 2 -M do -s 1472 10.20.0.30"
     match: '^ping\b.*-M\s*do.*-s\s*1472.*10\.20\.0\.30'
     expect: '100% packet loss|too long|mtu'
-    about: "No."
+    about: "No. Somewhere, there's a narrow spot."
   - from: laptop
     to: files-01
     kind: command
     label: "What’s the largest that does?"
+    ask: "The narrow spot lets 1300 bytes through, headers included. Send the largest ping that fits."
     command: "ping -c 1 -W 2 -M do -s 1272 10.20.0.30"
     match: '^ping\b.*-M\s*do.*-s\s*12[67]\d.*10\.20\.0\.30'
     expect: '1 received'
@@ -65,6 +69,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Prove where it’s narrow"
+    ask: "On gw-01, look at the network cards."
     command: "ip link"
     match: '^ip\b.*\b(l|link|a|addr)\b'
     expect: 'mtu 1300'

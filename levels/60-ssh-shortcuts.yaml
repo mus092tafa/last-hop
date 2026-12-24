@@ -38,6 +38,7 @@ target_connections:
     to: wiki-01
     kind: command
     label: "Take the long way"
+    ask: "Run `hostname` on wiki-01, jumping over bastion-01 (`-J`)."
     command: "ssh -J bastion-01 wiki-01 hostname"
     match: '^ssh\b.*-J.*wiki-01'
     expect: '^wiki-01$'
@@ -46,6 +47,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write it down"
+    ask: "Write it into `~/.ssh/config`: `Host wiki`, with `HostName wiki-01` and `ProxyJump bastion-01`."
     command: "printf 'Host wiki\\n  HostName wiki-01\\n  ProxyJump bastion-01\\n' >> ~/.ssh/config"
     match: '\.ssh/config'
     about: "`~/.ssh/config` is your own list of shortcuts. This one is called `wiki`. `>>` adds to the file; a single `>` would erase the rest."
@@ -53,6 +55,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Check what you wrote"
+    ask: "Read the file, and check the lines."
     command: "cat ~/.ssh/config"
     match: '\.ssh/config'
     expect: 'ProxyJump bastion-01'
@@ -61,6 +64,7 @@ target_connections:
     to: wiki-01
     kind: command
     label: "Use the shortcut"
+    ask: "Run `hostname` again, now simply on `wiki`."
     command: "ssh wiki hostname"
     match: '^ssh\s+wiki\s'
     expect: '^wiki-01$'
@@ -69,6 +73,7 @@ target_connections:
     to: wiki-01
     kind: command
     label: "Ask from a distance"
+    ask: "Without logging in, read the last line of the wiki's `/var/log/nginx/access.log`."
     command: "ssh wiki 'tail -n 1 /var/log/nginx/access.log'"
     match: '^ssh\s+wiki\s.*access\.log'
     expect: 'secret-sauce'
@@ -77,6 +82,7 @@ target_connections:
     to: wiki-01
     kind: command
     label: "Bring a file home"
+    ask: "`scp` knows the shortcut as well. Bring `/srv/recipes.txt` from `wiki` into `/tmp/`."
     command: "scp wiki:/srv/recipes.txt /tmp/"
     match: '^scp\b.*wiki:\S*recipes'
     about: "`scp` copies through SSH, and it knows your shortcuts too. `wiki:` in front means: over there."
@@ -84,14 +90,16 @@ target_connections:
     to: laptop
     kind: command
     label: "Read it"
+    ask: "Read the recipes."
     command: "cat /tmp/recipes.txt"
     match: '/tmp/recipes'
     expect: 'Pancakes'
-    about: "Enjoy."
+    about: "Enjoy. The text was gibberish on the way, and only the right key turned it back."
   - from: laptop
     to: wiki-01
     kind: command
     label: "Send one back"
+    ask: "Write `Tea: 3 minutes` into `/tmp/tea.txt`, and copy it to `/tmp/` on `wiki`."
     command: "echo 'Tea: 3 minutes' > /tmp/tea.txt; scp /tmp/tea.txt wiki:/tmp/"
     match: 'scp\b.*/tmp/\S+\s+wiki:'
     about: "The same thing the other way round."
@@ -99,6 +107,7 @@ target_connections:
     to: wiki-01
     kind: command
     label: "See that it arrived"
+    ask: "Read it over there."
     command: "ssh wiki 'cat /tmp/tea.txt'"
     match: '^ssh\s+wiki\s.*tea'
     expect: '3 minutes'

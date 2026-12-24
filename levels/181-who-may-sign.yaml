@@ -35,6 +35,7 @@ target_connections:
     to: dns
     kind: command
     label: "Is there a rule yet?"
+    ask: "A `CAA` record says who may make certificates for a name. Is there one for `shop.lab`?"
     command: "dig +short CAA shop.lab"
     match: '^dig\b.*CAA.*shop\.lab|^dig\b.*shop\.lab.*CAA'
     expect: '^\s*$'
@@ -43,6 +44,7 @@ target_connections:
     to: dns
     kind: command
     label: "Name your authority"
+    ask: "On the DNS server, add `caa-record=shop.lab,0,issue,good-ca.lab` to `/etc/dnsmasq.conf`, and restart `dnsmasq`."
     command: "echo 'caa-record=shop.lab,0,issue,good-ca.lab' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "CAA: *Certification Authority Authorization*. From now on, only good-ca.lab may."
@@ -51,6 +53,7 @@ target_connections:
     after: 2
     kind: command
     label: "Be another authority, and look"
+    ask: "Every authority has to look first. Ask for the `CAA` record again."
     command: "dig +short CAA shop.lab"
     match: '^dig\b.*CAA'
     expect: 'issue "good-ca\.lab"'
@@ -60,6 +63,7 @@ target_connections:
     after: 3
     kind: command
     label: "Leave a phone number"
+    ask: "Add where strange requests should be reported: the same kind of line with `iodef` and `mailto:security@shop.lab`. Restart `dnsmasq`."
     command: "echo 'caa-record=shop.lab,0,iodef,mailto:security@shop.lab' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "`iodef`: \"If somebody tries anyway, please write to us.\""
@@ -68,6 +72,7 @@ target_connections:
     after: 4
     kind: command
     label: "Read both"
+    ask: "Read both records."
     command: "dig +short CAA shop.lab"
     match: '^dig\b.*CAA'
     expect: '(?=[\s\S]*issue "good-ca)[\s\S]*iodef "mailto:security@shop\.lab"'
@@ -76,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Does it disturb visitors?"
+    ask: "Make sure that `http://shop.lab/` works as before."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: 'Hello from web-01'

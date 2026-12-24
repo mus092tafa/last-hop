@@ -46,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See the warning"
+    ask: "Open `https://cakes.lab/`."
     command: "curl -m 3 https://cakes.lab/"
     match: '^curl\b.*https://cakes\.lab'
     fails: true
@@ -54,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the certificate"
+    ask: "Fetch the certificate from port 443, and print who it's for, and its dates."
     command: "openssl s_client -connect cakes.lab:443 -servername cakes.lab </dev/null 2>/dev/null | openssl x509 -noout -subject -dates"
     match: 'openssl\s+s_client.*cakes\.lab'
     expect: 'shop\.lab'
@@ -62,6 +64,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make a proper one"
+    ask: "On web-01, make a self-signed one for `cakes.lab`, also as `subjectAltName`, 90 days: `/tmp/cakes.key` and `/tmp/cakes.crt`."
     command: "openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=cakes.lab -addext subjectAltName=DNS:cakes.lab -keyout /tmp/cakes.key -out /tmp/cakes.crt"
     match: 'openssl\s+req\b.*cakes\.lab.*'
     about: "The right name, in the right place, and 90 days."
@@ -69,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check it before you use it"
+    ask: "Print the subject and the last day of your new file."
     command: "openssl x509 -noout -subject -enddate -in /tmp/cakes.crt"
     match: 'openssl\s+x509\b.*cakes\.crt'
     expect: 'cakes\.lab'
@@ -77,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Use it"
+    ask: "Put both files into `/etc/nginx/conf.d/site.conf`, in place of `/etc/netgame/shop.crt` and `shop.key`. Test, and restart `nginx`."
     command: "sudo sed -i -e 's#/etc/netgame/shop.crt#/tmp/cakes.crt#' -e 's#/etc/netgame/shop.key#/tmp/cakes.key#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Both lines! A certificate and somebody else's key don't fit together."
@@ -84,6 +89,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Fetch what you trust"
+    ask: "Copy the certificate to your laptop, into `/tmp/`."
     command: "scp web-01:/tmp/cakes.crt /tmp/"
     match: '^scp\b.*cakes\.crt'
     about: "The certificate, not the key."
@@ -92,6 +98,7 @@ target_connections:
     after: 6
     kind: command
     label: "Show it without any warning"
+    ask: "Open the page, and trust exactly this certificate."
     command: "curl --cacert /tmp/cakes.crt https://cakes.lab/"
     match: '^curl\b(?!.*\s-\w*k).*cacert.*https://cakes\.lab'
     expect: 'The shop'

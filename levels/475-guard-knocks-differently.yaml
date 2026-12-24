@@ -1,0 +1,111 @@
+id: 475-guard-knocks-differently
+title: "Ticket 30: the guard says it’s down"
+topic: "monitoring with HEAD, methods that a server allows"
+skills: [http, scaling, troubleshooting]
+proves: "Finds out why a check and the visitors see different answers"
+brief: >
+  **Ticket:** "The monitoring has been screaming for an hour: shop down! But the shop's fine. I've switched off the alarm." Switch it on again, please. And find out who's lying.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / {
+                if ($request_method != GET) { return 405 "only GET here\n"; }
+                return 200 "the shop is open\n";
+            }
+        }
+  - id: watch-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.30 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/check.sh: |
+        #!/bin/sh
+        curl -s -I http://web-01/ | head -n 1
+      /srv/alarm.log: |
+        09:00 200 OK
+        09:05 200 OK
+        09:10 405 Not Allowed
+        09:15 405 Not Allowed
+        09:20 405 Not Allowed
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Look like a visitor"
+    ask: "Fetch the page of web-01."
+    command: "curl -s http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'the shop is open'
+    about: "Open. So the visitor is happy."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "What does the guard see?"
+    ask: "On watch-01, read `/srv/alarm.log`."
+    command: "cat /srv/alarm.log"
+    match: 'alarm\.log'
+    expect: '405'
+    about: "405 since 9:10. Not \"no answer\", but \"not like that\"."
+  - from: watch-01
+    to: watch-01
+    kind: command
+    label: "How does the guard ask?"
+    ask: "Read the guard's script, `/srv/check.sh`."
+    command: "cat /srv/check.sh"
+    match: 'check\.sh'
+    expect: 'curl -s -I'
+    about: "`-I`: the guard only asks for the headers. That's a method of its own, `HEAD`. It saves work, and most guards do it."
+  - from: watch-01
+    to: web-01
+    kind: command
+    label: "Ask like the guard"
+    ask: "Ask web-01 the same way."
+    command: "curl -s -I http://web-01/"
+    match: '^curl\b.*-\w*I.*web-01'
+    expect: '405'
+    about: "`405`. Two different questions, two different answers. Nobody's lying."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who forbids it?"
+    ask: "On web-01, find the line with `request_method` in nginx's settings."
+    command: "grep request_method /etc/nginx/conf.d/site.conf"
+    match: '(grep|cat|less)\b.*site\.conf'
+    expect: '!= GET'
+    about: "\"Everything except GET is forbidden.\" Somebody wanted to be careful at 9:10, and forgot HEAD."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Allow both"
+    ask: "Change the condition: the method must not match (`!~`) the pattern `^(GET|HEAD)$`. Test and reload."
+    command: "sudo sed -i 's#if ($request_method != GET)#if ($request_method !~ ^(GET|HEAD)$)#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "Whoever allows GET must allow HEAD, says the HTTP standard: it's the same question, without the content."
+  - from: watch-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "The guard’s next round"
+    ask: "Ask like the guard once more."
+    command: "curl -s -I http://web-01/"
+    match: '^curl\b.*-\w*I.*web-01'
+    expect: '200'
+    about: "**Closed.** `200`. And the alarm stays on: an alarm that's switched off because it \"always lies\" is how the next real outage begins."

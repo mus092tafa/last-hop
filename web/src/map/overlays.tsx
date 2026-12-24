@@ -196,7 +196,8 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
             {done && <span className="task-done">✓ done</span>}
           </div>
           <span className="goal-sub">{goalSub(t, name)}</span>
-          {t.about && <p className="task-about"><Inline text={t.about} /></p>}
+          {t.ask && <p className="task-about"><Inline text={t.ask} /></p>}
+          {t.about && (!t.ask || shown) && <p className={`task-about ${t.ask ? 'learned' : ''}`}><Inline text={t.about} /></p>}
           {t.command && (
             <>
               <div className="task-where">

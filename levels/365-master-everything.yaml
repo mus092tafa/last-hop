@@ -87,20 +87,23 @@ target_connections:
     to: dns
     kind: command
     label: "The name"
+    ask: "Which address does DNS give for `shop.lab`? Correct it on the DNS server, and restart `dnsmasq`."
     command: "sudo sed -i 's/10.10.0.200/10.10.0.20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
-    about: "One."
+    about: "One. There was a zero too many at the end of the address."
   - from: front-01
     to: front-01
     kind: command
     label: "The wall"
+    ask: "On front-01, the first rule of `INPUT` drops the visitors. Delete it."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
-    about: "Two."
+    about: "Two. One rule had thrown away every visitor at the door."
   - from: front-01
     to: front-01
     kind: command
     label: "The door, and the wrong address"
+    ask: "In front-01's settings, the port is wrong, and so is the address of app-02. Correct both, test, and restart `nginx`."
     command: "sudo sed -i -e 's/listen 8080;/listen 80;/' -e 's/10.20.0.33/10.20.0.32/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Three and four, in the same file."
@@ -108,31 +111,35 @@ target_connections:
     to: app-01
     kind: command
     label: "The sleeper"
+    ask: "app-01 refuses connections. Start what's asleep."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     go: ["ssh front-01","ssh app-01"]
-    about: "Five."
+    about: "Five. app-01 is back. app-02 still has a secret."
   - from: app-02
     to: app-02
     kind: command
     label: "The forgotten note"
+    ask: "app-02 still returns a 503 with `forgotten maintenance`. Make it a 200 with `Shop, app-02`. Test and reload."
     command: "sudo sed -i 's/return 503 \"forgotten maintenance/return 200 \"Shop, app-02/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh app-02"]
-    about: "Six."
+    about: "Six. After maintenance, somebody forgot the note on the door."
   - from: store-01
     to: store-01
     kind: command
     label: "The store"
+    ask: "On store-01, the first rule of `INPUT` locks out the shop. Delete it."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
     go: ["ssh front-01","ssh store-01"]
-    about: "Seven, the quiet one."
+    about: "Seven, the quiet one. Nobody had complained about it, because it only shows when you check the inside, too."
   - from: laptop
     to: front-01
     after: 6
     kind: command
     label: "Both take turns"
+    ask: "Open the shop twice in one line."
     command: "curl -s http://shop.lab/; curl -s http://shop.lab/"
     match: '^curl\b.*shop\.lab.*shop\.lab'
     expect: 'app-01[\s\S]*app-02|app-02[\s\S]*app-01'
@@ -142,6 +149,7 @@ target_connections:
     after: 6
     kind: command
     label: "And the quiet one answers"
+    ask: "From front-01, say `ping` to Redis on 10.20.0.41."
     command: "redis-cli -h 10.20.0.41 ping"
     match: '^(redis-cli|nc)\b.*10\.20\.0\.41'
     expect: 'PONG|open|succeeded'

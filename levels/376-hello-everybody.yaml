@@ -31,6 +31,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Find the address for shouting"
+    ask: "Look at your address with `ip`, and find the one after `brd`, for *broadcast*."
     command: "ip addr"
     match: '^ip\s+(a|addr)'
     expect: '10\.10\.0\.20/24'
@@ -39,6 +40,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Why 255?"
+    ask: "A /24 has 256 addresses, counted from 0. What's the number of the last one?"
     command: "echo $((256 - 1)) is the last one in a /24"
     match: 'echo\b.*256\s*-\s*1'
     expect: '^255'
@@ -47,6 +49,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Who’s talking to whom here?"
+    ask: "Column 2 of `/srv/seen.txt` says who a packet was for. Count each kind, the most frequent first."
     command: "cut -d \" \" -f 2 /srv/seen.txt | sort | uniq -c | sort -rn"
     match: 'seen\.txt.*uniq'
     expect: '3 everybody[\s\S]*2 one'
@@ -55,6 +58,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "And if 500 machines shout?"
+    ask: "In a network of 500 machines, everybody shouts once and everybody has to listen. How many times is that?"
     command: "echo $((500 * 500)) ears a round"
     match: 'echo\b.*500\s*\*\s*500'
     expect: '^250000'
@@ -63,6 +67,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The middle way"
+    ask: "Between \"one\" and \"all\" there's \"those who asked for it\". Find the line with `subscribers` in `/srv/seen.txt`."
     command: "grep subscribers /srv/seen.txt"
     match: 'grep\b.*seen\.txt'
     expect: '224\.0\.0\.251'

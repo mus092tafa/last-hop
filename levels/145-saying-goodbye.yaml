@@ -38,6 +38,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See the new version"
+    ask: "Fetch `/v2/prices`, the new list."
     command: "curl http://web-01/v2/prices"
     match: '^curl\b.*/v2/prices'
     expect: 'currency'
@@ -46,6 +47,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be a forgotten partner"
+    ask: "From partner-01, fetch `/v1/prices`, and call yourself `partner-shop/1.0` (`-A`)."
     command: "curl -A 'partner-shop/1.0' http://web-01/v1/prices"
     match: '^curl\b.*/v1/prices'
     expect: '"tea": 4'
@@ -54,6 +56,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who still uses the old one?"
+    ask: "On web-01, look for `/v1/` in `/var/log/nginx/access.log`. Who still comes?"
     command: "grep '/v1/' /var/log/nginx/access.log"
     match: 'grep\b.*v1.*access\.log'
     expect: 'partner-shop'
@@ -62,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Announce the end"
+    ask: "Announce it in `/etc/nginx/conf.d/site.conf`: in `location /v1/prices`, add the headers `Deprecation true` and `Sunset` with a date. Test and reload."
     command: "sudo sed -i 's#location /v1/prices {#& add_header Deprecation true; add_header Sunset \"Thu, 31 Dec 2026 23:59:59 GMT\";#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`Sunset` is a header with the last day. Good programs write a warning into their log when they see it."
@@ -70,6 +74,7 @@ target_connections:
     after: 4
     kind: command
     label: "Read the announcement"
+    ask: "From partner-01, fetch `/v1/prices` with headers."
     command: "curl -i http://web-01/v1/prices"
     match: '^curl\b.*-\w*[iIv].*/v1/prices'
     expect: 'Sunset: Thu, 31 Dec 2026'
@@ -79,6 +84,7 @@ target_connections:
     after: 5
     kind: command
     label: "Switch it off"
+    ask: "The day has come. Let `/v1/prices` answer 410 (\"gone\") and name `/v2/prices`. Test and reload."
     command: "sudo sed -i '/location .v1/s#return 200 .*#return 410 \"Please use /v2/prices\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Let's say the day has come, and the log has been quiet for weeks."
@@ -87,6 +93,7 @@ target_connections:
     after: 6
     kind: command
     label: "Come too late"
+    ask: "Come back too late: fetch `/v1/prices` from partner-01 with headers."
     command: "curl -i http://web-01/v1/prices"
     match: '^curl\b.*/v1/prices'
     expect: '410[\s\S]*v2/prices'

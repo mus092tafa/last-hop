@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the start"
+    ask: "Read the first 4 lines of `/srv/copy.txt` on web-01. `win` is the room the receiver has."
     command: "head -n 4 /srv/copy.txt"
     match: '(head|cat|less)\b.*copy\.txt'
     expect: 'win 65535'
@@ -44,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Watch only the room"
+    ask: "Show only the answers (`ack`), and watch the room."
     command: "grep ack /srv/copy.txt"
     match: 'grep\b.*(ack|win).*copy\.txt'
     expect: 'win 20000[\s\S]*win 0'
@@ -52,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count the full moments"
+    ask: "How often was there no room at all? Count `win 0`."
     command: "grep -c 'win 0' /srv/copy.txt"
     match: 'grep\b.*win 0.*copy\.txt'
     expect: '^2\s*$|win 0'
@@ -60,6 +63,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See how long we wait"
+    ask: "Look at the last 4 answers (`ack win`), and at their times."
     command: "grep 'ack win' /srv/copy.txt | tail -n 4"
     match: 'copy\.txt.*tail|tail\b.*copy\.txt'
     expect: '01\.905'
@@ -68,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test the line itself"
+    ask: "Is it the line? Send 2 pings to 10.10.0.20."
     command: "ping -c 2 10.10.0.20"
     match: '^ping\b'
     expect: '0% packet loss'
@@ -76,6 +81,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Write the verdict"
+    ask: "Write your verdict into `/tmp/verdict.txt`: `The network is fine.` And what's too slow instead?"
     command: "echo 'The network is fine. The disk of backup-01 is too slow.' | tee /tmp/verdict.txt"
     match: '(echo|tee|nano|vim?|printf)\b.*verdict'
     expect: 'backup-01'

@@ -56,6 +56,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "The memory first"
+    ask: "On cache-01, start `redis`."
     command: "sudo systemctl start redis"
     match: 'systemctl\s+(re)?start\s+redis'
     go: ["ssh front-01","ssh cache-01"]
@@ -64,6 +65,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The app"
+    ask: "On app-01, write `/etc/nginx/conf.d/site.conf`: port 80, `/` returns `Tea and cake, open until ten`, and `/health` returns `ok`. Test, and start `nginx`."
     command: "printf 'server {\\n    listen 80;\\n    default_type text/plain;\\n    location / { return 200 \"Tea and cake, open until ten\"; }\\n    location = /health { return 200 \"ok\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh app-01"]
@@ -72,6 +74,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Check the back room"
+    ask: "From front-01, check both: `/health` on 10.20.0.31, and `ping` to Redis on 10.20.0.40."
     command: "curl -s http://10.20.0.31/health; redis-cli -h 10.20.0.40 ping"
     match: '10\.20\.0\.(31|40)'
     expect: 'ok\s*PONG'
@@ -80,6 +83,7 @@ target_connections:
     to: front-01
     kind: command
     label: "The front door"
+    ask: "On front-01, write the reception for `tea.lab`: everything goes on to 10.20.0.31, with the header `Host $host` and `proxy_connect_timeout 1s`. Test, and start `nginx`."
     command: "printf 'server {\\n    listen 80;\\n    server_name tea.lab;\\n    location / {\\n        proxy_connect_timeout 1s;\\n        proxy_set_header Host $host;\\n        proxy_pass http://10.20.0.31;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl start nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "By now, you write this in your sleep."
@@ -87,6 +91,7 @@ target_connections:
     to: dns
     kind: command
     label: "The sign outside"
+    ask: "On the DNS server, add `host-record=tea.lab,10.10.0.20`, and restart `dnsmasq`."
     command: "echo 'host-record=tea.lab,10.10.0.20' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "tea.lab leads to the front door."
@@ -95,6 +100,7 @@ target_connections:
     after: 5
     kind: command
     label: "Dress rehearsal"
+    ask: "From your laptop, open `http://tea.lab/`."
     command: "curl http://tea.lab/"
     match: '^curl\b.*tea\.lab'
     expect: 'open until ten'
@@ -103,6 +109,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "The wall around the memory"
+    ask: "On cache-01, let only the app, 10.20.0.31, reach TCP port 6379, and drop everybody else there."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 -s 10.20.0.31 -j ACCEPT; sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
     match: 'iptables\b.*6379.*(DROP|REJECT)'
     go: ["ssh front-01","ssh cache-01"]
@@ -112,15 +119,17 @@ target_connections:
     after: 7
     kind: command
     label: "Test the wall"
+    ask: "From front-01, knock on that port."
     command: "nc -zv -w 3 10.20.0.40 6379"
     match: '^nc\b.*(10\.20\.0\.40|cache-01)\S*\s+6379'
     fails: true
-    about: "Closed for the front."
+    about: "Closed for the front. Whoever breaks into front-01 still can't read the memory."
   - from: app-01
     to: cache-01
     after: 7
     kind: command
     label: "Test the gate in it"
+    ask: "From app-01, knock on it as well."
     command: "nc -zv -w 3 10.20.0.40 6379"
     match: '^nc\b.*(10\.20\.0\.40|cache-01)\S*\s+6379'
     expect: 'succeeded|open'
@@ -131,6 +140,7 @@ target_connections:
     after: 9
     kind: command
     label: "Eight o’clock: open up"
+    ask: "One last check from outside: only the status code of `http://tea.lab/`."
     command: "curl -s -o /dev/null -w '%{http_code}\\n' http://tea.lab/"
     match: '^curl\b.*http_code.*tea\.lab'
     expect: '^200'

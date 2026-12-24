@@ -39,6 +39,7 @@ target_connections:
     to: test-01
     kind: command
     label: "Whom does the test machine talk to?"
+    ask: "On test-01, look up which address `store.lab` leads to: `getent hosts`."
     command: "getent hosts store.lab"
     match: 'getent\b.*store\.lab|/etc/hosts'
     expect: '10\.20\.0\.40'
@@ -47,6 +48,7 @@ target_connections:
     to: real-store
     kind: command
     label: "A lock that doesn’t rely on anybody"
+    ask: "On real-store, reject TCP port 6379 from the test machine, 10.20.0.30."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 -s 10.20.0.30 -j REJECT"
     match: 'iptables\b.*INPUT.*10\.20\.0\.30.*(DROP|REJECT)'
     go: ["ssh test-01","ssh real-store"]
@@ -56,6 +58,7 @@ target_connections:
     after: 2
     kind: command
     label: "Try to do damage"
+    ask: "From test-01, try to do damage: set `orders` to `gone` on `store.lab`."
     command: "redis-cli -h store.lab set orders gone"
     match: '^redis-cli\b.*store\.lab'
     fails: true
@@ -64,6 +67,7 @@ target_connections:
     to: test-01
     kind: command
     label: "Send it to the right one"
+    ask: "Give the test machine its own store: in `/etc/hosts`, `store.lab` should be 10.20.0.50. (Edit a copy in `/tmp/hosts`, and copy it back.)"
     command: "sed '/store.lab/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts; echo '10.20.0.50 store.lab' | sudo tee -a /etc/hosts"
     match: '(sed|tee|nano|vim?)\b.*/etc/hosts'
     about: "The same *name* everywhere, but in each world it leads somewhere else."
@@ -72,6 +76,7 @@ target_connections:
     after: 4
     kind: command
     label: "Now go wild"
+    ask: "Set `orders` to `gone` on `store.lab` again."
     command: "redis-cli -h store.lab set orders gone"
     match: '^redis-cli\b.*store\.lab\s+set'
     expect: 'OK'
@@ -80,6 +85,7 @@ target_connections:
     to: test-01
     kind: command
     label: "And so that you see where you are"
+    ask: "Write into `/tmp/colours.txt` how you'll tell them apart: `red prompt = real`, green prompt = test."
     command: "echo 'red prompt = real, green prompt = test' | tee /tmp/colours.txt"
     match: '(echo|printf|tee)\b.*real'
     expect: 'real'

@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the visits"
+    ask: "On web-01, read `/srv/visits.txt`. Two addresses from different places look alike at the end."
     command: "cat /srv/visits.txt"
     match: '(cat|less|head)\b.*visits\.txt'
     expect: 'hotel'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the old friend"
+    ask: "Look for that end: `fbff:fe12`. Where was this device?"
     command: "grep fbff:fe12 /srv/visits.txt"
     match: 'grep\b.*visits\.txt'
     expect: 'hotel[\s\S]*airport[\s\S]*shop'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Know the mark"
+    ask: "Addresses made from the serial number have `ff:fe` in the middle. Find all of them."
     command: "grep ff:fe /srv/visits.txt"
     match: 'grep\s+.?ff:fe\b.*visits\.txt'
     expect: '3e22:fbff:fe12:3456'
@@ -59,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the card"
+    ask: "Take out `ff:fe`, and you have the network card. Look for `22:fb:12:34:56` in `/srv/cards.txt`."
     command: "grep 22:fb:12:34:56 /srv/cards.txt"
     match: 'grep\b.*cards\.txt'
     expect: 'alex-laptop'
@@ -67,6 +71,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the others"
+    ask: "Now show the visits *without* `ff:fe`. Can you recognise anybody?"
     command: "grep -v ff:fe /srv/visits.txt"
     match: 'grep\b.*-v.*visits\.txt'
     expect: '^(?![\s\S]*ff:fe)[\s\S]*airport'
@@ -75,6 +80,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look at yourself"
+    ask: "And your laptop? Look at your own IPv6 addresses."
     command: "ip addr"
     match: '^ip\s+a'
     expect: '10\.10\.0\.10'

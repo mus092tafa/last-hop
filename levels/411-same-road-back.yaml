@@ -39,14 +39,16 @@ target_connections:
     to: files-01
     kind: command
     label: "Try it"
+    ask: "Send one ping to files-01, 10.20.0.30."
     command: "ping -c 1 -W 2 10.20.0.30"
     match: '^ping\b.*10\.20\.0\.30'
     fails: true
-    about: "No answer."
+    about: "No answer. That can be the way there *or* the way back."
   - from: laptop
     to: laptop
     kind: command
     label: "Which way does the question take?"
+    ask: "Ask your laptop which way a packet to 10.20.0.30 takes: `ip route get`."
     command: "ip route get 10.20.0.30"
     match: '^ip\s+route\s+get\s+10\.20\.0\.30'
     expect: 'via 10\.10\.0\.21'
@@ -55,6 +57,7 @@ target_connections:
     to: files-01
     kind: command
     label: "And the answer?"
+    ask: "Now ask files-01 the same for the way back, to 10.10.0.10."
     command: "ip route get 10.10.0.10"
     match: '^ip\s+route\s+get\s+10\.10\.0\.10'
     expect: 'via 10\.20\.0\.22'
@@ -64,6 +67,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Send it back the same way"
+    ask: "The question comes through 10.20.0.21. On files-01, replace the route to 10.10.0.0/24, so that the answer goes back through the same router."
     command: "sudo ip route replace 10.10.0.0/24 via 10.20.0.21"
     match: 'ip\s+r\w*\s+(replace|change)\s+10\.10\.0\.0/24\s+via\s+10\.20\.0\.21'
     go: ["ssh 10.10.0.21","ssh 10.20.0.30"]
@@ -73,6 +77,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Ping again."
     command: "ping -c 1 -W 2 10.20.0.30"
     match: '^ping\b.*10\.20\.0\.30'
     expect: '1 received'

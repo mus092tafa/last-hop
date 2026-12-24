@@ -39,14 +39,16 @@ target_connections:
     to: old-01
     kind: command
     label: "See what they see"
+    ask: "Visit the shop from outside: 10.10.0.20."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|gw-01)'
     expect: 'Hello from old-01'
-    about: "The old one."
+    about: "The old one. From outside, the address belongs to the router, and the router decides where it goes."
   - from: gw-01
     to: gw-01
     kind: command
     label: "Where does the router send them?"
+    ask: "On gw-01, print the rules of `PREROUTING` in the table `nat`."
     command: "sudo iptables -t nat -S PREROUTING"
     match: 'iptables\b.*-t\s+nat.*-\w*[SL]'
     expect: '10\.20\.0\.31'
@@ -55,6 +57,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Point to the new house"
+    ask: "Empty the chain, and forward TCP port 80 to 10.20.0.32:80. So that the answers come back the same way, also add `MASQUERADE` in `POSTROUTING` for what goes to 10.20.0.32."
     command: "sudo iptables -t nat -F PREROUTING; sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to-destination 10.20.0.32:80; sudo iptables -t nat -A POSTROUTING -d 10.20.0.32 -j MASQUERADE"
     match: 'iptables\b.*-t\s+nat.*DNAT.*10\.20\.0\.32'
     about: "Two lines belong together: there (DNAT), and back again (MASQUERADE)."
@@ -63,6 +66,7 @@ target_connections:
     after: 3
     kind: command
     label: "Close the ticket"
+    ask: "Visit it again."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*(10\.10\.0\.20|gw-01)'
     expect: 'Hello from new-01'

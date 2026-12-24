@@ -33,6 +33,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the loot"
+    ask: "Look at the stolen list, `/srv/users.txt`. The first 24 characters of each line will do."
     command: "cut -c 1-24 /srv/users.txt"
     match: '(cut|cat|less|head)\b.*users\.txt'
     expect: 'alex \w+'
@@ -41,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make one yourself"
+    ask: "Make the SHA-256 fingerprint of the word `sunshine`. (Use `printf`, so there's no line break.)"
     command: "printf sunshine | sha256sum"
     match: 'sunshine.*sha256sum'
     expect: '^a941a4c4fd0c01cddef61b8be963bf4c'
@@ -49,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look it up in the list"
+    ask: "Does it appear in the list? Search `/srv/users.txt` for its first 8 characters, `a941a4c4`."
     command: "grep a941a4c4 /srv/users.txt"
     match: 'grep\b.*a941a4c4.*users\.txt'
     expect: 'alex[\s\S]*sam'
@@ -57,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be lazy, like real thieves"
+    ask: "Thieves don't calculate, they look it up. Search `/srv/common.txt` for the same thing."
     command: "grep a941a4c4 /srv/common.txt"
     match: 'grep\b.*a941a4c4.*common\.txt'
     expect: 'sunshine'
@@ -65,6 +69,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add salt"
+    ask: "Put something different in front for each person: fingerprints of `k7:sunshine` and `p2:sunshine`. Same password, but...?"
     command: "printf k7:sunshine | sha256sum; printf p2:sunshine | sha256sum"
     match: 'printf\b.*:sunshine.*sha256sum'
     expect: '^(?!a941a4c4)[0-9a-f]{64}\s+-\s+(?!a941a4c4)[0-9a-f]{64}'
@@ -73,6 +78,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How fast can thieves guess?"
+    ask: "A thief tries a million passwords a second. How many seconds do ten billion take?"
     command: "echo $((10000000000 / 1000000)) seconds for ten billion guesses"
     match: 'echo\b.*10000000000\s*/\s*1000000'
     expect: '^10000\b'

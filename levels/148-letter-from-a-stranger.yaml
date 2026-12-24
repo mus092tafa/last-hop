@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Log in at the bank"
+    ask: "Fetch `/login` from web-01, show the headers, and keep the cookie in `/tmp/jar` (`-c`)."
     command: "curl -i -c /tmp/jar http://web-01/login"
     match: '^curl\b.*web-01/login'
     expect: 'Set-Cookie: user=alex'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send money yourself"
+    ask: "Send `to=kim` to `/transfer`, with the cookie and `Origin: http://bank.lab`."
     command: "curl -b /tmp/jar -H 'Origin: http://bank.lab' -d to=kim http://web-01/transfer"
     match: '^curl\b.*bank\.lab.*transfer'
     expect: 'Sent 100'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at cat pictures"
+    ask: "Now the cat page does it: the same cookie, `Origin: http://cats.lab`, and `to=thief`."
     command: "curl -b /tmp/jar -H 'Origin: http://cats.lab' -d to=thief http://web-01/transfer"
     match: '^curl\b.*cats\.lab.*transfer'
     expect: 'Sent 100'
@@ -59,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the return address"
+    ask: "In `location = /transfer`, return 403 if `$http_origin` isn't `http://bank.lab`. Test and reload."
     command: "sudo sed -i 's#location = /transfer {#& if ($http_origin != \"http://bank.lab\") { return 403 \"This letter is not from our page\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The browser itself writes `Origin`, and a web page can't change it."
@@ -67,6 +71,7 @@ target_connections:
     after: 4
     kind: command
     label: "Look at cat pictures again"
+    ask: "Let the cat page try again."
     command: "curl -b /tmp/jar -H 'Origin: http://cats.lab' -d to=thief http://web-01/transfer"
     match: '^curl\b.*cats\.lab.*transfer'
     expect: 'not from our page'
@@ -76,6 +81,7 @@ target_connections:
     after: 5
     kind: command
     label: "Mark the cookie as well"
+    ask: "Tell the browser as well: add `SameSite=Lax; HttpOnly` to the cookie in the settings. Test and reload."
     command: "sudo sed -i 's#user=alex\"#user=alex; SameSite=Lax; HttpOnly\"#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`SameSite=Lax`: \"Dear browser, don't add this cookie when another site sends a form.\" Now the letter arrives without your name."
@@ -84,6 +90,7 @@ target_connections:
     after: 6
     kind: command
     label: "Check the cookie"
+    ask: "Fetch `/login` with headers, and read the cookie."
     command: "curl -i http://web-01/login"
     match: '^curl\b.*web-01/login'
     expect: 'SameSite=Lax'
@@ -93,6 +100,7 @@ target_connections:
     after: 4
     kind: command
     label: "Send money yourself again"
+    ask: "Your own transfer to Kim must still work."
     command: "curl -b /tmp/jar -H 'Origin: http://bank.lab' -d to=kim http://web-01/transfer"
     match: '^curl\b.*bank\.lab.*transfer'
     expect: 'Sent 100'

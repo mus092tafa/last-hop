@@ -58,6 +58,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "What was it?"
+    ask: "Kim got a mail about a password. Look for `password` in `/srv/mail.log` on logs-01."
     command: "grep password /srv/mail.log"
     match: 'grep\b.*mail\.log|(cat|less)\b.*mail\.log'
     expect: 'shop-1ab'
@@ -66,6 +67,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Who clicked?"
+    ask: "The link led to `shop-1ab…`. Who asked DNS for that name? See `/srv/dns.log`."
     command: "grep shop-1ab /srv/dns.log"
     match: 'grep\b.*1ab.*dns\.log'
     expect: '10\.10\.0\.42[\s\S]*10\.10\.0\.55'
@@ -74,6 +76,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Who are they?"
+    ask: "Who are 10.10.0.42 and 10.10.0.55? Look them up in `/srv/people.txt`."
     command: "grep -e 10.10.0.42 -e 10.10.0.55 /srv/people.txt"
     match: 'grep\b.*people\.txt'
     expect: 'kim[\s\S]*sam'
@@ -82,6 +85,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "What got lost?"
+    ask: "Opening the page is bad, *sending* something is worse. Look for `POST` in `/srv/web.log`."
     command: "grep POST /srv/web.log"
     match: 'grep\b.*POST.*web\.log'
     expect: '10\.10\.0\.42 POST'
@@ -90,6 +94,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Was it used?"
+    ask: "Did somebody log in as `kim` afterwards? See `/srv/login.log`."
     command: "grep kim /srv/login.log"
     match: 'grep\b.*kim.*login\.log'
     expect: '10\.99\.0\.13'
@@ -98,6 +103,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Shut out the stranger"
+    ask: "Drop everything from the stranger, 10.99.0.13."
     command: "sudo iptables -A INPUT -s 10.99.0.13 -j DROP"
     match: 'iptables\b.*INPUT.*10\.99\.0\.13.*(DROP|REJECT)'
     about: "At the same time, Kim gets a new password, and *all* open sessions are ended. Otherwise the thief just stays logged in."
@@ -105,6 +111,7 @@ target_connections:
     to: dns
     kind: command
     label: "Protect the others"
+    ask: "On the DNS server, send `shop-1ab.example` to 0.0.0.0, and restart `dnsmasq`."
     command: "echo 'address=/shop-1ab.example/0.0.0.0' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "Alex hasn't clicked yet. From now on, the name leads nowhere for the whole office."
@@ -113,6 +120,7 @@ target_connections:
     after: 7
     kind: command
     label: "Test it"
+    ask: "Ask for that name."
     command: "dig +short shop-1ab.example"
     match: '^dig\b.*shop-1ab'
     expect: '0\.0\.0\.0'

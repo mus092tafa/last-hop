@@ -44,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ticket one"
+    ask: "Open `http://wiki.lab/`."
     command: "curl -m 5 http://wiki.lab/"
     match: '^curl\b.*wiki\.lab'
     fails: true
@@ -52,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ticket two"
+    ask: "Open `http://shop.lab/`. Is it the same message?"
     command: "curl -m 5 http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     fails: true
@@ -60,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Is the server behind them alive?"
+    ask: "Leave the names out: visit the server, 10.10.0.20."
     command: "curl http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     expect: 'Hello from web-01'
@@ -68,6 +71,7 @@ target_connections:
     to: dns
     kind: command
     label: "Wake up the phone book"
+    ask: "On the DNS server, start `dnsmasq`."
     command: "sudo systemctl start dnsmasq"
     match: 'systemctl\s+(re)?start\s+dnsmasq'
     about: "First the one that hits everybody, and *then* the printer."
@@ -76,6 +80,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close two at once"
+    ask: "Open both sites again, in one line."
     command: "curl http://wiki.lab/; curl http://shop.lab/"
     match: '^curl\b.*wiki\.lab.*shop\.lab|^curl\b.*(shop|wiki)\.lab'
     expect: 'Hello from web-01'
@@ -84,6 +89,7 @@ target_connections:
     to: printer-01
     kind: command
     label: "Now the printer"
+    ask: "On printer-01, delete the first rule of `INPUT`."
     command: "sudo iptables -D INPUT 1"
     match: 'iptables\b.*(-D|-F|-I)'
     about: "Silence on port 80, although it's there: the firewall. A fault of its own."
@@ -92,6 +98,7 @@ target_connections:
     after: 6
     kind: command
     label: "Close the third"
+    ask: "Open the printer's page, 10.10.0.60."
     command: "curl -m 3 http://10.10.0.60/"
     match: '^curl\b.*(10\.10\.0\.60|printer-01)'
     expect: 'Hello from printer-01'

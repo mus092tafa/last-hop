@@ -11,7 +11,7 @@ export const SITE_CONF = '/etc/nginx/conf.d/site.conf';
 interface Directive { name: string; args: string[]; block?: Directive[]; line: number }
 export interface Conf { servers: Directive[]; zones: Record<string, number>; upstreams: Record<string, { address: string; backup: boolean }[]> }
 
-const KNOWN = new Set(['server', 'location', 'if', 'listen', 'server_name', 'return', 'add_header', 'default_type', 'root', 'proxy_pass', 'proxy_set_header', 'proxy_redirect', 'proxy_next_upstream', 'proxy_connect_timeout', 'proxy_read_timeout', 'try_files', 'index', 'ssl_certificate', 'ssl_certificate_key', 'ssl_protocols', 'autoindex', 'set', 'charset', 'client_max_body_size', 'keepalive_timeout', 'ssl_client_certificate', 'ssl_verify_client', 'upstream', 'limit_req_zone', 'limit_req_status', 'limit_req', 'server_tokens', 'alias', 'proxy_cache_path', 'proxy_cache', 'proxy_cache_valid', 'proxy_cache_use_stale', 'proxy_cache_bypass', 'proxy_no_cache', 'allow', 'deny', 'error_page', 'proxy_intercept_errors', 'internal', 'gzip', 'gzip_types', 'gzip_min_length', 'expires', 'etag']);
+const KNOWN = new Set(['server', 'location', 'if', 'listen', 'server_name', 'return', 'add_header', 'default_type', 'root', 'proxy_pass', 'proxy_set_header', 'proxy_http_version', 'proxy_redirect', 'proxy_next_upstream', 'proxy_connect_timeout', 'proxy_read_timeout', 'try_files', 'index', 'ssl_certificate', 'ssl_certificate_key', 'ssl_protocols', 'autoindex', 'set', 'charset', 'client_max_body_size', 'keepalive_timeout', 'ssl_client_certificate', 'ssl_verify_client', 'upstream', 'limit_req_zone', 'limit_req_status', 'limit_req', 'server_tokens', 'alias', 'proxy_cache_path', 'proxy_cache', 'proxy_cache_valid', 'proxy_cache_use_stale', 'proxy_cache_bypass', 'proxy_no_cache', 'allow', 'deny', 'error_page', 'proxy_intercept_errors', 'internal', 'gzip', 'gzip_types', 'gzip_min_length', 'expires', 'etag']);
 
 /** Reads the settings, or says what's wrong with them in nginx's words. */
 export function parseConf(text: string): Conf | string {
@@ -196,6 +196,7 @@ export function serve(conf: Conf, files: Map<string, string>, r: Req, upstream: 
   if (pass) {
     const m = pass.match(/^http:\/\/([^/]+)(\/.*)?$/)!;
     const headers: Record<string, string> = { ...r.headers };
+    for (const k of ['upgrade', 'connection', 'te', 'expect']) delete headers[k]; // these only count from one machine to the next
     for (const [k, v] of args(block, 'proxy_set_header').length ? args(block, 'proxy_set_header') : args(server.block!, 'proxy_set_header')) headers[k.toLowerCase()] = vars(v);
     const path = m[2] ? m[2] + r.path.slice(loc!.args[loc!.args.length - 1].length) : r.path;
     // proxy_cache: keep good answers, and use old ones while the program behind is down.
@@ -228,7 +229,8 @@ export function serve(conf: Conf, files: Map<string, string>, r: Req, upstream: 
   const alias = args(block, 'alias')[0]?.[0];
   // `alias` puts another folder in place of the location's path, exactly as written: hence the missing-slash trap.
   const file = alias ? posix.normalize(alias + r.path.slice(loc!.args[loc!.args.length - 1].length)) : root + r.path;
-  let name = file.endsWith('/') ? `${file}index.html` : file;
+  const starts = setting('index') ?? ['index.html'];
+  let name = file.endsWith('/') ? `${file}${starts.find((f) => files.has(file + f)) ?? starts[0]}` : file;
   // try_files: the first that exists; the last one is what happens otherwise.
   const tries = setting('try_files');
   if (tries && !alias) {

@@ -38,22 +38,25 @@ target_connections:
     to: db-01
     kind: command
     label: "Confirm it"
+    ask: "From app-01, knock on port 5432 of 10.20.0.40."
     command: "nc -zv -w 3 10.20.0.40 5432"
     match: '^(nc|psql)\b.*(10\.20\.0\.40|db-01)'
     fails: true
-    about: "Silence."
+    about: "Silence. So the ticket is right so far. But who swallows the packet, and where?"
   - from: app-02
     to: db-01
     kind: command
     label: "And app-02?"
+    ask: "Do the same from app-02."
     command: "nc -zv -w 3 10.20.0.40 5432"
     match: '^(nc|psql)\b.*(10\.20\.0\.40|db-01)'
     expect: 'succeeded|open|\d row'
-    about: "Open."
+    about: "Open. So db-01 lets people in, and the fault must be on app-01's side."
   - from: db-01
     to: db-01
     kind: command
     label: "Check the accused"
+    ask: "On db-01, print all the firewall's rules."
     command: "sudo iptables -S"
     match: 'iptables\b.*-\w*[SL]\b'
     expect: '-P INPUT ACCEPT|policy ACCEPT'
@@ -63,6 +66,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Look at the start"
+    ask: "A packet has to get *out* first. On app-01, print the rules of `OUTPUT`."
     command: "sudo iptables -S OUTPUT"
     match: 'iptables\b.*-\w*[SL]\b'
     expect: '(-A OUTPUT.*5432.*DROP|DROP.*5432)'
@@ -71,6 +75,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Take it out"
+    ask: "Delete the one that drops TCP port 5432."
     command: "sudo iptables -D OUTPUT -p tcp --dport 5432 -j DROP"
     match: 'iptables\b.*(-D|-F)'
     about: "It's probably left over from a test."
@@ -79,6 +84,7 @@ target_connections:
     after: 5
     kind: command
     label: "Close the ticket"
+    ask: "From app-01, ask the database for `SELECT 1`, as user `app`."
     command: "psql -h db-01 -U app -c \"SELECT 1\""
     match: '^psql\b.*SELECT'
     expect: '1 row'

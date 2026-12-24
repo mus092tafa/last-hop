@@ -31,6 +31,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Set up the flat"
+    ask: "On db-01, create a table `people` with `name` and `mail`, and insert Alex."
     command: "psql -h db-01 -U app -c \"CREATE TABLE people (name text, mail text); INSERT INTO people VALUES ('Alex', 'alex@shop.lab')\""
     match: '^psql\b.*CREATE TABLE people'
     about: "The world of the old version."
@@ -38,6 +39,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Just rename it"
+    ask: "Do it the naive way: rename the column `mail` to `email` (`ALTER TABLE … RENAME COLUMN`)."
     command: "psql -h db-01 -U app -c \"ALTER TABLE people RENAME COLUMN mail TO email\""
     match: '^psql\b.*RENAME COLUMN mail TO email'
     expect: 'ALTER TABLE'
@@ -46,6 +48,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Be the old version"
+    ask: "The old version of the shop is still running. Ask for `mail`, as it does."
     command: "psql -h db-01 -U app -c \"SELECT mail FROM people\""
     match: '^psql\b.*SELECT mail FROM people'
     expect: 'does not exist'
@@ -54,6 +57,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Quickly back"
+    ask: "Quickly rename it back."
     command: "psql -h db-01 -U app -c \"ALTER TABLE people RENAME COLUMN email TO mail\""
     match: '^psql\b.*RENAME COLUMN email TO mail'
     expect: 'ALTER TABLE'
@@ -62,6 +66,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Step 1: put the new next to the old"
+    ask: "Now in three steps. First, *add* a column `email`, and copy the content of `mail` into it."
     command: "psql -h db-01 -U app -c \"ALTER TABLE people ADD COLUMN email text\"; psql -h db-01 -U app -c \"UPDATE people SET email = mail\""
     match: '^psql\b.*ADD COLUMN email'
     expect: 'ALTER TABLE'
@@ -71,6 +76,7 @@ target_connections:
     after: 5
     kind: command
     label: "Step 2: be both versions"
+    ask: "Now ask as both versions: once for `mail`, once for `email`."
     command: "psql -h db-01 -U app -c \"SELECT mail FROM people\"; psql -h db-01 -U app -c \"SELECT email FROM people\""
     match: '^psql\b.*SELECT (e?mail) FROM people'
     expect: 'alex@shop\.lab'
@@ -80,6 +86,7 @@ target_connections:
     after: 6
     kind: command
     label: "Step 3: carry out the old one"
+    ask: "The old version has gone. Remove the column `mail`."
     command: "psql -h db-01 -U app -c \"ALTER TABLE people DROP COLUMN mail\""
     match: '^psql\b.*DROP COLUMN mail'
     expect: 'ALTER TABLE'
@@ -89,6 +96,7 @@ target_connections:
     after: 7
     kind: command
     label: "Look at the new flat"
+    ask: "Show everything from `people`."
     command: "psql -h db-01 -U app -c \"SELECT * FROM people\""
     match: '^psql\b.*SELECT \* FROM people'
     expect: 'email[\s\S]*alex@shop\.lab'

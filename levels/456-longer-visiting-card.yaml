@@ -1,0 +1,81 @@
+id: 456-longer-visiting-card
+title: "The longer visiting card"
+topic: "BGP paths, prepending, the shortest one wins"
+skills: [routing]
+proves: "Predicts which BGP route is chosen, and how it can be influenced"
+brief: >
+  The internet consists of about 80,000 networks, and each has a number. Whoever knows a way passes it on, and writes their own number on it. Like that, every road has a list of names. Which one would you take?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: edge-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/bgp.txt: |
+        10.50.0.0/16 64501 64510 64520
+        10.50.0.0/16 64502 64520
+        10.50.0.0/16 64503 64503 64503 64503 64520
+        10.50.7.0/24 64509 64511 64512 64513
+
+target_connections:
+  - from: edge-01
+    to: edge-01
+    kind: command
+    label: "Three offers and a surprise"
+    ask: "On edge-01, read `/srv/bgp.txt`: a network, then the networks on the way there. The last one is where it lives."
+    command: "cat /srv/bgp.txt"
+    match: 'bgp\.txt'
+    expect: '64520'
+    about: "10.50.0.0/16 lives in 64520, and three neighbours know a way."
+  - from: edge-01
+    to: edge-01
+    kind: command
+    label: "How long is the first?"
+    ask: "Count the words (`wc -w`) in the line with 64501. One of them is the network itself."
+    command: "grep ' 64501 ' /srv/bgp.txt | wc -w"
+    match: 'bgp\.txt'
+    expect: '^\s*4\s*$'
+    about: "4, so three networks on the way."
+  - from: edge-01
+    to: edge-01
+    kind: command
+    label: "And the second?"
+    ask: "The same for 64502."
+    command: "grep ' 64502 ' /srv/bgp.txt | wc -w"
+    match: 'bgp\.txt'
+    expect: '^\s*3\s*$'
+    about: "3, so two networks. If nothing else has been arranged, BGP takes the shortest list: this one. It knows nothing about kilometres or speed."
+  - from: edge-01
+    to: edge-01
+    kind: command
+    label: "Somebody stutters"
+    ask: "Look at the line with 64503."
+    command: "grep ' 64503 ' /srv/bgp.txt"
+    match: 'grep\b.*64503.*bgp\.txt'
+    expect: '64503 64503 64503'
+    about: "It says its own name four times. On purpose: \"Look how far away I am! Only come to me if you must.\" It's called *prepending*, and it's how you mark an expensive spare line."
+  - from: edge-01
+    to: edge-01
+    kind: command
+    label: "The cable to 64502 breaks"
+    ask: "Show the ways to the /16 without the one over 64502. Which one's the shortest now?"
+    command: "grep '/16' /srv/bgp.txt | grep -v ' 64502 '"
+    match: 'bgp\.txt'
+    expect: '64501[^\n]*\s10\.50\.0\.0/16 64503'
+    about: "64501, with three. The stutterer still waits for its turn."
+  - from: edge-01
+    to: edge-01
+    kind: command
+    label: "And the surprise?"
+    ask: "Show the line with the /24. Whose way will packets to 10.50.7.9 take?"
+    command: "grep '/24' /srv/bgp.txt"
+    match: 'grep\b.*(24|10\.50\.7).*bgp\.txt'
+    expect: '^10\.50\.7\.0/24'
+    about: "This one, over four networks! The more precise network *always* wins, before anybody counts anything. And it doesn't end in 64520. Either that's a customer who has moved, or a thief."

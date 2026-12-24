@@ -1,0 +1,107 @@
+id: 419-road-into-nothing
+title: "The road into nothing"
+topic: "blackhole routes, defending against floods"
+skills: [routing, firewalls]
+proves: "Throws away unwanted traffic with a blackhole route and knows what it costs"
+brief: >
+  One machine asks for the same page, again and again, all day long. A firewall could read every one of its packets and say no. There's something cheaper: a road that ends in nothing.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/visits.log: |
+        10.10.0.10 09:00:00 /search?q=a
+        10.10.0.66 09:00:01 /search?q=a
+        10.10.0.66 09:00:02 /search?q=a
+        10.10.0.66 09:00:03 /search?q=a
+        10.10.0.31 09:00:04 /search?q=a
+        10.10.0.66 09:00:05 /search?q=a
+        10.10.0.66 09:00:06 /search?q=a
+        10.10.0.66 09:00:07 /search?q=a
+        10.10.0.66 09:00:08 /search?q=a
+        10.10.0.10 09:00:09 /search?q=a
+        10.10.0.66 09:00:10 /search?q=a
+        10.10.0.66 09:00:11 /search?q=a
+  - id: bot-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who’s asking?"
+    ask: "Count the visits per address in `/srv/visits.log`, the most frequent first."
+    command: "cut -d' ' -f1 /srv/visits.log | sort | uniq -c | sort -rn"
+    match: 'visits\.log'
+    expect: '9\s+10\.10\.0\.66'
+    about: "Nine of twelve come from 10.10.0.66, all within seconds."
+  - from: bot-01
+    to: web-01
+    kind: command
+    label: "Be the pest"
+    ask: "Go to bot-01 and fetch the page of web-01, with 3 seconds of patience (`-m 3`)."
+    command: "curl -m 3 -s http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "It gets an answer. Every answer costs web-01 work."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Build the road"
+    ask: "On web-01, add a route for 10.10.0.66 with `ip route`. Instead of `via` somebody, its type is `blackhole`."
+    command: "sudo ip route add blackhole 10.10.0.66"
+    match: 'ip\s+r\w*\s+(add|replace)\s+blackhole\s+10\.10\.0\.66'
+    about: "Whatever web-01 wants to send to that address now disappears inside web-01 itself."
+  - from: web-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Look at the map"
+    ask: "List web-01's routes."
+    command: "ip route"
+    match: '^ip\s+r'
+    expect: 'blackhole 10\.10\.0\.66'
+    about: "A road with a name and no destination: `blackhole 10.10.0.66`."
+  - from: bot-01
+    to: web-01
+    after: 3
+    kind: command
+    label: "Be the pest again"
+    ask: "From bot-01, fetch the page once more, again with a time limit."
+    command: "curl -m 3 -s http://web-01/"
+    match: '^curl\b.*web-01'
+    fails: true
+    about: "Silence. The question still *arrives*, but the answer never leaves. Without the first \"hello\" back, there's no connection."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "And everybody else?"
+    ask: "From the laptop, fetch the page."
+    command: "curl -s http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Hello from web-01'
+    about: "Nothing has changed for you. A table lookup is what a router does anyway, millions of times a second: this hardly costs anything."
+  - from: web-01
+    to: web-01
+    after: 6
+    kind: command
+    label: "Tidy up"
+    ask: "The pest has given up. Take the route away again, and look at the list."
+    command: "sudo ip route del blackhole 10.10.0.66; ip route"
+    match: 'ip\s+r\w*\s+del\w*\s+(blackhole\s+)?10\.10\.0\.66'
+    about: "In a big flood, providers do it the other way round: they throw away everything *to the victim*, at the edge of their network. The others are saved, and the victim is offline. The attacker has what they wanted, but only on one address."

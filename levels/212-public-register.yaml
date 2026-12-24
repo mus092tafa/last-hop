@@ -34,6 +34,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Read the register"
+    ask: "Read `/srv/register.txt`: name, authority, date."
     command: "cat /srv/register.txt"
     match: '(cat|less)\b.*register\.txt'
     expect: 'login\.shop\.lab'
@@ -42,6 +43,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Is there one from a strange authority?"
+    ask: "We only use `good-ca`. Show all lines *without* it."
     command: "grep -v good-ca /srv/register.txt"
     match: 'grep\b.*register\.txt'
     expect: '^2026-03-09 login\.shop\.lab issuer=cheap-ca\s*$'
@@ -50,6 +52,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Does the name even belong to us?"
+    ask: "Does the suspicious name exist here? Count `login` in our own list, `/srv/ours.txt`."
     command: "grep -c login /srv/ours.txt"
     match: 'grep\b.*login.*ours\.txt'
     expect: '^0\s*$'
@@ -58,6 +61,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "What else does the register tell?"
+    ask: "Look for `secret` in the register. Is that name still one?"
     command: "grep secret /srv/register.txt"
     match: 'grep\b.*secret.*register\.txt'
     expect: 'secret-project'
@@ -66,6 +70,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Make a watchdog of it"
+    ask: "Save the strange lines in `/tmp/alarm.txt`, and count them. (A robot could do this every hour.)"
     command: "grep -v good-ca /srv/register.txt > /tmp/alarm.txt; wc -l /tmp/alarm.txt"
     match: 'grep\b.*register\.txt.*alarm'
     expect: '^1\b'

@@ -111,6 +111,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "How many requests are there altogether?"
+    ask: "Count the lines of `/srv/exam.log`."
     command: "wc -l /srv/exam.log"
     match: 'exam\.log'
     expect: '^86\b'
@@ -119,6 +120,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Which address asks the most?"
+    ask: "The address is in column 1. Print only the first place."
     command: "awk '{print $1}' /srv/exam.log | sort | uniq -c | sort -rn | head -n 1"
     match: 'exam\.log.*uniq\s+-c'
     expect: '^\s*36 10\.10\.0\.99\s*$'
@@ -127,6 +129,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Which status codes are there, and how often?"
+    ask: "The status is in column 9. Count each one."
     command: "awk '{print $9}' /srv/exam.log | sort | uniq -c"
     match: 'exam\.log.*uniq\s+-c'
     expect: '200[\s\S]*401[\s\S]*500'
@@ -135,6 +138,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Since when has /cakes been broken?"
+    ask: "Find the first line with the status 500."
     command: "grep ' 500 ' /srv/exam.log | head -n 1"
     match: 'exam\.log.*head'
     expect: '^[^\n]*09:12:19[^\n]* 500 [^\n]*\s*$'
@@ -143,6 +147,7 @@ target_connections:
     to: logs-01
     kind: command
     label: "Did the attacker get in?"
+    ask: "The attacker is 10.10.0.99. How many of their requests got a 200?"
     command: "grep 10.10.0.99 /srv/exam.log | grep -c ' 200 '"
     match: 'exam\.log'
     expect: '^0\s*$'

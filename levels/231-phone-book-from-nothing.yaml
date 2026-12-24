@@ -41,14 +41,16 @@ target_connections:
     to: dns
     kind: command
     label: "What does the world know?"
+    ask: "Ask for `tea.lab`, short answer."
     command: "dig +short tea.lab"
     match: '^dig\b.*tea\.lab'
     expect: '^\s*$'
-    about: "Nothing."
+    about: "Nothing. For the world, tea.lab doesn't exist yet."
   - from: dns
     to: dns
     kind: command
     label: "The website"
+    ask: "On the DNS server, add an address for `tea.lab` to `/etc/dnsmasq.conf`: `host-record=`, 10.10.0.20."
     command: "echo 'host-record=tea.lab,10.10.0.20' | sudo tee -a /etc/dnsmasq.conf"
     match: '(tee|nano|vim?)\b.*dnsmasq\.conf'
     about: "An `A` record: name to address."
@@ -56,6 +58,7 @@ target_connections:
     to: dns
     kind: command
     label: "www, as an alias"
+    ask: "`www.tea.lab` should be an alias for `tea.lab`: `cname=`."
     command: "echo 'cname=www.tea.lab,tea.lab' | sudo tee -a /etc/dnsmasq.conf"
     match: 'cname=www\.tea\.lab.*(tee)\b.*dnsmasq\.conf|(nano|vim?)\b.*dnsmasq\.conf'
     about: "If the website moves one day, you change *one* line, and not two."
@@ -63,6 +66,7 @@ target_connections:
     to: dns
     kind: command
     label: "The mail"
+    ask: "Mail needs two lines: the address of `mail.tea.lab` (10.10.0.25), and `mx-host=tea.lab,mail.tea.lab,10`."
     command: "echo 'host-record=mail.tea.lab,10.10.0.25' | sudo tee -a /etc/dnsmasq.conf; echo 'mx-host=tea.lab,mail.tea.lab,10' | sudo tee -a /etc/dnsmasq.conf"
     match: 'mx-host=.*dnsmasq\.conf|(nano|vim?)\b.*dnsmasq\.conf'
     about: "`MX` always points to a *name*, so that one needs an address first."
@@ -70,6 +74,7 @@ target_connections:
     to: dns
     kind: command
     label: "Who may send mail for us, and who may sign?"
+    ask: "Two more: `txt-record=tea.lab,\"v=spf1 mx -all\"`, and `caa-record=tea.lab,0,issue,good-ca.lab`."
     command: "echo 'txt-record=tea.lab,\"v=spf1 mx -all\"' | sudo tee -a /etc/dnsmasq.conf; echo 'caa-record=tea.lab,0,issue,good-ca.lab' | sudo tee -a /etc/dnsmasq.conf"
     match: '(txt-record|caa-record)=.*dnsmasq\.conf|(nano|vim?)\b.*dnsmasq\.conf'
     about: "SPF against forged letters, CAA against forged certificates."
@@ -77,6 +82,7 @@ target_connections:
     to: dns
     kind: command
     label: "Open the book"
+    ask: "Restart `dnsmasq`."
     command: "sudo systemctl restart dnsmasq"
     match: 'systemctl\s+restart\s+dnsmasq'
     about: "Now it reads the new lines."
@@ -85,6 +91,7 @@ target_connections:
     after: 6
     kind: command
     label: "Test the website"
+    ask: "Open `http://www.tea.lab/`."
     command: "curl http://www.tea.lab/"
     match: '^curl\b.*www\.tea\.lab'
     expect: 'Hello from web-01'
@@ -94,15 +101,17 @@ target_connections:
     after: 6
     kind: command
     label: "Test the mail"
+    ask: "Ask for the `MX` of `tea.lab`."
     command: "dig +short MX tea.lab"
     match: '^dig\b.*MX'
     expect: '10 mail\.tea\.lab'
-    about: "Priority 10, mail.tea.lab."
+    about: "10 is the priority: with several servers, the smallest number is tried first."
   - from: laptop
     to: dns
     after: 6
     kind: command
     label: "Test the protection"
+    ask: "Ask for its `TXT` and its `CAA`."
     command: "dig +short TXT tea.lab; dig +short CAA tea.lab"
     match: 'dig\b.*(TXT|CAA)'
     expect: 'good-ca\.lab'

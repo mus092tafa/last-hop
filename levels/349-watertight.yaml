@@ -35,6 +35,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What is everybody doing?"
+    ask: "Column 2 of `/srv/waiters.txt` is what each waiter is doing. Count it, the most frequent first."
     command: "awk '{print $2}' /srv/waiters.txt | sort | uniq -c | sort -rn"
     match: 'waiters\.txt.*uniq'
     expect: '9 reports'
@@ -43,6 +44,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Build walls"
+    ask: "Write the walls into `/tmp/walls.txt`: `shop max=60`, `search max=30`, `reports max=10`."
     command: "printf 'shop max=60\\nsearch max=30\\nreports max=10\\n' | tee /tmp/walls.txt"
     match: '(printf|echo|tee)\b.*walls'
     expect: 'reports max=10'
@@ -51,6 +53,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The reports get stuck again"
+    ask: "The reports get stuck again, all 10 of their waiters. How many of 100 go on working?"
     command: "echo $((100 - 10)) waiters go on working"
     match: 'echo\b.*100\s*-\s*10'
     expect: '^90'
@@ -59,6 +62,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What does that cost?"
+    ask: "Add up the three numbers. Did you need more waiters?"
     command: "echo $((60 + 30 + 10)) in total, but not shared any more"
     match: 'echo\b.*60\s*\+\s*30\s*\+\s*10'
     expect: '^100'
@@ -68,6 +72,7 @@ target_connections:
     after: 2
     kind: command
     label: "Who gets the most?"
+    ask: "Which is the largest share? Cut out the numbers after `=`, sort them, and take the first."
     command: "cut -d = -f 2 /tmp/walls.txt | sort -rn | head -n 1"
     match: 'walls\.txt'
     expect: '^60\s*$'

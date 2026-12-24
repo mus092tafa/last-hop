@@ -32,6 +32,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How long is the book?"
+    ask: "Ask only for the headers of `/book.txt` on web-01."
     command: "curl -I http://web-01/book.txt"
     match: '^curl\b.*-\w*I.*book\.txt'
     expect: 'Content-Length: \d+'
@@ -40,6 +41,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Only the beginning"
+    ask: "Fetch the bytes 0 to 3."
     command: "curl -r 0-3 http://web-01/book.txt"
     match: '^curl\b.*-r\s*0-3.*book\.txt'
     expect: '^once'
@@ -48,6 +50,7 @@ target_connections:
     to: web-01
     kind: command
     label: "From page 900"
+    ask: "Fetch everything from byte 900, with headers."
     command: "curl -i -r 900- http://web-01/book.txt"
     match: '^curl\b.*-r\s*9\d+-.*book\.txt'
     expect: '416'
@@ -56,6 +59,7 @@ target_connections:
     to: laptop
     kind: command
     label: "What does your download program make of it?"
+    ask: "What should a download program do now? Write into `/tmp/plan.txt`: my old piece is worthless, `start again from 0`."
     command: "printf 'have 900, server has 33: my old piece is worthless\\nstart again from 0\\n' | tee /tmp/plan.txt"
     match: '(printf|echo|tee)\b.*(start|again)'
     expect: 'start again'

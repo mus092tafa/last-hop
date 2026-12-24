@@ -28,6 +28,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The starting point"
+    ask: "Read `/srv/trip.txt`: how long one round trip takes, and how many packets the first round may carry."
     command: "cat /srv/trip.txt"
     match: 'trip\.txt'
     expect: 'packets_at_start=10'
@@ -36,6 +37,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Each round doubles it"
+    ask: "A new connection starts with 10 packets and doubles every round. Print the first four rounds."
     command: "echo $((10)) $((10 * 2)) $((10 * 4)) $((10 * 8))"
     match: 'echo\b.*10\s*\*\s*2.*10\s*\*\s*8'
     expect: '^10 20 40 80'
@@ -44,6 +46,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "When are 100 packets there?"
+    ask: "Add up what has been sent after 3 rounds, and after 4. When are 100 packets through?"
     command: "echo $((10 + 20 + 40)) after 3 rounds, $((10 + 20 + 40 + 80)) after 4"
     match: 'echo\b.*10\s*\+\s*20\s*\+\s*40\s*\+\s*80'
     expect: '^70 after 3 rounds, 150 after 4'
@@ -52,6 +55,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The same with a server nearby"
+    ask: "The page needs 4 rounds. How long is that when one round only takes 10 ms?"
     command: "echo $((4 * 10)) ms"
     match: 'echo\b.*4\s*\*\s*10\b'
     expect: '^40'
@@ -60,6 +64,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "And if the page is smaller?"
+    ask: "A page of just 10 packets fits into the first round of 100 ms. How long does it take?"
     command: "echo $((1 * 100)) ms for 10 packets"
     match: 'echo\b.*1\s*\*\s*100'
     expect: '^100'
@@ -68,6 +73,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "What happens if a packet gets lost?"
+    ask: "When a packet is lost, the sender halves its speed. It was at 80 packets a round."
     command: "echo $((80 / 2))"
     match: 'echo\b.*80\s*/\s*2'
     expect: '^40\b'

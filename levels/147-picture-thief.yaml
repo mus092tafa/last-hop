@@ -36,6 +36,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the photo in our shop"
+    ask: "Browsers say which page a picture is shown on: `Referer`. Fetch `/photos/cake.txt` from web-01 with `Referer: http://shop.lab/`."
     command: "curl -H 'Referer: http://shop.lab/' http://web-01/photos/cake.txt"
     match: '^curl\b.*shop\.lab.*photos/cake'
     expect: 'wonderful'
@@ -44,6 +45,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at it on the other site"
+    ask: "Now with `Referer: http://cheap-cakes.lab/`."
     command: "curl -H 'Referer: http://cheap-cakes.lab/' http://web-01/photos/cake.txt"
     match: '^curl\b.*cheap-cakes.*photos/cake'
     expect: 'wonderful'
@@ -52,6 +54,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See it in the log"
+    ask: "On web-01, read the last 5 lines of `/var/log/nginx/access.log`. Where can you see the thief?"
     command: "tail -n 5 /var/log/nginx/access.log"
     match: '(tail|cat|grep|less)\b.*access\.log'
     expect: 'photos/cake'
@@ -60,6 +63,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Send the guests of others away"
+    ask: "In `location /photos/`, answer 403 if `$http_referer` contains `cheap-cakes`. Test and reload."
     command: "sudo sed -i 's#location /photos/ {#& if ($http_referer ~ cheap-cakes) { return 403 \"Please bake your own cakes\\\\n\"; }#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Some people show a different picture instead. Be kind."
@@ -68,15 +72,17 @@ target_connections:
     after: 4
     kind: command
     label: "Try it on the other site"
+    ask: "Try the picture on the thief's page again."
     command: "curl -H 'Referer: http://cheap-cakes.lab/' http://web-01/photos/cake.txt"
     match: '^curl\b.*cheap-cakes.*photos/cake'
     expect: 'bake your own'
-    about: "No photo."
+    about: "No photo. The other site shows your picture's place, and your friendly text in it."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "Try it in our shop"
+    ask: "And in our own shop?"
     command: "curl -H 'Referer: http://shop.lab/' http://web-01/photos/cake.txt"
     match: '^curl\b.*shop\.lab.*photos/cake'
     expect: 'wonderful'
@@ -86,6 +92,7 @@ target_connections:
     after: 4
     kind: command
     label: "Come without saying where from"
+    ask: "Some browsers don't say where they come from. Fetch it without a `Referer`. It should work."
     command: "curl http://web-01/photos/cake.txt"
     match: '^curl\b(?!.*Referer).*photos/cake'
     expect: 'wonderful'

@@ -42,6 +42,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Check the back room first"
+    ask: "From front-01, fetch the pages of both shop servers: 10.20.0.31 and 10.20.0.32."
     command: "curl -s http://10.20.0.31/; curl -s http://10.20.0.32/"
     match: 'curl\b.*10\.20\.0\.3[12]'
     expect: 'app-02'
@@ -50,6 +51,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Write the reception"
+    ask: "Write `/etc/nginx/conf.d/site.conf`: an `upstream shop` with both servers, and a `server` on port 80 that passes everything on with `proxy_pass http://shop;` (with `proxy_connect_timeout 1s;`)."
     command: "printf 'upstream shop {\\n    server 10.20.0.31;\\n    server 10.20.0.32;\\n}\\n\\nserver {\\n    listen 80;\\n    location / {\\n        proxy_connect_timeout 1s;\\n        proxy_pass http://shop;\\n    }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     expect: 'proxy_pass http://shop'
@@ -58,14 +60,16 @@ target_connections:
     to: front-01
     kind: command
     label: "Test and start"
+    ask: "Test, and start `nginx`."
     command: "sudo nginx -t && sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
-    about: "Open for business."
+    about: "The test only checks the spelling. Whether the servers behind it answer, you'll see in a moment."
   - from: laptop
     to: front-01
     after: 3
     kind: command
     label: "Visit it a few times"
+    ask: "From your laptop, fetch the page twice. Who answers?"
     command: "curl -s http://front-01/; curl -s http://front-01/"
     match: 'curl\b.*front-01'
     expect: '(?=[\s\S]*app-01)[\s\S]*app-02'
@@ -75,6 +79,7 @@ target_connections:
     after: 3
     kind: command
     label: "Pass on who’s asking"
+    ask: "Above `proxy_pass`, add the headers `Host $host` and `X-Forwarded-For $proxy_add_x_forwarded_for` (`proxy_set_header`). Test and reload."
     command: "sudo sed -i 's#proxy_pass http://shop;#proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Otherwise the shop thinks that *all* visitors come from the reception. You know both headers from earlier levels."
@@ -83,6 +88,7 @@ target_connections:
     after: 5
     kind: command
     label: "Prepare for bad days"
+    ask: "For the errors 502 and 504, show a page of your own, `/sorry`, that says `Back in five minutes`. Test and reload."
     command: "sudo sed -i 's#location / {#error_page 502 504 /sorry; location = /sorry { return 200 \"Back in five minutes\\\\n\"; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "If nobody answers in the back, the visitor gets a sentence, and not a bare 502."
@@ -90,6 +96,7 @@ target_connections:
     to: app-01
     kind: command
     label: "One goes to sleep"
+    ask: "Stop `nginx` on app-01."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-01"]
@@ -98,6 +105,7 @@ target_connections:
     to: app-02
     kind: command
     label: "And the other"
+    ask: "And on app-02."
     command: "sudo systemctl stop nginx"
     match: 'systemctl\s+stop\s+nginx'
     go: ["ssh front-01","ssh app-02"]
@@ -107,6 +115,7 @@ target_connections:
     after: 8
     kind: command
     label: "Be a visitor on a bad day"
+    ask: "Visit the reception now."
     command: "curl http://front-01/"
     match: 'curl\b.*front-01'
     expect: 'Back in five minutes'

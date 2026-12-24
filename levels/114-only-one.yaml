@@ -37,6 +37,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "Hang up a sign"
+    ask: "From app-01, set `newsletter` to `app-01` on lock-01, but only if it doesn't exist yet (`nx`), and for 300 seconds (`ex`)."
     command: "redis-cli -h lock-01 set newsletter app-01 nx ex 300"
     match: '^redis-cli\b.*set\s+newsletter.*nx'
     expect: 'OK'
@@ -45,6 +46,7 @@ target_connections:
     to: lock-01
     kind: command
     label: "Come second"
+    ask: "From app-02, try the same with your own name."
     command: "redis-cli -h lock-01 set newsletter app-02 nx ex 300"
     match: '^redis-cli\b.*set\s+newsletter\s+app-02.*nx'
     expect: 'nil'
@@ -53,14 +55,16 @@ target_connections:
     to: lock-01
     kind: command
     label: "Ask who it is"
+    ask: "Ask who was faster: read `newsletter`."
     command: "redis-cli -h lock-01 get newsletter"
     match: '^redis-cli\b.*get\s+newsletter'
     expect: 'app-01'
-    about: "app-01."
+    about: "app-01. The other one looks at the lock, sees a name, and goes away again."
   - from: app-02
     to: lock-01
     kind: command
     label: "Ask for how long"
+    ask: "And how long does the sign still hang there?"
     command: "redis-cli -h lock-01 ttl newsletter"
     match: '^redis-cli\b.*ttl\s+newsletter'
     expect: '(^|\s)[1-9]\d*\s*$'
@@ -70,6 +74,7 @@ target_connections:
     after: 4
     kind: command
     label: "Let app-01 die early"
+    ask: "app-01 crashes. Shorten the life of the sign to 2 seconds, wait 3, and read it."
     command: "redis-cli -h lock-01 expire newsletter 2; sleep 3; redis-cli -h lock-01 get newsletter"
     match: 'get\s+newsletter'
     expect: 'nil'
@@ -79,6 +84,7 @@ target_connections:
     after: 5
     kind: command
     label: "Try again as the second"
+    ask: "From app-02, try to hang up your sign again."
     command: "redis-cli -h lock-01 set newsletter app-02 nx ex 300"
     match: '^redis-cli\b.*set\s+newsletter\s+app-02.*nx'
     expect: 'OK'
@@ -88,6 +94,7 @@ target_connections:
     after: 6
     kind: command
     label: "Take the sign down"
+    ask: "You're done: take it down."
     command: "redis-cli -h lock-01 del newsletter"
     match: '^redis-cli\b.*del\s+newsletter'
     expect: '1'

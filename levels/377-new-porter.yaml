@@ -39,6 +39,7 @@ target_connections:
     to: front-01
     kind: command
     label: "See the error"
+    ask: "Fetch front-01's page with headers."
     command: "curl -i http://front-01/"
     match: '^curl\b.*front-01'
     expect: '504'
@@ -47,14 +48,16 @@ target_connections:
     to: app-01
     kind: command
     label: "Test the second half alone"
+    ask: "From front-01, knock on port 80 of the app, 10.20.0.31."
     command: "nc -zv -w 3 10.20.0.31 80"
     match: '^(nc|curl)\b.*10\.20\.0\.31'
     fails: true
-    about: "Silence here, too."
+    about: "Silence here, too. So the reception is fine, and it isn't let in itself."
   - from: app-01
     to: app-01
     kind: command
     label: "Whom does the app let in?"
+    ask: "On app-01, print the rules of `INPUT`. Whom does it let in?"
     command: "sudo iptables -S INPUT"
     match: 'iptables\b.*-\w*[SL]'
     expect: '10\.20\.0\.99'
@@ -64,6 +67,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Put the new one on the list"
+    ask: "The new reception is 10.20.0.20. Replace rule 1 (`-R`)."
     command: "sudo iptables -R INPUT 1 -s 10.20.0.20 -p tcp --dport 80 -j ACCEPT"
     match: 'iptables\s+-[RIA]\s+INPUT.*10\.20\.0\.20.*ACCEPT'
     go: ["ssh front-01","ssh app-01"]
@@ -73,6 +77,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Fetch the page again."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01'
     expect: 'Hello from app-01'

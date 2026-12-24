@@ -32,40 +32,45 @@ target_connections:
     to: web-01
     kind: command
     label: "/hours says \"9 to 5\", and /old leads to /hours for ever"
+    ask: "In `/etc/nginx/conf.d/site.conf` there's a line `# wishes go here`. Build in the first two wishes. Test and reload."
     command: "sudo sed -i 's|# wishes go here|location /hours { return 200 \"9 to 5\\\\n\"; }\\n    location /old { return 301 /hours; }\\n    &|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
-    about: "Two boxes."
+    about: "Two boxes: one with an answer of its own, one with a signpost. 301 means \"for ever\", so browsers remember it."
   - from: laptop
     to: web-01
     after: 1
     kind: command
     label: "Prove the first"
+    ask: "Fetch `/hours`."
     command: "curl http://web-01/hours"
     match: '^curl\b.*web-01/hours'
     expect: '^9 to 5'
-    about: "9 to 5."
+    about: "9 to 5. No file was needed for it."
   - from: laptop
     to: web-01
     after: 1
     kind: command
     label: "Prove the second"
+    ask: "Fetch `/old` with headers."
     command: "curl -i http://web-01/old"
     match: '^curl\b.*web-01/old'
     expect: '301[\s\S]*/hours'
-    about: "301, for ever."
+    about: "301, and `Location` says where to. Without `-L`, `curl` only shows the sign."
   - from: web-01
     to: web-01
     after: 1
     kind: command
     label: "/secret is there for nobody (403), and no version number"
+    ask: "Build in the other two: `/secret` returns 403, and the `Server` line no longer shows a version. Test and reload."
     command: "sudo sed -i 's|# wishes go here|server_tokens off;\\n    location /secret { return 403; }\\n    &|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
-    about: "Two more."
+    about: "Two more. `server_tokens off;` hides the version, so a burglar can't simply look up its holes."
   - from: laptop
     to: web-01
     after: 4
     kind: command
     label: "Prove both at once"
+    ask: "Fetch `/secret` with headers."
     command: "curl -i http://web-01/secret"
     match: '^curl\b.*web-01/secret'
     expect: '403[\s\S]*Server: nginx\s'

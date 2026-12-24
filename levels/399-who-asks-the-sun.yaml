@@ -33,6 +33,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Four times were written down"
+    ask: "Read `/srv/stamps.txt`: when the question left and arrived, and when the answer left and arrived."
     command: "cat /srv/stamps.txt"
     match: 'stamps\.txt'
     expect: 'arrived_there=1550'
@@ -41,6 +42,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "How long was the journey?"
+    ask: "From the whole time (1000 to 1110), take away the time the server needed (1550 to 1560)."
     command: "echo $(((1110 - 1000) - (1560 - 1550))) ms"
     match: 'echo\b.*1110\s*-\s*1000.*1560\s*-\s*1550'
     expect: '^100'
@@ -49,6 +51,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "So how wrong is your clock?"
+    ask: "The question took half the journey, 50 ms. So when it arrived, it was 1000 + 50 for you, and 1550 for the server. How far apart is that?"
     command: "echo $((1550 - (1000 + 50))) ms slow"
     match: 'echo\b.*1550\s*-'
     expect: '^500'
@@ -57,6 +60,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Whom should you ask?"
+    ask: "Which servers in `/srv/servers.txt` are nearest to a real reference clock? That's `stratum=1`."
     command: "grep stratum=1 /srv/servers.txt"
     match: 'servers\.txt'
     expect: '^clock-b'
@@ -65,6 +69,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Put it right, but gently"
+    ask: "A clock that jumps confuses programs. Write into `/tmp/gently.txt` that it should run `a little faster` for a while."
     command: "echo 'run a little faster for a while, do not jump' | tee /tmp/gently.txt"
     match: '(echo|printf|tee)\b.*jump'
     expect: 'jump'

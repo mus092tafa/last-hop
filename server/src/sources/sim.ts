@@ -116,6 +116,7 @@ const HELP = `Commands you can try:
   iptables -L | -A | -D ...     firewall rules (-t nat: address rewriting)
   tcpdump -n -c 5 port 80       look at packets
   openssl s_client | x509       look at certificates
+  ssh-keyscan host              ask a machine for its SSH identity
   scp host:/file /tmp/          copy files between machines
   traceroute -n host            the routers on the way
   nmap [-p ports] host          list the open ports of a machine
@@ -131,6 +132,21 @@ const mac = (ip: string) => `02:42:${ip.split('.').map((p) => Number(p).toString
 const keyBlob = (secret: string) => `AAAAC3NzaC1lZDI1NTE5AAAA${createHash('sha256').update(secret).digest('base64').replace(/\W/g, 'x')}`;
 const privateKey = (secret: string) => `-----BEGIN OPENSSH PRIVATE KEY-----\n${Buffer.from(secret).toString('base64')}\n-----END OPENSSH PRIVATE KEY-----\n`;
 const secretIn = (text: string) => Buffer.from(text.split('\n')[1] ?? '', 'base64').toString();
+const certsIn = (text: string) => [...text.matchAll(/-----BEGIN CERTIFICATE-----\n\S+/g)].flatMap((x) => certIn(x[0]) ?? []);
+/** From the first certificate up, each one signed by the next, until one that a trusted authority signed. */
+const signedUp = ([first, ...helpers]: ReturnType<typeof certsIn>, roots: ReturnType<typeof certsIn>): boolean => {
+  const seen = new Set([first]);
+  for (let cert = first; cert;) {
+    const by = cert.self ? cert.key : cert.by;
+    if (roots.some((c) => c.key === by)) return true;
+    const next = helpers.find((c) => c.key === by && !seen.has(c));
+    if (!next) return false;
+    seen.add(cert = next);
+  }
+  return false;
+};
+const HOST_KEY = '/etc/ssh/ssh_host_ed25519_key.pub';
+const KNOWN_HOSTS = '/home/dev/.ssh/known_hosts';
 const cidr = (net: string) => (net === 'default' ? '0.0.0.0/0' : net.includes('/') ? net : `${net}/32`);
 const bits = (net: string) => Number(net.split('/')[1] ?? 32);
 
@@ -173,6 +189,7 @@ export class SimSource implements MachineSource, ShellRunner {
         files: new Map(Object.entries({
           '/proc/sys/net/ipv4/tcp_syncookies': '1\n',
           '/proc/sys/net/ipv4/tcp_keepalive_time': '7200\n',
+          '/proc/sys/net/core/somaxconn': '4096\n',
           '/proc/sys/net/ipv4/ip_local_port_range': '32768\t60999\n',
           '/etc/hosts': `127.0.0.1\tlocalhost\n${Object.values(m.networks).map((ip) => `${ip}\t${m.id}\n`).join('')}${Object.entries(m.hosts ?? {}).map(([n, ip]) => `${ip} ${n}\n`).join('')}`,
           ...((m.services ?? []).some((s) => s.name === 'nginx') ? { '/var/log/nginx/access.log': '', '/var/log/nginx/error.log': '' } : {}),
@@ -184,6 +201,7 @@ export class SimSource implements MachineSource, ShellRunner {
           '/home/dev/.ssh/id_ed25519': privateKey('netgame'),
           '/home/dev/.ssh/id_ed25519.pub': `ssh-ed25519 ${keyBlob('netgame')} netgame\n`,
           '/home/dev/.ssh/authorized_keys': `ssh-ed25519 ${keyBlob('netgame')} netgame\n`,
+          ...((m.services ?? []).some((s) => s.name === 'sshd') ? { '/etc/ssh/ssh_host_ed25519_key': privateKey(`host ${m.id}`), '/etc/ssh/ssh_host_ed25519_key.pub': `ssh-ed25519 ${keyBlob(`host ${m.id}`)} root@${m.id}\n` } : {}),
           '/home/dev/.ssh/config': 'Host *\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n',
           ...m.files,
         })),
@@ -412,6 +430,7 @@ export class SimSource implements MachineSource, ShellRunner {
     const own = this.ipsOf(here).find(([net]) => inSubnet(ip, subnet(net)));
     const route = [...m.routes].filter(([net]) => inSubnet(ip, net)).sort(([a], [b]) => bits(b) - bits(a))[0];
     if (own && !(route && bits(route[0]) > bits(subnet(own[0])))) return { via: ip, net: own[0] };
+    if (route?.[1] === 'blackhole') return null; // thrown away without a word
     const out = route && this.ipsOf(here).find(([net]) => inSubnet(route[1], subnet(net)));
     return out ? { via: route[1], net: out[0] } : null;
   }
@@ -592,6 +611,24 @@ export class SimSource implements MachineSource, ShellRunner {
     if (top.app?.kind === 'psql') return this.runPsql(tab, top, trimmed);
     if (!trimmed) return res('');
 
+    // for x in a b c; do …; done
+    const loop = trimmed.match(/^for\s+(\w+)\s+in\s+(.+?)\s*;\s*do\s+(.+?)\s*;?\s*done\b\s*(.*)$/);
+    if (loop) {
+      const list = loop[2].replace(/\$\(([^()]+)\)/g, (_, c: string) => this.run(tabId, c).output)
+        .replace(/\{(\d+)\.\.(\d+)\}/g, (_, a: string, b: string) => Array.from({ length: Math.min(Number(b) - Number(a) + 1, 200) }, (_x, i) => Number(a) + i).join(' '));
+      const all = list.trim().split(/\s+/).map((v) => this.run(tabId, loop[3].replace(new RegExp(`\\$(?:${loop[1]}\\b|\\{${loop[1]}\\})`, 'g'), () => v)));
+      let out = all.map((r) => r.output).join('');
+      const rest = loop[4];
+      if (/^(;|&&)/.test(rest)) { const more = this.run(tabId, rest.replace(/^(;|&&)\s*/, '')); return res(out + more.output, more.exitCode); }
+      const pipe = parsePipeline(rest.replace(/^\|\s*/, '') || 'cat');
+      if (/^>/.test(rest)) Object.assign(pipe, { stages: ['cat'], file: rest.replace(/^>+\s*/, '').trim(), append: rest.startsWith('>>') });
+      const files = this.machines.get(here)!.files;
+      for (const s of pipe.stages) if (s !== 'cat') out = textTool(s, out, files).output;
+      if (!pipe.file) return res(out, all[all.length - 1]?.exitCode ?? 0);
+      files.set(pipe.file, (pipe.append ? files.get(pipe.file) ?? '' : '') + out);
+      return res('');
+    }
+
     // $((60 * 24)): the shell calculates, in whole numbers.
     if (/\$\(\(/.test(trimmed)) return this.run(tabId, trimmed.replace(/\$\(\(([^()]*(?:\([^()]*\)[^()]*)*)\)\)/g, (_, e: string) => String(calc(e))));
 
@@ -603,7 +640,7 @@ export class SimSource implements MachineSource, ShellRunner {
     // $(cat file): the text of the file, in the middle of a command.
     if (/\$\(cat [^()\s]+\)/.test(trimmed)) return this.run(tabId, trimmed.replace(/\$\(cat ([^()\s]+)\)/g, (_, f: string) => (this.machines.get(here)!.files.get(f) ?? '').trim().replace(/"/g, '')));
     // $(any other command): what it prints.
-    const inner = trimmed.match(/^(?:[^']|'[^']*')*?\$\(([^()'"]+)\)/);
+    const inner = trimmed.match(/^(?:[^']|'[^']*')*?\$\(((?:[^()'"]|'[^']*'|"[^"]*")+)\)/);
     if (inner) return this.run(tabId, trimmed.replace(`$(${inner[1]})`, () => this.run(tabId, inner[1]).output.trim()));
     // `a || b`: b only runs if a failed.
     const or = trimmed.match(/^((?:[^'"|]|\|(?!\|)|'[^']*'|"[^"]*")+?)\s*\|\|\s*(.+)$/);
@@ -675,8 +712,17 @@ export class SimSource implements MachineSource, ShellRunner {
       }
       case 'ssh-keygen': {
         const opt = (o: string) => args[args.indexOf(o) + 1] ?? '';
+        if (args.includes('-R')) {
+          const old = (m0.files.get(KNOWN_HOSTS) ?? '').split('\n');
+          const at = old.findIndex((l) => l.split(' ')[0].split(',').includes(opt('-R')));
+          if (at < 0) return res(`Host ${opt('-R')} not found in ${KNOWN_HOSTS}\n`, 1);
+          m0.files.set(KNOWN_HOSTS, old.filter((l) => !l.split(' ')[0].split(',').includes(opt('-R'))).join('\n'));
+          return res(`# Host ${opt('-R')} found: line ${at + 1}\n${KNOWN_HOSTS} updated.\nOriginal contents retained as ${KNOWN_HOSTS}.old\n`);
+        }
         if (args.some((a) => /^-\w*l/.test(a))) {
           const file = args.find((a) => a.startsWith('/')) ?? '';
+          const lines = (m0.files.get(file) ?? '').split('\n').map((l) => l.split(' ')).filter((l) => l[1] === 'ssh-ed25519'); // a list of known machines
+          if (lines.length) return res(lines.map(([name, , blob]) => `256 SHA256:${createHash('sha256').update(blob).digest('base64').slice(0, 43)} ${name} (ED25519)\n`).join(''));
           const pub = (m0.files.get(file.endsWith('.pub') ? file : `${file}.pub`) ?? '').split(' ');
           return pub[1] ? res(`256 SHA256:${createHash('sha256').update(pub[1]).digest('base64').slice(0, 43)} ${pub.slice(2).join(' ').trim()} (ED25519)\n`) : res(`ssh-keygen: ${file}: No such file or directory\n`, 255);
         }
@@ -689,6 +735,13 @@ export class SimSource implements MachineSource, ShellRunner {
         m0.modes.set(file, '600');
         return res('');
       }
+      case 'ssh-keyscan': {
+        const host = args.filter((a, i) => !a.startsWith('-') && !/^-[tTp]$/.test(args[i - 1] ?? '')).pop() ?? '';
+        const r = this.reach(here, host, 22);
+        if (!r.ok) return res('', 1);
+        return res(`${host} ${(this.machines.get(r.target)!.files.get(HOST_KEY) ?? '').split(' ').slice(0, 2).join(' ')}\n`);
+      }
+      case 'sshd': return args.includes('-T') ? res('port 22\nmaxauthtries 6\npermitrootlogin no\npubkeyauthentication yes\npasswordauthentication no\nauthorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2\n') : res('The simulator only knows: sudo sshd -T\n', 1);
       case 'scp': return this.runScp(here, args, res);
       case 'nginx': {
         if (!args.includes('-t')) return res('Start it with: sudo systemctl start nginx. To check the settings: sudo nginx -t\n', 1);
@@ -1017,11 +1070,18 @@ export class SimSource implements MachineSource, ShellRunner {
     if (verb === 'get') {
       const to = rest[0] ?? '';
       if (!isIp(to)) return res('Error: any valid prefix is expected rather than "' + to + '".\n', 1);
-      const own = nets.find((n) => inSubnet(to, n.subnet));
-      const via = this.nextHop(here, to)?.via ?? gw;
+      const next = this.nextHop(here, to)?.via;
+      const own = next && next !== to ? undefined : nets.find((n) => inSubnet(to, n.subnet));
+      const via = next ?? gw;
       const out = own ?? nets.find((n) => inSubnet(via, n.subnet))!;
       return res(`${to} ${own ? '' : `via ${via} `}dev ${out.dev} src ${out.ip} uid 1000\n    cache\n`);
     }
+    if ((verb === 'add' || verb === 'replace') && rest[0] === 'blackhole' && rest[1]) {
+      if (verb === 'add' && m.routes.has(cidr(rest[1]))) return res('RTNETLINK answers: File exists\n', 2);
+      m.routes.set(cidr(rest[1]), 'blackhole');
+      return res('');
+    }
+    if (rest[0] === 'blackhole') rest.shift();
     if (verb === 'add' || verb === 'replace') {
       const [net, word, via] = rest;
       if (!net || word !== 'via' || !isIp(via ?? '')) return res('usage: ip route add 10.20.0.0/24 via 10.10.0.20\n', 1);
@@ -1034,7 +1094,7 @@ export class SimSource implements MachineSource, ShellRunner {
     const def = m.routes.get('0.0.0.0/0') ?? (m.def.routes?.default === 'none' ? null : gw);
     return res((def ? `default via ${def} dev ${nets.find((n) => inSubnet(def, n.subnet))!.dev}\n` : '') +
       nets.map((n) => `${n.subnet} dev ${n.dev} proto kernel scope link src ${n.ip}\n`).join('') +
-      [...m.routes].filter(([net]) => bits(net)).map(([net, via]) => `${net.replace(/\/32$/, '')} via ${via} dev ${nets.find((n) => inSubnet(via, n.subnet))!.dev}\n`).join(''));
+      [...m.routes].filter(([net]) => bits(net)).map(([net, via]) => via === 'blackhole' ? `blackhole ${net.replace(/\/32$/, '')}\n` : `${net.replace(/\/32$/, '')} via ${via} dev ${nets.find((n) => inSubnet(via, n.subnet))!.dev}\n`).join(''));
   }
 
   private runTraceroute(here: string, args: string[], res: (o: string, c?: number) => RunResult) {
@@ -1118,13 +1178,33 @@ export class SimSource implements MachineSource, ShellRunner {
     return (this.machines.get(to)!.files.get('/home/dev/.ssh/authorized_keys') ?? '').includes(keyBlob(secretIn(text))) ? null : denied;
   }
 
+  /** With `StrictHostKeyChecking yes`, ssh only talks to machines whose key is in known_hosts. */
+  private strangerProblem(from: string, to: string, name: string): string | null {
+    const mine = this.machines.get(from)!.files;
+    // The first setting that fits the name wins.
+    let fits = true;
+    let strict = '';
+    for (const l of (mine.get('/home/dev/.ssh/config') ?? '').split('\n')) {
+      const [key = '', ...v] = l.trim().split(/\s+/);
+      if (/^host$/i.test(key)) fits = v.includes('*') || v.includes(name);
+      else if (fits && /^stricthostkeychecking$/i.test(key)) strict ||= v[0];
+    }
+    if (strict !== 'yes') return null;
+    const known = (mine.get(KNOWN_HOSTS) ?? '').split('\n').map((l) => l.split(' ')).filter((l) => l[0].split(',').includes(name));
+    const blob = (this.machines.get(to)!.files.get(HOST_KEY) ?? '').split(' ')[1] ?? '';
+    if (known.some((l) => l[2] === blob)) return null;
+    if (!known.length) return `No ED25519 host key is known for ${name} and you have requested strict checking.\nHost key verification failed.\n`;
+    const bar = '@'.repeat(59);
+    return `${bar}\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n${bar}\nIT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\nSomeone could be eavesdropping on you right now (man-in-the-middle attack)!\nIt is also possible that a host key has just been changed.\nThe fingerprint for the ED25519 key sent by the remote host is\nSHA256:${createHash('sha256').update(blob).digest('base64').slice(0, 43)}.\nHost key verification failed.\n`;
+  }
+
   /** `… | ssh host 'cat >> file'`: the text goes to a program on the other machine. */
   private pipeSsh(tabId: string, here: string, stage: string, input: string): { output: string; exitCode: number } {
     const line = this.sshAlias(here, stage);
     const p = parseCommand(line);
     const r = p && this.reach(here, p.host, p.port!);
     if (!r?.ok) return this.run(tabId, stage);
-    const locked = this.keyProblem(here, r.target, line);
+    const locked = this.strangerProblem(here, r.target, p!.host) ?? this.keyProblem(here, r.target, line);
     if (locked) return { output: locked, exitCode: 255 };
     const remote = parsePipeline((line.match(/(['"])(.*)\1\s*$/)?.[2] ?? 'cat').trim());
     const files = this.machines.get(r.target)!.files;
@@ -1148,7 +1228,7 @@ export class SimSource implements MachineSource, ShellRunner {
     const host = line.trim().split(/\s+/).pop()!;
     const r = first ? (first.ok ? this.reach(first.target, host, 22) : first) : this.reach(here, host, 22);
     if (!r.ok) return res(`ssh: ${r.reason === 'unknown-host' ? `Could not resolve hostname ${host}: Name or service not known` : `connect to host ${host} port 22: Connection ${r.reason === 'refused' ? 'refused' : 'timed out'}`}\nscp: Connection closed\n`, 255);
-    const locked = this.keyProblem(here, r.target, line);
+    const locked = (first ? null : this.strangerProblem(here, r.target, host)) ?? this.keyProblem(here, r.target, line);
     if (locked) return res(`${locked}scp: Connection closed\n`, 255);
     const [mine, theirs] = [this.machines.get(here)!.files, this.machines.get(r.target)!.files];
     const [source, target, a, b] = far[0] ? [theirs, mine, path, to] : [mine, theirs, from, path];
@@ -1186,7 +1266,7 @@ export class SimSource implements MachineSource, ShellRunner {
           return fail(`ssh: connect to host ${p.host} port ${p.port}: Connection refused\n`);
       }
     }
-    const locked = this.keyProblem(here, r.target, line);
+    const locked = this.strangerProblem(here, r.target, p.host) ?? this.keyProblem(here, r.target, line);
     if (locked) return fail(locked);
     const user = userPart ?? tab.hops[tab.hops.length - 1].user;
     const conn = this.open(here, r.target, r.ip, p.port!, 'ssh', r.src);
@@ -1339,7 +1419,7 @@ export class SimSource implements MachineSource, ShellRunner {
       if (!flag('k')) {
         if (trusted && cert?.expired) return out('curl: (60) SSL certificate problem: certificate has expired\nMore details here: https://curl.se/docs/sslcerts.html\n', 60);
         if (!trusted) return out('curl: (60) SSL certificate problem: unable to get local issuer certificate\nMore details here: https://curl.se/docs/sslcerts.html\n', 60);
-        if (name !== 'shop.lab') return out(`curl: (60) SSL: no alternative certificate subject name matches target host name '${p.host}'\n`, 60);
+        if (name !== 'shop.lab' && p.host !== 'shop.lab') return out(`curl: (60) SSL: no alternative certificate subject name matches target host name '${p.host}'\n`, 60);
       }
       const tls = '* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384\n* Server certificate:\n*  subject: CN=shop.lab\n*  start date: Jan  1 00:00:00 2026 GMT\n*  expire date: Jan  1 00:00:00 2036 GMT\n*  issuer: CN=netgame lab CA\n';
       return out((flag('v') ? tls : '') + this.page(r.target, 443), 0);
@@ -1374,7 +1454,7 @@ export class SimSource implements MachineSource, ShellRunner {
       const cert = certIn(this.machines.get(at.id)!.loaded.get(certPath) ?? '');
       const trusted = certIn(mine.get(o.cacert) ?? '');
       const bad = (why: string) => out(`curl: (60) ${why}\nMore details here: https://curl.se/docs/sslcerts.html\n`, 60);
-      if (cert?.self ? JSON.stringify(cert) !== JSON.stringify(trusted) : cert?.by ? cert.by !== trusted?.key : o.cacert !== '/etc/netgame/ca.crt') return bad(`SSL certificate problem: ${cert?.self ? 'self-signed certificate' : 'unable to get local issuer certificate'}`);
+      if (cert?.self ? JSON.stringify(cert) !== JSON.stringify(trusted) : cert?.by ? !signedUp(certsIn(this.machines.get(at.id)!.loaded.get(certPath) ?? ''), trusted ? [trusted] : []) : o.cacert !== '/etc/netgame/ca.crt') return bad(`SSL certificate problem: ${cert?.self ? 'self-signed certificate' : 'unable to get local issuer certificate'}`);
       if (cert?.expired) return bad('SSL certificate problem: certificate has expired');
       if (!(cert?.names ?? ['shop.lab']).some((n) => covers(n, url.hostname))) return bad(`SSL: no alternative certificate subject name matches target host name '${url.hostname}'`);
     }
@@ -1406,6 +1486,8 @@ export class SimSource implements MachineSource, ShellRunner {
       const next = new URL(location);
       const r = this.reach(here, next.hostname, Number(next.port || (next.protocol === 'https:' ? 443 : 80)));
       if (!r.ok) return out(`${text}curl: (7) Failed to connect to ${next.host}\n`, 7);
+      // After a 301, 302 or 303, curl asks with GET and leaves the content behind. 307 and 308 repeat the request as it was.
+      if (a.status <= 303) line = line.replace(/\s(-d|--data\S*|--json)\s*('[^']*'|"[^"]*"|\S+)/g, '');
       const more = this.confCurl(here, line.replace(/(["']?)https?:\/\/[^\s"']+\1/, location), r.served ?? { id: r.target, port: Number(next.port || (next.protocol === 'https:' ? 443 : 80)) }, r.src ?? src, turn + 1);
       return { ...more, output: text + more.output };
     }
@@ -1553,7 +1635,18 @@ export class SimSource implements MachineSource, ShellRunner {
       const text = this.machines.get(r.target)!.loaded.get((setup && certFile(setup, sni ?? host!)) || '/etc/nginx/tls/site.crt');
       const cert = certIn(text ?? '');
       const issuer = cert?.self ? cert.subject : cert?.issuer ?? 'CN = netgame lab CA';
-      return cert ? { output: `CONNECTED(00000003)\n---\nCertificate chain\n 0 s:${cert.subject}\n   i:${issuer}\n---\nServer certificate\n${text}subject=${cert.subject}\nissuer=${issuer}\n---\n`, exitCode: 0 } : { output: 'no peer certificate available\n', exitCode: 1 };
+      return cert ? { output: `CONNECTED(00000003)\n---\nCertificate chain\n${certsIn(text ?? '').map((c, i) => ` ${i} s:${c.subject}\n   i:${c.self ? c.subject : c.issuer ?? 'CN = netgame lab CA'}\n`).join('')}---\nServer certificate\n${text}subject=${cert.subject}\nissuer=${issuer}\n---\n`, exitCode: 0 } : { output: 'no peer certificate available\n', exitCode: 1 };
+    }
+    if (sub === 'verify') {
+      const w = words(stage);
+      const file = w[w.length - 1];
+      const inside = (f?: string) => certsIn(files.get(f ?? '') ?? '');
+      const roots = inside(w[w.indexOf('-CAfile') + 1]);
+      const helpers = w.includes('-untrusted') ? inside(w[w.indexOf('-untrusted') + 1]) : [];
+      const cert = inside(file)[0];
+      if (!cert) return { output: `Could not open file or uri for loading certificate file from ${file}\n`, exitCode: 1 };
+      if (signedUp([cert, ...helpers], roots)) return { output: `${file}: OK\n`, exitCode: 0 };
+      return { output: `${cert.subject}\nerror 20 at 0 depth lookup: unable to get local issuer certificate\nerror ${file}: verification failed\n`, exitCode: 2 };
     }
     if (sub === 'x509') {
       const file = stage.match(/-in\s+(\S+)/)?.[1];
@@ -1561,6 +1654,8 @@ export class SimSource implements MachineSource, ShellRunner {
       const cert = certIn(file ? files.get(file) ?? '' : input ?? '');
       if (!cert) return { output: file && !files.has(file) ? `Can't open "${file}" for reading, No such file or directory\n` : 'Could not read certificate\n', exitCode: 1 };
       const w = (o: string) => stage.includes(` -${o}`);
+      const soon = stage.match(/-checkend\s+(\d+)/)?.[1];
+      if (soon) return Date.parse(cert.to) < Date.now() + Number(soon) * 1000 ? { output: 'Certificate will expire\n', exitCode: 1 } : { output: 'Certificate will not expire\n', exitCode: 0 };
       if (w('pubkey')) return { output: publicKey(cert.key ?? 'lab'), exitCode: 0 };
       if (w('ext')) return { output: `X509v3 Subject Alternative Name: \n    ${(cert.names ?? ['shop.lab']).map((n) => `DNS:${n}`).join(', ')}\n`, exitCode: 0 };
       return { output: (w('subject') || w('text') ? `subject=${cert.subject}\n` : '') + (w('issuer') || w('text') ? `issuer=${cert.self ? cert.subject : cert.issuer ?? 'CN = netgame lab CA'}\n` : '') + (w('dates') || w('startdate') || w('text') ? `notBefore=${cert.from}\n` : '') + (w('dates') || w('enddate') || w('text') ? `notAfter=${cert.to}\n` : ''), exitCode: 0 };

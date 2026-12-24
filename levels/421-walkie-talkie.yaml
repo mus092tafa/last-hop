@@ -1,0 +1,104 @@
+id: 421-walkie-talkie
+title: "The walkie-talkie"
+topic: "WebSockets, the Upgrade header, proxies in between"
+skills: [http, troubleshooting]
+proves: "Repairs a proxy that swallows WebSocket connections"
+brief: >
+  With HTTP, you ask and the server answers. A chat needs more: the server must be able to speak first. So the browser asks to turn the telephone into a walkie-talkie. Without the new reception desk, that worked.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            location / {
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: chat-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / {
+                if ($http_upgrade = websocket) {
+                    return 200 "chat: hello, who is there?\n";
+                }
+                return 426 "this is a chat, please upgrade\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Call without a wish"
+    ask: "Fetch the page of front-01."
+    command: "curl -s http://front-01/"
+    match: '^curl\b.*front-01'
+    expect: 'please upgrade'
+    about: "`426 Upgrade Required`, says the chat behind it: \"Not like this.\""
+  - from: laptop
+    to: front-01
+    kind: command
+    label: "Ask for the walkie-talkie"
+    ask: "A browser that wants to chat sends two extra lines: `Upgrade: websocket` and `Connection: Upgrade`. Send them (`-H`) to front-01."
+    command: "curl -s -H 'Upgrade: websocket' -H 'Connection: Upgrade' http://front-01/"
+    match: '^curl\b.*[Uu]pgrade.*front-01'
+    expect: 'please upgrade'
+    about: "The same answer, as if you hadn't said it."
+  - from: front-01
+    to: chat-01
+    kind: command
+    label: "Ask from the reception desk"
+    ask: "Go to front-01 and ask the chat directly, at 10.20.0.31, with the same two lines."
+    command: "curl -s -H 'Upgrade: websocket' -H 'Connection: Upgrade' http://10.20.0.31/"
+    match: '^curl\b.*[Uu]pgrade.*(10\.20\.0\.31|chat-01)'
+    expect: 'who is there'
+    about: "That works! (A real chat answers `101 Switching Protocols` and keeps the line open. This one only says hello.) So the wish gets lost *in* front-01."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Read the settings"
+    ask: "Look at nginx's settings on front-01, `/etc/nginx/conf.d/site.conf`."
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '(cat|less)\b.*site\.conf'
+    expect: 'proxy_pass'
+    about: "Nothing wrong in here. But `Upgrade` only counts from one machine to the next (\"hop by hop\"), so a proxy must not simply pass it on. It has to be told to."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Pass the wish on"
+    ask: "Before `proxy_pass`, add three settings: `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection \"upgrade\";`. Test and reload."
+    command: "sudo sed -i 's#proxy_pass#proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection \"upgrade\"; proxy_pass#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "These three lines are in half of all nginx files in the world. `$http_upgrade` is whatever the visitor sent."
+  - from: laptop
+    to: front-01
+    after: 5
+    kind: command
+    label: "Try again"
+    ask: "From the laptop, ask front-01 for the walkie-talkie once more."
+    command: "curl -s -H 'Upgrade: websocket' -H 'Connection: Upgrade' http://front-01/"
+    match: '^curl\b.*[Uu]pgrade.*front-01'
+    expect: 'who is there'
+    about: "Over. (That's what you say on a walkie-talkie.) If a chat or a live view fails only behind a proxy, now you know where to look."

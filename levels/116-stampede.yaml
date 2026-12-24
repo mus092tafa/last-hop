@@ -153,6 +153,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the beginning"
+    ask: "Read the first 8 lines of `/srv/requests.txt` on web-01."
     command: "head -n 8 /srv/requests.txt"
     match: '(head|cat|less)\b.*requests\.txt'
     expect: '503'
@@ -161,6 +162,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count them by second"
+    ask: "Column 1 is the second. How many requests came in each?"
     command: "awk '{print $1}' /srv/requests.txt | uniq -c"
     match: 'requests\.txt.*uniq\s+-c'
     expect: '24 12:00:06'
@@ -169,6 +171,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at one phone"
+    ask: "Follow only `phone-01`."
     command: "grep phone-01 /srv/requests.txt"
     match: 'grep\b.*phone-\d+.*requests\.txt'
     expect: '12:00:05[\s\S]*12:00:06'
@@ -177,6 +180,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count the wasted work"
+    ask: "How many answers were a ` 503`? Count."
     command: "grep -c ' 503' /srv/requests.txt"
     match: 'grep\b.*-c.*503.*requests\.txt'
     expect: '^105\s*$'
@@ -185,6 +189,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See what the phones were told"
+    ask: "From your laptop, fetch `/news` with headers. Does it say when to come back?"
     command: "curl -i http://web-01/news"
     match: '^curl\b.*-i.*web-01'
     expect: '\b503\b'
@@ -193,6 +198,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Tell them when"
+    ask: "Add the header `Retry-After 20` (with `always`, so that it counts for errors too). Test and reload."
     command: "sudo sed -i 's#location / {#& add_header Retry-After 20 always;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Well-written programs obey this header."
@@ -200,14 +206,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Read it as a phone"
+    ask: "Fetch `/news` again."
     command: "curl -i http://web-01/news"
     match: '^curl\b.*web-01'
     expect: 'Retry-After: 20'
-    about: "`Retry-After: 20`."
+    about: "`Retry-After: 20`. Now the phones know when it makes sense to come back."
   - from: laptop
     to: web-01
     kind: command
     label: "Wait like a good program"
+    ask: "Be a good program: try it, wait 1 second, try again, wait 2, try once more, and then say `giving up for now`."
     command: "curl -sf http://web-01/news || sleep 1; curl -sf http://web-01/news || sleep 2; curl -sf http://web-01/news || echo giving up for now"
     match: '^curl\b.*\|\|.*sleep.*giving up|^curl\b.*\|\|\s*sleep'
     expect: 'giving up'

@@ -34,6 +34,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Read the log"
+    ask: "On mail-01, read `/srv/mail.log`. Each answer has a code."
     command: "cat /srv/mail.log"
     match: '(cat|less)\b.*mail\.log'
     expect: 'code=451'
@@ -42,6 +43,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Find the \"not now\" ones"
+    ask: "Codes that begin with 4 mean \"try again later\". Find them."
     command: "grep code=4 /srv/mail.log"
     match: 'grep\b.*code=4.*mail\.log'
     expect: 'Greylisted[\s\S]*Mailbox full'
@@ -50,6 +52,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Find the \"never\" ones"
+    ask: "Codes that begin with 5 mean \"never\". Find those."
     command: "grep code=5 /srv/mail.log"
     match: 'grep\b.*code=5.*mail\.log'
     expect: 'No such user[\s\S]*blocklist'
@@ -58,6 +61,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Count by kind"
+    ask: "Cut out `code=` and its first digit (`grep -o`), sort, and count each kind."
     command: "grep -o 'code=[0-9]' /srv/mail.log | sort | uniq -c"
     match: 'mail\.log.*uniq\s+-c'
     expect: '5 code=2\s+2 code=4\s+2 code=5'
@@ -66,6 +70,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Clean the address list"
+    ask: "Put the lines with `No such user` into `/tmp/remove.txt`, and show them as well."
     command: "grep 'No such user' /srv/mail.log | tee /tmp/remove.txt"
     match: 'grep\b.*No such user.*mail\.log.*'
     expect: 'xamle'
@@ -75,6 +80,7 @@ target_connections:
     after: 3
     kind: command
     label: "And the worst one?"
+    ask: "One answer is about *us*, not about an address. Look for `blocklist`."
     command: "grep blocklist /srv/mail.log"
     match: 'grep\b.*blocklist.*mail\.log'
     expect: 'ann@d\.lab'

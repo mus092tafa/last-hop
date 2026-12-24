@@ -30,6 +30,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Take their fingerprints"
+    ask: "Make the `sha256sum` of `cat.jpg`, `holiday-07.jpg` and `dog.jpg` in `/srv/`."
     command: "sha256sum /srv/cat.jpg /srv/holiday-07.jpg /srv/dog.jpg"
     match: 'sha256sum\b.*cat.*holiday'
     expect: '([0-9a-f]{64})\s+\S+cat\.jpg\s+\1\s+\S+holiday'
@@ -38,6 +39,7 @@ target_connections:
     to: store-01
     kind: command
     label: "How many different ones?"
+    ask: "Count how many *different* fingerprints there are: the first 64 characters, sorted, each once."
     command: "sha256sum /srv/cat.jpg /srv/holiday-07.jpg /srv/dog.jpg | cut -c 1-64 | sort | uniq | wc -l"
     match: 'sha256sum\b.*uniq.*wc'
     expect: '^\s*2\s*$'
@@ -46,6 +48,7 @@ target_connections:
     to: store-01
     kind: command
     label: "Store by content"
+    ask: "Give the file its content as a name: copy `/srv/cat.jpg` to `/tmp/`, named after the first 8 characters of its fingerprint. List `/tmp`."
     command: "cp /srv/cat.jpg /tmp/$(sha256sum /srv/cat.jpg | cut -c 1-8); ls /tmp"
     match: 'cp\b.*sha256sum'
     expect: '[0-9a-f]{8}'
@@ -54,6 +57,7 @@ target_connections:
     to: store-01
     kind: command
     label: "And whose is it?"
+    ask: "Names and content are now separate. Write into `/tmp/owners.txt` who calls it what: `alex cat.jpg` and `kim holiday-07.jpg`."
     command: "printf 'alex cat.jpg\\nkim holiday-07.jpg\\n' | tee /tmp/owners.txt"
     match: '(printf|echo|tee)\b.*alex'
     expect: 'kim'
@@ -62,6 +66,7 @@ target_connections:
     to: store-01
     kind: command
     label: "A free extra"
+    ask: "Make the short fingerprint again. If one bit in the file broke, would its name still fit?"
     command: "sha256sum /srv/cat.jpg | cut -c 1-8"
     match: '^sha256sum\s+/srv/cat\.jpg\s*\|\s*cut'
     expect: '^[0-9a-f]{8}\s*$'

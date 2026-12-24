@@ -33,6 +33,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open the menu, and keep its fingerprint"
+    ask: "You are Kim. Fetch `/menu.txt`, save its fingerprint in `/tmp/kim.tag` (`--etag-save`), and show the fingerprint."
     command: "curl -s --etag-save /tmp/kim.tag http://web-01/menu.txt; cat /tmp/kim.tag"
     match: '^curl\b.*etag-save.*menu\.txt'
     expect: '"\S+"'
@@ -41,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be Alex, who is faster"
+    ask: "Alex saves first: on web-01, change `tea 4` to `tea 6` in `/var/www/shop/menu.txt`."
     command: "sudo sed -i 's/tea 4/tea 6/' /var/www/shop/menu.txt"
     match: '(sed|nano|vim?|tee)\b.*menu\.txt'
     about: "The menu has changed. Kim doesn't know."
@@ -49,6 +51,7 @@ target_connections:
     after: 2
     kind: command
     label: "Say which version you mean"
+    ask: "Kim saves now, and says which version it's based on: the header `If-Match`, with the content of `/tmp/kim.tag`. Show the headers."
     command: "curl -i -H \"If-Match: $(cat /tmp/kim.tag)\" http://web-01/menu.txt"
     match: '^curl\b.*If-Match.*menu\.txt'
     expect: '412'
@@ -58,6 +61,7 @@ target_connections:
     after: 3
     kind: command
     label: "Look at the new one first"
+    ask: "Fetch the current menu, and save its new fingerprint in the same file."
     command: "curl -s --etag-save /tmp/kim.tag http://web-01/menu.txt"
     match: '^curl\b.*menu\.txt'
     expect: 'tea 6'
@@ -67,6 +71,7 @@ target_connections:
     after: 4
     kind: command
     label: "Try again with the new fingerprint"
+    ask: "Send `If-Match` with the new fingerprint."
     command: "curl -i -H \"If-Match: $(cat /tmp/kim.tag)\" http://web-01/menu.txt"
     match: '^curl\b.*If-Match.*menu\.txt'
     expect: '200 OK'

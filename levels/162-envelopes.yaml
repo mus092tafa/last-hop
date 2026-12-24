@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Start with the letter"
+    ask: "`/srv/packet.txt` is one packet, taken apart. Pick out the line with the `http` letter."
     command: "grep http /srv/packet.txt"
     match: 'grep\b.*http.*packet\.txt'
     expect: 'GET /tea'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The first envelope"
+    ask: "Which envelope goes around the letter first? Pick out the `tcp` line, and look at the ports."
     command: "grep tcp /srv/packet.txt"
     match: 'grep\b.*tcp.*packet\.txt'
     expect: 'port 80'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The second envelope"
+    ask: "Pick out the line that begins with `ip`. It has addresses of whole machines."
     command: "grep ^ip /srv/packet.txt"
     match: 'grep\b.*ip.*packet\.txt'
     expect: '10\.90\.0\.5'
@@ -59,6 +62,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The third envelope"
+    ask: "The outermost envelope is `ethernet`. Its addresses are only good for the next few metres."
     command: "grep ethernet /srv/packet.txt"
     match: 'grep\b.*ethernet.*packet\.txt'
     expect: '02:42:0a:0a:00:14'
@@ -67,6 +71,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Behind the router"
+    ask: "`/srv/later.txt` is the same packet after the router. Compare both files with `diff`. Which envelope is new?"
     command: "diff /srv/packet.txt /srv/later.txt"
     match: 'diff\b.*(packet|later)\.txt'
     expect: 'ttl 63'
@@ -75,6 +80,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What does the packing cost?"
+    ask: "Add up the three envelopes: 14 bytes ethernet, 20 IP, 20 TCP."
     command: "echo $((14 + 20 + 20)) bytes around 46"
     match: 'echo\b.*14\s*\+\s*20\s*\+\s*20'
     expect: '^54\b'

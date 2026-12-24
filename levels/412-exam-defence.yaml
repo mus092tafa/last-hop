@@ -34,6 +34,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Who caused the most 404s?"
+    ask: "The address is in column 1 of `/srv/night.log`. Print only the first place."
     command: "grep 404 /srv/night.log | cut -d ' ' -f 1 | sort | uniq -c | sort -rn | head -n 1"
     match: 'night\.log.*uniq'
     expect: '^\s*3 10\.10\.0\.77\s*$'
@@ -42,6 +43,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "What did they find?"
+    ask: "Show the lines of 10.10.0.77 that were answered with a 200."
     command: "grep 10.10.0.77 /srv/night.log | grep 200"
     match: 'night\.log.*200'
     expect: '^10\.10\.0\.77 /\.env 200\s*$'
@@ -50,6 +52,7 @@ target_connections:
     to: shop-01
     kind: command
     label: "Shut out only this one"
+    ask: "Drop everything from that address, and put the rule at the top."
     command: "sudo iptables -I INPUT 1 -s 10.10.0.77 -j DROP"
     match: 'iptables\b.*INPUT.*10\.10\.0\.77.*(DROP|REJECT)'
     about: "Only the one."
@@ -58,14 +61,16 @@ target_connections:
     after: 3
     kind: command
     label: "Prove that the others can still get in"
+    ask: "Fetch the shop's page from your laptop."
     command: "curl http://shop-01/"
     match: '^curl\b.*shop-01'
     expect: 'Hello from shop-01'
-    about: "Open."
+    about: "Open. You shut out one address, and nobody else."
   - from: shop-01
     to: shop-01
     kind: command
     label: "What has to happen now, before breakfast?"
+    ask: "Write it into `/tmp/todo.txt`: `change every password` that was in there."
     command: "echo 'change every password in .env' | tee /tmp/todo.txt"
     match: '(echo|printf|tee)\b.*(password|key|secret)'
     expect: '(?:password|key|secret)'

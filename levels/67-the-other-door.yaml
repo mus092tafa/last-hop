@@ -42,12 +42,14 @@ target_connections:
     port: 8080
     kind: timeout
     label: "Try the admin page"
+    ask: "Try to reach the admin page at `http://10.10.0.20:8080/`."
     command: "curl -m 3 http://10.10.0.20:8080/"
     about: "No answer. The firewall does its job."
   - from: web-01
     to: web-01
     kind: command
     label: "See the rule"
+    ask: "On web-01, list the firewall's chain `INPUT`."
     command: "sudo iptables -L INPUT -n"
     match: 'iptables\s.*-[LS]'
     expect: 'DROP.*8080'
@@ -56,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Try the other door"
+    ask: "The machine has a second address. Try port 8080 on `[fd00:10::20]`."
     command: "curl -m 3 http://[fd00:10::20]:8080/"
     match: '^curl\b.*\[fd00:10::20\]:8080'
     expect: 'Admin page'
@@ -64,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the other firewall"
+    ask: "IPv6 has a firewall of its own: `ip6tables`. List its chain `INPUT`."
     command: "sudo ip6tables -L INPUT -n"
     match: 'ip6tables\s.*-[LS]'
     about: "IPv6 has its own rules and its own tool. This list is empty. Many servers on the internet look exactly like this."
@@ -71,6 +75,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Write the rule again"
+    ask: "Write the rule there as well: drop TCP to port 8080."
     command: "sudo ip6tables -A INPUT -p tcp --dport 8080 -j DROP"
     match: 'ip6tables\s.*INPUT.*8080.*(DROP|REJECT)'
     about: "The same words, only `ip6tables`. Newer tools such as nftables handle both with one rule."
@@ -78,14 +83,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the other door"
+    ask: "Try the other door again."
     command: "curl -m 3 http://[fd00:10::20]:8080/"
     match: '^curl\b.*\[fd00:10::20\]:8080'
     fails: true
-    about: "Closed."
+    about: "Closed. The same rule has to be there twice, once for each family of addresses."
   - from: laptop
     to: web-01
     kind: command
     label: "Check that the shop is open"
+    ask: "Port 80 of the same address should stay open."
     command: "curl -m 3 http://[fd00:10::20]/"
     match: '^curl\b.*\[fd00:10::20\]/?(\s|$)'
     expect: 'Shop'
@@ -94,6 +101,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the open windows"
+    ask: "On web-01, list all listening sockets. What else can be reached through `[::]`?"
     command: "ss -tln"
     match: '^(sudo\s+)?ss\b.*l'
     expect: '\[::\]:8080'

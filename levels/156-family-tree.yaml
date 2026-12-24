@@ -42,6 +42,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask a normal question"
+    ask: "Ask for `shop.lab` with `dig`. One question, one answer: the work happens behind the scenes."
     command: "dig shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: '10\.10\.0\.20'
@@ -50,6 +51,7 @@ target_connections:
     to: dns
     kind: command
     label: "Go to the top"
+    ask: "On the DNS server, `/srv/trace.txt` shows that work. Find the line with the `root-server`."
     command: "grep root-server /srv/trace.txt"
     match: 'grep\b.*root.*trace\.txt|(cat|less|head)\b.*trace\.txt'
     expect: 'Ask ns\.nic\.lab'
@@ -58,6 +60,7 @@ target_connections:
     to: dns
     kind: command
     label: "One level down"
+    ask: "Now `step=3`: who knows about everything below `.lab`?"
     command: "grep step=3 /srv/trace.txt"
     match: 'grep\b.*(step=3|asked=ns\.nic).*trace\.txt'
     expect: 'Ask dns\.shop\.lab'
@@ -66,6 +69,7 @@ target_connections:
     to: dns
     kind: command
     label: "At the goal"
+    ask: "And `step=4`: who has the real answer?"
     command: "grep step=4 /srv/trace.txt"
     match: 'grep\b.*(step=4|asked=dns\.shop).*trace\.txt'
     expect: 'shop\.lab is 10\.10\.0\.20'
@@ -74,6 +78,7 @@ target_connections:
     to: dns
     kind: command
     label: "See how long each answer keeps"
+    ask: "Each answer may be kept for a while (`ttl`). Cut out only that part of each line: `grep -o`."
     command: "grep -o ttl=.* /srv/trace.txt"
     match: 'grep\b.*ttl.*trace\.txt'
     expect: 'ttl=172800[\s\S]*ttl=300'
@@ -82,6 +87,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask for a branch"
+    ask: "Ask for `www.shop.lab`. How much of the way must be walked again?"
     command: "dig www.shop.lab"
     match: '^dig\b.*www\.shop\.lab'
     expect: 'CNAME[\s\S]*10\.10\.0\.20'

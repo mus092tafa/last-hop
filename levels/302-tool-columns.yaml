@@ -34,6 +34,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Look at the list"
+    ask: "Read `/srv/till.txt` first. Its columns are separated by spaces."
     command: "cat /srv/till.txt"
     match: '^(cat|less)\b.*till\.txt'
     expect: 'kim cherry 7'
@@ -42,6 +43,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Only the names"
+    ask: "`cut` needs a separator (`-d`) and a column (`-f`). Cut out column 1."
     command: "cut -d ' ' -f 1 /srv/till.txt"
     match: '^cut\b.*till\.txt'
     expect: '^alex\s+kim\s+alex\s+sam\s+kim\s*$'
@@ -50,6 +52,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "With another separator"
+    ask: "In `/srv/guests.csv` the separator is `;`. Cut out column 2, and put the `;` in quotes."
     command: "cut -d ';' -f 2 /srv/guests.csv"
     match: '^cut\b.*guests\.csv'
     expect: '^london\s+seoul\s+cairo'
@@ -58,6 +61,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "The same with awk"
+    ask: "`awk` calls the columns `$1`, `$2`, `$3`. Print column 3, then column 1 of `/srv/till.txt`."
     command: "awk '{print $3, $1}' /srv/till.txt"
     match: '^awk\b.*\$3.*till\.txt'
     expect: '^5 alex'
@@ -66,6 +70,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Only when"
+    ask: "`awk 'condition {print …}'` picks lines too. Print columns 1 and 2, but only where column 3 is greater than 4."
     command: "awk '$3 > 4 {print $1, $2}' /srv/till.txt"
     match: '^awk\b.*\$3\s*>.*till\.txt'
     expect: '^alex plum\s+kim cherry\s+sam plum\s*$'
@@ -74,6 +79,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Add it up"
+    ask: "Let `awk` add up column 3 in a variable `sum`, and print it at the `END`."
     command: "awk '{sum += $3} END {print sum}' /srv/till.txt"
     match: '^awk\b.*END.*till\.txt'
     expect: '^23\s*$'

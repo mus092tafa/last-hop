@@ -1,0 +1,86 @@
+id: 479-capital-letters
+title: "Ticket 32: five thousand posters"
+topic: "upper and lower case in addresses, printed links"
+skills: [http, logs, troubleshooting]
+proves: "Makes a printed address work without printing it again"
+brief: >
+  **Ticket:** "We've had 5000 posters printed, with `shop.lab/SUMMER` on them. Nobody can open it. The website says *not found*, but the page is there!" The posters are up. So the server has to give way.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, hosts: { shop.lab: 10.10.0.20 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location = /summer { return 200 "20 percent off everything\n"; }
+            location / { return 404 "not found\n"; }
+        }
+      /srv/today.log: |
+        10.10.0.30 "GET /SUMMER HTTP/1.1" 404
+        10.10.0.31 "GET /summer HTTP/1.1" 200
+        10.10.0.32 "GET /Summer HTTP/1.1" 404
+        10.10.0.33 "GET /SUMMER HTTP/1.1" 404
+        10.10.0.34 "GET /SUMMER HTTP/1.1" 404
+        10.10.0.35 "GET /Summer HTTP/1.1" 404
+        10.10.0.36 "GET /summer HTTP/1.1" 200
+        10.10.0.37 "GET /SUMMER HTTP/1.1" 404
+        10.10.0.38 "GET /SUMMER HTTP/1.1" 404
+        10.10.0.39 "GET /summmer HTTP/1.1" 404
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "As on the poster"
+    ask: "Fetch `http://shop.lab/SUMMER`, exactly as printed."
+    command: "curl -s http://shop.lab/SUMMER"
+    match: '^curl\b.*shop\.lab/SUMMER'
+    expect: 'not found'
+    about: "`not found`."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "In small letters"
+    ask: "The same in small letters."
+    command: "curl -s http://shop.lab/summer"
+    match: '^curl\b.*shop\.lab/summer'
+    expect: '20 percent'
+    about: "There it is. In the *name* (`shop.lab`), capitals don't matter. In the *path* after it, they do: `/SUMMER` and `/summer` are two different pages."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What do people type?"
+    ask: "On web-01, look into `/srv/today.log`: which addresses ended in a 404, and how often?"
+    command: "grep 404 /srv/today.log | cut -d' ' -f3 | sort | uniq -c | sort -rn"
+    match: 'today\.log'
+    expect: '5 /SUMMER'
+    about: "SUMMER, Summer, and one `summmer`. Telephones love to write the first letter big."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Accept them all"
+    ask: "Turn `location = /summer` into a pattern that ignores upper and lower case: `~*`, then `^/summer$`. Test and reload."
+    command: "sudo sed -i 's#location = /summer#location ~* ^/summer$#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`~` compares with a pattern, and the star says: \"Big or small, never mind.\""
+  - from: laptop
+    to: web-01
+    after: 4
+    kind: command
+    label: "As on the poster, again"
+    ask: "Fetch the address from the poster again."
+    command: "curl -s http://shop.lab/SUMMER"
+    match: '^curl\b.*shop\.lab/SUMMER'
+    expect: '20 percent'
+    about: "**Closed**, and 5000 posters saved. Next time: small letters only, short, no special characters. And try it on a phone *before* it goes to the printer."

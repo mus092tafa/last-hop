@@ -1,0 +1,77 @@
+id: 469-page-number
+title: "The page number"
+topic: "SOA records, serial numbers, secondary DNS servers"
+skills: [dns, troubleshooting]
+proves: "Finds out why a second DNS server gives old answers"
+brief: >
+  Two DNS servers, so that one may fail. Every hour, the second asks the first: "Anything new?" And the first answers with a single number. Somebody has added a record, and forgotten the number.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: ns-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/first.txt: |
+        shop.lab SOA serial 2026031201 refresh 3600
+        shop.lab A 10.10.0.20
+        www.shop.lab A 10.10.0.20
+        tea.shop.lab A 10.10.0.21
+      /srv/second.txt: |
+        shop.lab SOA serial 2026031201 refresh 3600
+        shop.lab A 10.10.0.20
+        www.shop.lab A 10.10.0.20
+
+target_connections:
+  - from: ns-01
+    to: ns-01
+    kind: command
+    label: "What does the first one know?"
+    ask: "On ns-01, there are the lists of both servers. Look for `tea` in `/srv/first.txt`."
+    command: "grep tea /srv/first.txt"
+    match: 'first\.txt'
+    expect: '10\.10\.0\.21'
+    about: "tea.shop.lab has the address 10.10.0.21. Added this morning."
+  - from: ns-01
+    to: ns-01
+    kind: command
+    label: "And the second?"
+    ask: "Count the lines with `tea` in `/srv/second.txt`."
+    command: "grep -c tea /srv/second.txt"
+    match: 'second\.txt'
+    expect: '^0'
+    fails: true
+    about: "0. So every other visitor hears: \"No such shop.\" Depending on whom they ask."
+  - from: ns-01
+    to: ns-01
+    kind: command
+    label: "Compare the numbers"
+    ask: "In both files, show the line with `serial`."
+    command: "grep serial /srv/first.txt /srv/second.txt"
+    match: 'serial'
+    expect: '2026031201[\s\S]*2026031201'
+    about: "Both 2026031201. The second one asks: \"Which number have you got?\" \"The same as you.\" \"Then nothing's new.\" And goes back to sleep."
+  - from: ns-01
+    to: ns-01
+    kind: command
+    label: "Turn the page"
+    ask: "Raise the number in the first file by one, and check it."
+    command: "sudo sed -i 's/2026031201/2026031202/' /srv/first.txt; grep serial /srv/first.txt"
+    match: 'first\.txt'
+    expect: 'serial 2026031202'
+    about: "Most people use the date and two digits for \"how often today\". The only rule: it must *grow*. If you once type a number that's too big, there's no way back for a long time."
+  - from: ns-01
+    to: ns-01
+    kind: command
+    label: "The second one asks again"
+    ask: "An hour later, the second one sees a bigger number and copies everything. Play that: copy `/srv/first.txt` to `/tmp/second.txt`, compare both, and if they're equal, say `same`."
+    command: "cp /srv/first.txt /tmp/second.txt; diff /srv/first.txt /tmp/second.txt && echo same"
+    match: 'diff\b.*second\.txt'
+    expect: '^same'
+    about: "Same. When DNS answers sometimes this way and sometimes that way, ask every server for its `SOA` first. `dig +nssearch shop.lab` does it for all of them."

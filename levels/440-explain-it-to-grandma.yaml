@@ -29,6 +29,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The facts"
+    ask: "Read `/srv/facts.txt`."
     command: "cat /srv/facts.txt"
     match: 'facts\.txt'
     expect: 'certificate for shop\.lab expired'
@@ -37,6 +38,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "For the customers"
+    ask: "Write `/tmp/customers.txt`: what they noticed (`you could not order`), that it works again, and an apology. No technical words."
     command: "echo 'from 9:00 to 9:20 you could not order. it works again. your data was safe. sorry!' | tee /tmp/customers.txt"
     match: '(echo|printf|tee)\b.*(sorry|safe|works again)'
     expect: 'works again'
@@ -45,6 +47,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "For the boss"
+    ask: "Write `/tmp/boss.txt`: how long, how much was lost (`about 40 orders`), and what will change."
     command: "echo '20 minutes, about 40 orders. an id card had run out. from today a program renews it' | tee /tmp/boss.txt"
     match: '(echo|printf|tee)\b.*(minutes|orders).*(renew|again|program)'
     expect: '40 orders'
@@ -53,6 +56,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "For the colleague"
+    ask: "Write `/tmp/colleague.txt`: the exact cause (`tls cert` for shop.lab expired), and how to check it."
     command: "echo 'tls cert for shop.lab expired 09:00, renewal job was off since march, check: openssl x509 -enddate' | tee /tmp/colleague.txt"
     match: '(echo|printf|tee)\b.*(cert|openssl)'
     expect: 'openssl'
@@ -61,6 +65,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "What isn’t in any of them?"
+    ask: "Search all three texts for `fault`, `blame` and `sam`, or else say `no names`."
     command: "grep -il -e fault -e blame -e sam /tmp/customers.txt /tmp/boss.txt /tmp/colleague.txt || echo no names"
     match: 'grep\b.*(blame|fault)'
     expect: 'no names'

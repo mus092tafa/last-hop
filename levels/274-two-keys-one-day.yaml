@@ -34,14 +34,16 @@ target_connections:
     to: api-01
     kind: command
     label: "The partner today"
+    ask: "The partner shows a key in the header `X-Key`. Visit api-01 with `old-111`."
     command: "curl -H 'X-Key: old-111' http://api-01/"
     match: '^curl\b.*old-111'
     expect: 'welcome partner'
-    about: "Works."
+    about: "It works, with the old key. That's how it should stay until the partner has changed over."
   - from: laptop
     to: api-01
     kind: command
     label: "The partner with a new key"
+    ask: "Try the new key, `new-222`."
     command: "curl -H 'X-Key: new-222' http://api-01/"
     match: '^curl\b.*new-222'
     expect: 'wrong key'
@@ -50,6 +52,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Step 1: accept both"
+    ask: "On api-01, let `/etc/nginx/conf.d/site.conf` accept `new-222` as well: one more `if ($http_x_key = …)` above the check of `$ok`. Test and reload."
     command: "sudo sed -i 's/if ($ok = no)/if ($http_x_key = new-222) { set $ok yes; }\\n    &/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The trick: for a while, *two* keys are valid."
@@ -58,6 +61,7 @@ target_connections:
     after: 3
     kind: command
     label: "Step 2: the partner changes in peace"
+    ask: "Visit with the new key again."
     command: "curl -H 'X-Key: new-222' http://api-01/"
     match: '^curl\b.*new-222'
     expect: 'welcome partner'
@@ -67,6 +71,7 @@ target_connections:
     after: 4
     kind: command
     label: "Has anybody forgotten?"
+    ask: "Does the old key still work? For now, it should."
     command: "curl -H 'X-Key: old-111' http://api-01/"
     match: '^curl\b.*old-111'
     expect: 'welcome partner'
@@ -76,6 +81,7 @@ target_connections:
     after: 5
     kind: command
     label: "Step 3: retire the old one"
+    ask: "Everybody has changed. Delete the line with `old-111`, test, and reload."
     command: "sudo sed -i '/old-111/d' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Only now has it been exchanged. A key that's still valid \"just in case\" is no improvement, but a second hole."
@@ -84,6 +90,7 @@ target_connections:
     after: 6
     kind: command
     label: "Check"
+    ask: "Try both keys, one after the other."
     command: "curl -H 'X-Key: old-111' http://api-01/; curl -H 'X-Key: new-222' http://api-01/"
     match: '^curl\b.*(old-111|new-222)'
     expect: 'wrong key\s+welcome partner'

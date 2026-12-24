@@ -18,6 +18,8 @@
     "concurrently": "^9.1.2"
   },
   "bin": {
+    "lasthop": "bin/netgame.mjs",
+    "last-hop": "bin/netgame.mjs",
     "netgame": "bin/netgame.mjs",
     "net-game": "bin/netgame.mjs"
   }

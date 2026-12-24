@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "First comes number 2"
+    ask: "Message 2 comes first. On cache-01, set `order:8:nr` to 2, and `order:8` to `cancelled`."
     command: "redis-cli -h cache-01 set order:8:nr 2; redis-cli -h cache-01 set order:8 cancelled"
     match: 'redis-cli\b.*set\s+order:8\s+cancelled'
     expect: 'OK'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Then comes number 1: “ordered”"
+    ask: "Now message 1 arrives. Which number have you already seen? Read `order:8:nr`."
     command: "redis-cli -h cache-01 get order:8:nr"
     match: 'redis-cli\b.*get\s+order:8:nr'
     expect: '2'
@@ -47,6 +49,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Is it newer?"
+    ask: "Is 1 greater than 2? The shell answers with 1 for yes and 0 for no."
     command: "echo $((1 > 2)) means: throw it away"
     match: 'echo\b.*1\s*>\s*2'
     expect: '^0\b'
@@ -55,6 +58,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "What’s true now?"
+    ask: "Read `order:8`."
     command: "redis-cli -h cache-01 get order:8"
     match: 'redis-cli\b.*get\s+order:8\s*$'
     expect: 'cancelled'
@@ -63,6 +67,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Why not use the time?"
+    ask: "Two computers, two clocks. Write into `/tmp/clocks.txt`: `clock A 10:00:02, clock B 09:59:58`."
     command: "echo 'clock A 10:00:02, clock B 09:59:58' | tee /tmp/clocks.txt"
     match: '(echo|printf|tee)\b.*clock'
     expect: 'clock'

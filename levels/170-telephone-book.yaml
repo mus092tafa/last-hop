@@ -31,6 +31,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Print a big book"
+    ask: "On db-01, create a table `phone` with 20,000 entries: `generate_series(1, 20000)` gives numbers `n`, and the name is `'name' || n`."
     command: "psql -h db-01 -U app -c \"CREATE TABLE phone AS SELECT n AS id, 'name' || n AS name FROM generate_series(1, 20000) n\""
     match: '^psql\b.*CREATE TABLE phone'
     expect: 'SELECT 20000'
@@ -39,6 +40,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Find one of them"
+    ask: "Look up `name777`."
     command: "psql -h db-01 -U app -c \"SELECT * FROM phone WHERE name = 'name777'\""
     match: '^psql\b.*SELECT \*.*name777'
     expect: '777 \| name777'
@@ -47,6 +49,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Ask for the plan"
+    ask: "How did the database search? Put `EXPLAIN` in front of the same question."
     command: "psql -h db-01 -U app -c \"EXPLAIN SELECT * FROM phone WHERE name = 'name777'\""
     match: '^psql\b.*EXPLAIN.*phone'
     expect: 'Seq Scan on phone'
@@ -55,6 +58,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Make an index"
+    ask: "Create an index on the column `name`, then let the database look at the table again: `ANALYZE phone`."
     command: "psql -h db-01 -U app -c \"CREATE INDEX ON phone (name)\"; psql -h db-01 -U app -c \"ANALYZE phone\""
     match: '^psql\b.*CREATE INDEX'
     expect: 'CREATE INDEX'
@@ -64,6 +68,7 @@ target_connections:
     after: 4
     kind: command
     label: "Ask for the plan again"
+    ask: "Ask for the plan again."
     command: "psql -h db-01 -U app -c \"EXPLAIN SELECT * FROM phone WHERE name = 'name777'\""
     match: '^psql\b.*EXPLAIN.*phone'
     expect: 'Index Scan using phone_name_idx'
@@ -72,6 +77,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Search in another way"
+    ask: "And if you search by `id` = 777? Does your index help there?"
     command: "psql -h db-01 -U app -c \"EXPLAIN SELECT * FROM phone WHERE id = 777\""
     match: '^psql\b.*EXPLAIN.*id = 777'
     expect: 'Seq Scan'

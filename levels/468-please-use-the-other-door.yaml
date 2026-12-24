@@ -1,0 +1,113 @@
+id: 468-please-use-the-other-door
+title: "Please use the other door"
+topic: "TLS at the proxy, X-Forwarded-Proto, endless redirects"
+skills: [http, tls, troubleshooting]
+proves: "Repairs an endless redirect behind a TLS proxy"
+brief: >
+  The app is strict: "Only over HTTPS!" And you *are* coming over HTTPS. "Please use HTTPS!" But I am! "Please use..." Two polite machines, and between them a misunderstanding.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, hosts: { shop.lab: 10.10.0.20 } }
+  - id: front-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            listen 443 ssl;
+            ssl_certificate /etc/netgame/shop.crt;
+            ssl_certificate_key /etc/netgame/shop.key;
+            location / {
+                proxy_pass http://10.20.0.31;
+            }
+        }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            default_type text/plain;
+            location / {
+                if ($http_x_forwarded_proto != https) {
+                    return 301 https://shop.lab/;
+                }
+                return 200 "welcome, safely\n";
+            }
+        }
+
+target_connections:
+  - from: laptop
+    to: front-01
+    port: 443
+    kind: command
+    label: "Knock politely"
+    ask: "Fetch only the headers (`-I`) of `https://shop.lab/`. The authority's certificate is `/etc/netgame/ca.crt` (`--cacert`)."
+    command: "curl -s -I --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*-\w*I.*https://shop\.lab'
+    expect: '301[\s\S]*[Ll]ocation: https://shop\.lab/'
+    about: "`301`, to `https://shop.lab/`. To the very place where you're standing."
+  - from: laptop
+    to: front-01
+    port: 443
+    kind: command
+    label: "Follow the signs"
+    ask: "Follow the redirects (`-L`), but five at most (`--max-redirs 5`). `-s -S` shows only errors."
+    command: "curl -s -S -L --max-redirs 5 --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*-\w*L.*https://shop\.lab'
+    expect: '[Mm]aximum'
+    fails: true
+    about: "In a circle. A browser says: \"too many redirects\"."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Ask the app what it thinks"
+    ask: "Go to app-01 (through front-01), and read nginx's settings there."
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '(cat|less)\b.*site\.conf'
+    expect: 'x_forwarded_proto'
+    go: ["ssh front-01","ssh app-01"]
+    about: "It looks at `X-Forwarded-Proto`. If that doesn't say `https`, you're sent away."
+  - from: front-01
+    to: app-01
+    kind: command
+    label: "How does the front desk ask?"
+    ask: "On front-01, ask the app the way the front desk does: plain `http://10.20.0.31/`, headers only."
+    command: "curl -s -I http://10.20.0.31/"
+    match: '^curl\b.*10\.20\.0\.31'
+    expect: '301'
+    about: "The encryption ends at front-01. Behind it, everything is plain HTTP. The app has never seen your padlock, and nobody told it about it."
+  - from: front-01
+    to: front-01
+    kind: command
+    label: "Pass it on"
+    ask: "On front-01, before `proxy_pass`, add `proxy_set_header X-Forwarded-Proto $scheme;`. Test and reload."
+    command: "sudo sed -i 's#proxy_pass#proxy_set_header X-Forwarded-Proto $scheme; proxy_pass#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "`$scheme` is what the visitor used: `http` or `https`."
+  - from: laptop
+    to: front-01
+    after: 5
+    port: 443
+    kind: command
+    label: "Knock again"
+    ask: "Visit `https://shop.lab/` once more."
+    command: "curl -s --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b.*https://shop\.lab'
+    expect: 'welcome, safely'
+    about: "Come in. Whenever a website moves behind a proxy and suddenly runs in circles, look for this one line."

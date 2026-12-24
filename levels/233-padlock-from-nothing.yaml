@@ -44,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Your own authority"
+    ask: "On web-01, make a self-signed certificate for your authority, `Tea-CA`: `/tmp/ca.key` and `/tmp/ca.crt`, 3650 days."
     command: "openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=Tea-CA -keyout /tmp/ca.key -out /tmp/ca.crt"
     match: 'openssl\s+req\s+-x509.*ca\.crt'
     about: "A key and a certificate that vouches for itself."
@@ -51,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A request for the wiki"
+    ask: "Make a key `/tmp/wiki.key` and a request `/tmp/wiki.csr` for `wiki.lab`, also as `subjectAltName`."
     command: "openssl req -newkey rsa:2048 -nodes -subj /CN=wiki.lab -addext subjectAltName=DNS:wiki.lab -keyout /tmp/wiki.key -out /tmp/wiki.csr"
     match: 'openssl\s+req\b(?!.*x509).*wiki\.csr'
     about: "\"Please confirm that I'm wiki.lab.\""
@@ -58,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Sign it"
+    ask: "Sign the request with your authority, for 90 days, into `/tmp/wiki.crt`. Don't forget `-copy_extensions copy`."
     command: "openssl x509 -req -in /tmp/wiki.csr -CA /tmp/ca.crt -CAkey /tmp/ca.key -CAcreateserial -copy_extensions copy -days 90 -out /tmp/wiki.crt"
     match: 'openssl\s+x509\s+-req.*wiki\.crt'
     about: "90 days: short, so that renewing becomes a habit."
@@ -65,6 +68,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Build it in"
+    ask: "Write `/etc/nginx/conf.d/site.conf` with two servers for `wiki.lab`: port 80 only returns 301 to HTTPS, and `listen 443 ssl` shows the wiki with your certificate. Test, and restart `nginx`."
     command: "printf 'server {\\n    listen 80;\\n    server_name wiki.lab;\\n    return 301 https://wiki.lab$request_uri;\\n}\\n\\nserver {\\n    listen 443 ssl;\\n    server_name wiki.lab;\\n    ssl_certificate /tmp/wiki.crt;\\n    ssl_certificate_key /tmp/wiki.key;\\n    default_type text/plain;\\n    add_header Strict-Transport-Security max-age=31536000;\\n    location / { return 200 \"The wiki\"; }\\n}\\n' | sudo tee /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl restart nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Two websites: the plain one only says \"please use the other door\", and the encrypted one has the content."
@@ -73,6 +77,7 @@ target_connections:
     after: 4
     kind: command
     label: "Try it"
+    ask: "Fetch `https://wiki.lab/` from your laptop."
     command: "curl -m 3 https://wiki.lab/"
     match: '^curl\b(?!.*(cacert|-k)).*https://wiki\.lab'
     fails: true
@@ -81,6 +86,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Fetch the authority’s certificate"
+    ask: "Copy the authority's certificate from web-01 to your `/tmp/`."
     command: "scp web-01:/tmp/ca.crt /tmp/"
     match: '^scp\b.*ca\.crt'
     about: "The *certificate*, never the key."
@@ -89,6 +95,7 @@ target_connections:
     after: 6
     kind: command
     label: "Visit it like a visitor who types no https"
+    ask: "Fetch `http://wiki.lab/`, *without* the s: follow the sign, trust your authority, and show the headers."
     command: "curl -i -L --cacert /tmp/ca.crt http://wiki.lab/"
     match: '^curl\b.*-\w*L.*cacert.*wiki\.lab|^curl\b.*cacert.*-\w*L.*wiki\.lab'
     expect: '301[\s\S]*Strict-Transport-Security[\s\S]*The wiki'
@@ -97,6 +104,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Tidy up"
+    ask: "Whoever has the authority's key can sign anything. Delete `/tmp/ca.key`."
     command: "rm /tmp/ca.key"
     match: '(rm|mv)\b.*ca\.key'
     about: "Whoever has this file can forge every website for our office. It belongs on a stick in a safe, and not on a web server."

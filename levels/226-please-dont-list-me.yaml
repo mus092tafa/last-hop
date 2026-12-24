@@ -35,6 +35,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read what robots read first"
+    ask: "Robots read `/robots.txt` before anything else. Fetch it from web-01."
     command: "curl http://web-01/robots.txt"
     match: '^curl\b.*robots\.txt'
     expect: 'Disallow: /draft'
@@ -43,6 +44,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be a robot without manners"
+    ask: "It asks robots to stay away from `/draft`. Fetch `/draft` anyway."
     command: "curl http://web-01/draft"
     match: '^curl\b.*web-01/draft'
     expect: 'not final'
@@ -51,6 +53,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Say the right thing"
+    ask: "Let the page itself say \"don't list me\": in `/etc/nginx/conf.d/site.conf`, add the header `X-Robots-Tag noindex` inside `location /draft`. Test and reload."
     command: "sudo sed -i 's#location /draft {#& add_header X-Robots-Tag noindex;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`noindex` means: \"Don't put me on the list.\" It comes with the page itself."
@@ -59,14 +62,16 @@ target_connections:
     after: 3
     kind: command
     label: "Check it"
+    ask: "Fetch `/draft` with its headers, and look for the new one."
     command: "curl -i http://web-01/draft"
     match: '^curl\b.*-\w*[iI].*web-01/draft'
     expect: 'X-Robots-Tag: noindex'
-    about: "There it is."
+    about: "There it is. Search engines read this header and leave the page out. Humans never see it."
   - from: web-01
     to: web-01
     kind: command
     label: "Now the surprising part"
+    ask: "A robot that may not visit the page can't read that header! Delete the `Disallow` line from `/var/www/shop/robots.txt`, and show the file."
     command: "sudo sed -i '/Disallow/d' /var/www/shop/robots.txt; cat /var/www/shop/robots.txt"
     match: '(sed|nano|vim?|tee)\b.*robots\.txt'
     expect: '^(?![\s\S]*Disallow)'
@@ -76,6 +81,7 @@ target_connections:
     after: 5
     kind: command
     label: "Be the polite robot"
+    ask: "Do what a polite robot does: first `/robots.txt`, then `/draft` with headers."
     command: "curl -s http://web-01/robots.txt; curl -i http://web-01/draft"
     match: '^curl\b.*robots\.txt.*web-01/draft'
     expect: 'noindex'

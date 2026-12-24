@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read it"
+    ask: "Read web-01's file, `/etc/nginx/conf.d/site.conf`, and find `server`, `listen` and `location`."
     command: "cat /etc/nginx/conf.d/site.conf"
     match: '^(cat|less)\b.*site\.conf'
     expect: 'location / \{'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See what it does"
+    ask: "Fetch `/` and then `/whatever`. Which box of the file answers each?"
     command: "curl http://web-01/; curl http://web-01/whatever"
     match: '^curl\b.*web-01'
     expect: 'Welcome\s+Welcome'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add a second address"
+    ask: "Add a box `location /tea` that returns 200 and `Tea`, in front of `location /`. (`&` in `sed` stands for what was found.) Show the file."
     command: "sudo sed -i 's#    location / {#    location /tea { return 200 \"Tea\\\\n\"; }\\n&#' /etc/nginx/conf.d/site.conf; cat /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     expect: 'location /tea'
@@ -59,6 +62,7 @@ target_connections:
     after: 3
     kind: command
     label: "Is it there already?"
+    ask: "Fetch `/tea`. Does nginx know about your change yet?"
     command: "curl http://web-01/tea"
     match: '^curl\b.*web-01/tea'
     expect: 'Welcome'
@@ -67,6 +71,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test, then load"
+    ask: "Test the settings, and reload `nginx` only if the test is fine."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'nginx\s+-t.*reload'
     about: "`-t` finds typos and tells you the line. `reload` changes over without anybody being thrown out."
@@ -75,15 +80,17 @@ target_connections:
     after: 5
     kind: command
     label: "Now"
+    ask: "Fetch `/tea` once more."
     command: "curl http://web-01/tea"
     match: '^curl\b.*web-01/tea'
     expect: '^Tea'
-    about: "Tea."
+    about: "Tea. The `location` that fits best wins, and the order in the file hardly matters."
   - from: web-01
     to: web-01
     after: 6
     kind: command
     label: "Where does it tell you things?"
+    ask: "nginx writes down every visit. Show the last line of `/var/log/nginx/access.log`."
     command: "tail -n 1 /var/log/nginx/access.log"
     match: 'access\.log'
     expect: 'GET /tea'

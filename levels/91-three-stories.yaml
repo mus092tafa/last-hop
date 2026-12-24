@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open the recording"
+    ask: "On web-01, read `/srv/capture.txt`."
     command: "cat /srv/capture.txt"
     match: '(cat|less|head)\b.*capture\.txt'
     expect: 'Flags'
@@ -47,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the greetings"
+    ask: "`[S]` marks the first packet of a conversation. Find all of them (`grep -F`, because brackets are special)."
     command: "grep -F '[S]' /srv/capture.txt"
     match: 'grep\b.*\[S\\?\].*capture'
     expect: '40003'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the first story"
+    ask: "The first story belongs to port 40001. Show its packets."
     command: "grep 40001 /srv/capture.txt"
     match: 'grep\b.*40001.*capture'
     expect: '200 OK'
@@ -63,6 +66,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the second"
+    ask: "The second story: port 40002. How does it end?"
     command: "grep 40002 /srv/capture.txt"
     match: 'grep\b.*40002.*capture'
     expect: '\[R\.\]'
@@ -71,6 +75,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the third"
+    ask: "And the third: 40003. Who's talking, and who isn't?"
     command: "grep 40003 /srv/capture.txt"
     match: 'grep\b.*40003.*capture'
     expect: 'seq 700[\s\S]*seq 700[\s\S]*seq 700'
@@ -79,6 +84,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Live through the first"
+    ask: "Live through the first story yourself: fetch the page of web-01."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01/?(\s|$)'
     expect: 'Hello from web-01'
@@ -88,6 +94,7 @@ target_connections:
     port: 5432
     kind: refused
     label: "Live through the second"
+    ask: "The second: knock on port 5432."
     command: "nc -zv -w 3 web-01 5432"
     about: "The slammed door. It's fast, and it's an answer."
   - from: laptop
@@ -95,5 +102,6 @@ target_connections:
     port: 8080
     kind: timeout
     label: "Live through the third"
+    ask: "The third: knock on port 8080."
     command: "nc -zv -w 3 web-01 8080"
     about: "Silence. A firewall threw your question away. From now on you know what happens behind these messages."

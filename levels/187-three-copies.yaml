@@ -52,6 +52,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Read the note"
+    ask: "Read the note, `/srv/README.locked`, on files-01."
     command: "cat /srv/README.locked"
     match: '(cat|less)\b.*README'
     expect: 'encrypted'
@@ -60,6 +61,7 @@ target_connections:
     to: files-01
     kind: command
     label: "When did it start?"
+    ask: "Read `/srv/disk.log`. When did the first file get locked?"
     command: "cat /srv/disk.log"
     match: '(cat|less|head|grep)\b.*disk\.log'
     expect: 'Thu 02:14'
@@ -68,6 +70,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Cut the connection to them"
+    ask: "Drop everything from 10.99.0.13."
     command: "sudo iptables -A INPUT -s 10.99.0.13 -j DROP"
     match: 'iptables\b.*INPUT.*10\.99\.0\.13.*(DROP|REJECT)'
     about: "First close the door, and then clean up. Otherwise they'll simply do it again."
@@ -75,6 +78,7 @@ target_connections:
     to: vault-01
     kind: command
     label: "Look into the vault"
+    ask: "The vault is a machine of its own, and usually switched off. Read `/srv/list.txt` on vault-01."
     command: "cat /srv/list.txt"
     match: '(cat|less)\b.*list\.txt'
     expect: 'Wed 23:00'
@@ -83,6 +87,7 @@ target_connections:
     to: vault-01
     kind: command
     label: "Restore the right evening"
+    ask: "Which evening was the last clean one? Fetch `/srv/wed.csv` from vault-01 as `/tmp/orders.csv`."
     command: "scp vault-01:/srv/wed.csv /tmp/orders.csv"
     match: '^scp\b.*vault-01:/srv/wed\.csv'
     about: "Wednesday: before they came. On Thursday they could already have changed things, or left something behind."
@@ -90,6 +95,7 @@ target_connections:
     to: vault-01
     kind: command
     label: "See what’s missing"
+    ask: "Fetch Thursday's copy as `/tmp/thu.csv`, and compare. What's missing?"
     command: "scp vault-01:/srv/thu.csv /tmp/thu.csv; diff /tmp/orders.csv /tmp/thu.csv"
     match: 'diff\b.*thu\.csv'
     expect: 'cherry'
@@ -98,6 +104,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Write down the rule"
+    ask: "Write the rule into `/tmp/rule.txt`: `3 copies`, 2 kinds of storage, 1 out of reach."
     command: "echo '3 copies, 2 kinds of storage, 1 out of reach' | tee /tmp/rule.txt"
     match: '(echo|tee|printf|nano|vim?)\b.*rule'
     expect: '1 out of reach'

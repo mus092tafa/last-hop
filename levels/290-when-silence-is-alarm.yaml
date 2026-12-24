@@ -24,6 +24,7 @@ target_connections:
     to: watch-01
     kind: command
     label: "Turn it round"
+    ask: "The backup says \"I'm alive\" after each success. In the local Redis, set `alive:backup` to `yes`, for 6 seconds only."
     command: "redis-cli set alive:backup yes ex 6"
     match: 'redis-cli\b.*set\s+alive:backup\s+\S+\s+ex\s+\d+'
     expect: 'OK'
@@ -32,6 +33,7 @@ target_connections:
     to: watch-01
     kind: command
     label: "Look: is it alive?"
+    ask: "Read it."
     command: "redis-cli get alive:backup"
     match: 'redis-cli\b.*get\s+alive:backup'
     expect: 'yes'
@@ -41,6 +43,7 @@ target_connections:
     after: 2
     kind: command
     label: "Now it doesn’t come any more"
+    ask: "Wait 7 seconds, and read it again."
     command: "sleep 7; redis-cli get alive:backup"
     match: 'redis-cli\b.*get\s+alive:backup'
     expect: '^\s*(\(nil\))?\s*$'
@@ -49,6 +52,7 @@ target_connections:
     to: watch-01
     kind: command
     label: "Ring the bell"
+    ask: "The sign has gone, so ring: put `backup-is-silent` into the list `alarms`."
     command: "redis-cli rpush alarms backup-is-silent"
     match: 'redis-cli\b.*[rl]push\s+alarms'
     expect: '1'
@@ -57,6 +61,7 @@ target_connections:
     to: watch-01
     kind: command
     label: "Report only real success"
+    ask: "The robot must only report when there really is a backup. Write into `/tmp/job.txt`: `test -s backup.sql && report alive`."
     command: "echo 'test -s backup.sql && report alive' | tee /tmp/job.txt"
     match: '(echo|printf|tee)\b.*alive'
     expect: 'alive'

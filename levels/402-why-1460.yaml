@@ -24,6 +24,7 @@ target_connections:
     to: laptop
     kind: command
     label: "How much fits into the cable?"
+    ask: "Show your network cards with `ip`, and look for `mtu`: the largest packet."
     command: "ip link"
     match: '^ip\b.*\b(l|link|a|addr)\b'
     expect: 'mtu 1500'
@@ -32,6 +33,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Take away the envelopes"
+    ask: "From 1500, take away 20 bytes for the IP envelope and 20 for TCP."
     command: "echo $((1500 - 20 - 20))"
     match: 'echo\b.*1500\s*-\s*20\s*-\s*20'
     expect: '^1460'
@@ -40,6 +42,7 @@ target_connections:
     to: laptop
     kind: command
     label: "A page of 100,000 bytes"
+    ask: "How many packets does a page of 100,000 bytes need? Divide by 1460, and round up (add 1459 first)."
     command: "echo $(((100000 + 1459) / 1460)) packets"
     match: 'echo\b.*100000.*1460'
     expect: '^69'
@@ -48,6 +51,7 @@ target_connections:
     to: laptop
     kind: command
     label: "And only one letter?"
+    ask: "One letter in a packet makes 41 bytes. How many percent of the letter is that?"
     command: "echo $((41 * 100 / 1)) percent"
     match: 'echo\b.*41\s*\*\s*100'
     expect: '^4100'
@@ -56,6 +60,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask for a page, and count"
+    ask: "Fetch web-01's page without the progress display, and count its bytes."
     command: "curl -s http://web-01/ | wc -c"
     match: '^curl\b.*web-01.*wc\s+-c'
     expect: '^\d+\s*$'

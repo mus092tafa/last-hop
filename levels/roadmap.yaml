@@ -4,23 +4,23 @@ stages:
   - id: foundations
     title: Foundations
     about: Addresses, ports and the programs that listen on them.
-    levels: [01-first-hops, 09-addresses, 153-private-streets, 210-how-computers-decide, 03-service-down, 24-udp, 154-your-own-door, 34-port-taken, 50-talking-to-itself, 245-false-door-plate, 39-neighbours, 101-address-please, 118-crowded-air, 104-the-porter, 162-envelopes, 141-bits-and-bytes, 184-sydney-is-far, 191-one-address-many-places, 249-calling-yourself, 185-coloured-doors, 202-uninvited-host, 203-router-out-of-doors, 193-tired-cable, 252-two-cables, 254-dead-line, 319-start-slowly, 352-sum-at-the-bottom, 376-hello-everybody, 402-why-1460, 401-two-roads-at-once, 399-who-asks-the-sun, 366-two-phone-books, 370-remembered-no, 367-which-way-the-tunnel, 368-ambulance-lane, 353-sixteen-fingers, 196-clogged-drain]
+    levels: [01-first-hops, 09-addresses, 153-private-streets, 210-how-computers-decide, 03-service-down, 24-udp, 446-call-me-back, 154-your-own-door, 34-port-taken, 50-talking-to-itself, 245-false-door-plate, 39-neighbours, 101-address-please, 445-nobody-gave-me-one, 118-crowded-air, 104-the-porter, 162-envelopes, 141-bits-and-bytes, 184-sydney-is-far, 191-one-address-many-places, 249-calling-yourself, 185-coloured-doors, 202-uninvited-host, 203-router-out-of-doors, 193-tired-cable, 252-two-cables, 254-dead-line, 319-start-slowly, 425-the-next-byte-please, 352-sum-at-the-bottom, 424-opening-the-envelope, 376-hello-everybody, 402-why-1460, 401-two-roads-at-once, 399-who-asks-the-sun, 366-two-phone-books, 370-remembered-no, 469-page-number, 367-which-way-the-tunnel, 368-ambulance-lane, 353-sixteen-fingers, 196-clogged-drain]
   - id: toolbox
     title: The toolbox
     about: The commands you'll use every day, one at a time. Worth doing early.
-    levels: [301-tool-needle, 302-tool-columns, 303-tool-ranking, 304-tool-replace, 305-tool-pipes, 309-tool-yes-or-no, 306-tool-curl, 307-tool-dig, 308-tool-doors, 310-tool-ssh, 337-tool-ip, 342-tool-nginx, 338-tool-iptables, 341-tool-redis, 340-tool-sql, 339-tool-openssl]
+    levels: [301-tool-needle, 302-tool-columns, 303-tool-ranking, 304-tool-replace, 305-tool-pipes, 450-tool-loops, 309-tool-yes-or-no, 423-five-stars, 306-tool-curl, 307-tool-dig, 308-tool-doors, 452-tool-tcpdump, 310-tool-ssh, 337-tool-ip, 453-tool-ping, 342-tool-nginx, 338-tool-iptables, 341-tool-redis, 340-tool-sql, 339-tool-openssl]
   - id: web
     title: Names and the web
     about: How a name becomes an address, and what a web server answers.
-    levels: [02-names, 10-http, 155-http-by-hand, 197-space-in-the-address, 198-creme-brulee, 226-please-dont-list-me, 246-swallowed-path, 247-which-rule-wins, 248-one-page-for-all, 271-robot-that-deleted, 280-just-the-cover, 274-two-keys-one-day, 250-new-name-new-clothes, 205-where-shall-i-ping, 17-hosts-file, 22-mail-records, 120-forged-letter, 28-http-login, 33-own-dns, 156-family-tree, 78-two-addresses, 46-moving-house, 165-yellow-pages, 182-forgotten-sign, 221-name-and-number, 195-return-to-sender, 96-old-answers]
+    levels: [02-names, 10-http, 155-http-by-hand, 197-space-in-the-address, 198-creme-brulee, 226-please-dont-list-me, 246-swallowed-path, 247-which-rule-wins, 248-one-page-for-all, 271-robot-that-deleted, 280-just-the-cover, 274-two-keys-one-day, 250-new-name-new-clothes, 205-where-shall-i-ping, 17-hosts-file, 22-mail-records, 460-heavier-by-mail, 120-forged-letter, 28-http-login, 33-own-dns, 156-family-tree, 78-two-addresses, 46-moving-house, 165-yellow-pages, 182-forgotten-sign, 221-name-and-number, 195-return-to-sender, 96-old-answers]
   - id: webcraft
     title: Web craft
     about: Cookies, caches, APIs, and nginx settings you repair yourself.
-    levels: [51-one-semicolon, 167-the-way-back, 52-remember-me, 53-nothing-new, 164-dont-hang-up, 192-are-we-there-yet, 199-slow-truck, 55-speaking-json, 144-in-your-language, 145-saying-goodbye, 173-letterbox, 174-call-you-back, 175-one-document, 214-valet-key, 215-borrowed-script, 89-pack-it-small, 59-one-more-shop, 56-going-in-circles, 54-whole-and-true, 147-picture-thief, 70-who-may-ask, 71-published-by-accident, 73-notes-to-the-browser, 75-uninvited-name, 105-staff-entrance]
+    levels: [51-one-semicolon, 167-the-way-back, 52-remember-me, 53-nothing-new, 164-dont-hang-up, 192-are-we-there-yet, 421-walkie-talkie, 199-slow-truck, 55-speaking-json, 144-in-your-language, 145-saying-goodbye, 173-letterbox, 174-call-you-back, 175-one-document, 214-valet-key, 215-borrowed-script, 89-pack-it-small, 59-one-more-shop, 56-going-in-circles, 54-whole-and-true, 147-picture-thief, 70-who-may-ask, 71-published-by-accident, 73-notes-to-the-browser, 75-uninvited-name, 105-staff-entrance]
   - id: security
     title: Access and protection
     about: Getting in safely, and keeping others out.
-    levels: [04-bastion, 11-firewall, 06-https, 23-port-scan, 42-first-match, 86-counting-knocks, 87-after-the-restart, 60-ssh-shortcuts, 259-through-the-keyhole, 61-change-the-locks, 90-one-job-key]
+    levels: [04-bastion, 11-firewall, 06-https, 23-port-scan, 42-first-match, 465-how-wide-is-this-door, 86-counting-knocks, 476-list-of-doors, 87-after-the-restart, 60-ssh-shortcuts, 454-four-hands, 259-through-the-keyhole, 61-change-the-locks, 455-key-nobody-returned, 417-never-seen-this-face, 443-gate-with-old-rules, 90-one-job-key]
   - id: attacks
     title: Think like an attacker
     about: Famous mistakes in websites. Break them, then repair them.
@@ -28,7 +28,7 @@ stages:
   - id: trust
     title: Trust
     about: Certificates and HTTPS, from the inside.
-    levels: [29-expired-certificate, 63-your-own-certificate, 64-always-https, 127-wrong-key, 126-two-passports, 128-the-star, 194-hotel-wifi, 218-disguise-not-lock, 348-stolen-passport, 209-secret-in-public, 213-recorded-today, 176-signed-not-sealed, 316-long-beats-odd, 317-key-for-one-door, 355-onion, 374-stopwatch-thief, 385-seal-on-the-mail, 386-whispered-question, 387-evil-twin, 389-half-a-secret, 320-sealed-phone-book, 129-be-the-authority, 181-who-may-sign, 219-sealed-envelope, 212-public-register, 186-six-digits, 130-show-your-badge, 98-retire-the-old-lock]
+    levels: [29-expired-certificate, 448-calendar-on-the-wall, 63-your-own-certificate, 466-never-mind-the-warning, 64-always-https, 127-wrong-key, 126-two-passports, 128-the-star, 194-hotel-wifi, 218-disguise-not-lock, 348-stolen-passport, 209-secret-in-public, 213-recorded-today, 176-signed-not-sealed, 316-long-beats-odd, 317-key-for-one-door, 355-onion, 374-stopwatch-thief, 385-seal-on-the-mail, 449-postcard-or-letter, 386-whispered-question, 387-evil-twin, 389-half-a-secret, 320-sealed-phone-book, 129-be-the-authority, 420-missing-middleman, 181-who-may-sign, 467-prove-that-you-live-here, 219-sealed-envelope, 212-public-register, 186-six-digits, 130-show-your-badge, 98-retire-the-old-lock, 480-alphabet-soup]
   - id: defence
     title: Defence in depth
     about: Tunnels, strict firewalls, and traffic that shouldn't be there.
@@ -36,11 +36,11 @@ stages:
   - id: networks
     title: Between networks
     about: Routers, return paths and shared addresses.
-    levels: [49-smaller-slices, 102-room-for-thirty, 12-routing, 134-short-life, 135-round-and-round, 38-one-address, 13-port-forwarding, 35-longest-prefix, 103-one-line-for-many, 18-default-route, 36-plan-b, 25-mtu, 20-dmz, 95-guests-welcome, 117-stolen-road]
+    levels: [49-smaller-slices, 102-room-for-thirty, 447-the-same-street-twice, 12-routing, 134-short-life, 457-postcards-from-the-road, 135-round-and-round, 38-one-address, 13-port-forwarding, 441-shipping-containers, 35-longest-prefix, 103-one-line-for-many, 426-longer-but-faster, 18-default-route, 36-plan-b, 25-mtu, 20-dmz, 95-guests-welcome, 117-stolen-road, 456-longer-visiting-card, 419-road-into-nothing]
   - id: data
     title: Data that must not get lost
     about: Caches, copies and backups, and what each of them is for.
-    levels: [79-best-before, 80-understudy, 81-copy-in-a-drawer, 113-waiting-line, 114-only-one, 133-all-or-nothing, 132-last-cake, 138-forty-questions, 170-telephone-book, 180-taxis-at-the-station, 171-only-one-alex, 172-moving-furniture, 178-locked-suitcase, 211-missing-number, 216-page-two, 139-postman-rings-twice, 159-all-at-midnight, 224-unreadable-letter, 157-which-drawer, 276-one-more-drawer, 251-one-cake-for-all, 277-where-is-my-comment, 278-diary-first, 351-account-book, 372-back-from-the-dead, 373-tree-of-fingerprints, 371-cancel-the-hotel, 391-who-knew-what, 392-ready-made-answer, 313-cake-that-isnt, 314-cancelled-before-ordered, 315-same-photo-again, 291-the-counter-is-full, 273-after-you, 275-forgetful-doorman, 158-two-captains]
+    levels: [79-best-before, 80-understudy, 81-copy-in-a-drawer, 444-sunday-monday-tuesday, 113-waiting-line, 114-only-one, 470-number-on-the-key, 133-all-or-nothing, 132-last-cake, 138-forty-questions, 170-telephone-book, 180-taxis-at-the-station, 171-only-one-alex, 458-same-birthday, 172-moving-furniture, 178-locked-suitcase, 211-missing-number, 216-page-two, 139-postman-rings-twice, 159-all-at-midnight, 224-unreadable-letter, 157-which-drawer, 276-one-more-drawer, 251-one-cake-for-all, 277-where-is-my-comment, 278-diary-first, 351-account-book, 372-back-from-the-dead, 373-tree-of-fingerprints, 371-cancel-the-hotel, 391-who-knew-what, 392-ready-made-answer, 313-cake-that-isnt, 314-cancelled-before-ordered, 315-same-photo-again, 291-the-counter-is-full, 273-after-you, 275-forgetful-doorman, 158-two-captains]
   - id: ipv6
     title: The bigger internet
     about: IPv6, the half of the network that people forget.
@@ -48,7 +48,7 @@ stages:
   - id: home
     title: Networks at home
     about: Wifi, printers, fridges and films. What you have learned, in your own living room.
-    levels: [432-off-and-on-again, 430-far-or-fast, 435-speed-test-lies, 431-robot-voice, 433-printer-calls-out, 429-quiet-please, 434-phone-on-the-train, 436-fridge-phones-home]
+    levels: [432-off-and-on-again, 430-far-or-fast, 435-speed-test-lies, 431-robot-voice, 433-printer-calls-out, 459-wake-up-call, 429-quiet-please, 464-who-made-you, 434-phone-on-the-train, 436-fridge-phones-home]
 
   - id: workshop
     title: The workshop
@@ -57,7 +57,7 @@ stages:
   - id: systems
     title: Behind the site
     about: Load balancers, caches and databases.
-    levels: [05-load-balancer, 07-data-layer, 16-access-log, 45-slow-page, 21-reverse-proxy, 106-a-friendly-sorry, 166-better-no-than-never, 222-where-the-time-goes, 223-impatient-boss, 107-second-job, 109-yesterdays-paper, 146-somebody-elses-page, 31-rolling-update, 41-spare-tyre, 69-back-soon, 40-canary, 124-two-shops, 97-lost-basket, 74-piece-by-piece, 57-whose-address, 58-green-light, 142-three-nines, 168-crying-wolf, 258-emergency-switch, 311-twice-is-no-harm, 312-thermostat, 359-test-or-real, 360-nine-and-ten, 357-how-much-may-be-lost, 358-price-of-a-gigabyte, 349-watertight, 375-send-some-home, 390-last-ten-percent, 437-dress-rehearsal, 438-break-it-yourself, 393-one-in-a-hundred, 398-bin-too-full, 369-ten-questions, 439-one-page-for-the-night, 440-explain-it-to-grandma, 350-without-the-stars, 318-queue-with-an-end, 290-when-silence-is-alarm, 272-the-fuse, 403-forbidden-kitchen, 404-not-found, 414-novel-on-the-envelope, 415-soup-in-the-letterbox, 416-page-900-of-300, 418-teapot, 422-minus-three-cakes, 428-say-what-you-saw, 451-not-in-this-country, 279-bucket-with-tokens, 183-odometer, 169-how-many-waiters, 217-shortest-queue, 88-night-watch, 32-smtp-by-hand]
+    levels: [05-load-balancer, 07-data-layer, 16-access-log, 45-slow-page, 21-reverse-proxy, 106-a-friendly-sorry, 166-better-no-than-never, 222-where-the-time-goes, 223-impatient-boss, 107-second-job, 109-yesterdays-paper, 146-somebody-elses-page, 31-rolling-update, 41-spare-tyre, 69-back-soon, 40-canary, 124-two-shops, 97-lost-basket, 74-piece-by-piece, 57-whose-address, 468-please-use-the-other-door, 58-green-light, 142-three-nines, 168-crying-wolf, 258-emergency-switch, 311-twice-is-no-harm, 312-thermostat, 359-test-or-real, 360-nine-and-ten, 357-how-much-may-be-lost, 358-price-of-a-gigabyte, 349-watertight, 375-send-some-home, 390-last-ten-percent, 437-dress-rehearsal, 438-break-it-yourself, 393-one-in-a-hundred, 398-bin-too-full, 369-ten-questions, 439-one-page-for-the-night, 440-explain-it-to-grandma, 350-without-the-stars, 318-queue-with-an-end, 290-when-silence-is-alarm, 463-goodbye-unanswered, 272-the-fuse, 403-forbidden-kitchen, 404-not-found, 414-novel-on-the-envelope, 415-soup-in-the-letterbox, 416-page-900-of-300, 418-teapot, 422-minus-three-cakes, 428-say-what-you-saw, 451-not-in-this-country, 279-bucket-with-tokens, 183-odometer, 169-how-many-waiters, 217-shortest-queue, 462-full-waiting-room, 88-night-watch, 32-smtp-by-hand]
   - id: detective
     title: Troubleshooting
     about: Several faults, no map of where they are. Use everything.
@@ -77,15 +77,19 @@ stages:
   - id: helpdesk3
     title: The help desk, third week
     about: Quiet faults. Nothing is on fire, and something is still wrong.
-    levels: [336-file-is-there, 333-moved-door, 334-useless-rule, 332-idle-helper, 335-forward-to-nowhere, 331-slow-every-second, 346-lost-letter, 377-new-porter, 378-everybody-looks-the-same, 396-wrong-shop-window, 397-one-zero-too-few, 409-slow-on-new-phones, 411-same-road-back, 413-too-heavy]
+    levels: [336-file-is-there, 333-moved-door, 334-useless-rule, 332-idle-helper, 335-forward-to-nowhere, 331-slow-every-second, 346-lost-letter, 377-new-porter, 378-everybody-looks-the-same, 396-wrong-shop-window, 397-one-zero-too-few, 409-slow-on-new-phones, 411-same-road-back, 413-too-heavy, 461-right-half-of-the-office]
+  - id: helpdesk4
+    title: The help desk, fourth week
+    about: Everybody has already looked, and everybody is sure that it's fine. Look once more.
+    levels: [472-empty-shelf, 478-page-that-downloads, 479-capital-letters, 474-order-became-a-question, 475-guard-knocks-differently, 473-star-that-answers-everything]
   - id: exams
     title: Exams
     about: A complaint, no explanations. Can you do it on your own?
-    levels: [327-exam-toolbox, 237-exam-names, 238-exam-web, 243-exam-traces, 239-exam-wall, 240-exam-roads, 241-exam-padlock, 242-exam-stores, 329-exam-ssh, 330-exam-packets, 381-exam-nginx, 382-exam-iptables, 408-exam-locksmith, 412-exam-defence, 380-exam-redis, 379-exam-sql, 328-exam-builder, 270-exam-six, 244-final-exam, 300-three-hundred]
+    levels: [327-exam-toolbox, 237-exam-names, 238-exam-web, 243-exam-traces, 239-exam-wall, 240-exam-roads, 241-exam-padlock, 242-exam-stores, 329-exam-ssh, 471-exam-many, 330-exam-packets, 381-exam-nginx, 382-exam-iptables, 408-exam-locksmith, 412-exam-defence, 380-exam-redis, 379-exam-sql, 328-exam-builder, 270-exam-six, 244-final-exam, 300-three-hundred]
   - id: masterpieces
     title: Masterpieces
     about: Long jobs across many machines. Finish these, and you can do this for a living.
-    levels: [362-master-move, 363-master-lockdown, 364-master-three-floors, 405-master-attack, 406-master-two-offices, 365-master-everything, 400-journey-of-a-click]
+    levels: [362-master-move, 363-master-lockdown, 364-master-three-floors, 405-master-attack, 406-master-two-offices, 365-master-everything, 400-journey-of-a-click, 500-the-last-hop]
 
 # Each level names the skills it trains. The CV rates a skill by the scores of those levels.
 skills:

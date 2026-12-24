@@ -80,6 +80,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Count by page"
+    ask: "Column 2 of `/srv/queries.log` is the page. Count the questions of each."
     command: "awk '{print $2}' /srv/queries.log | sort | uniq -c"
     match: 'queries\.log.*uniq\s+-c'
     expect: '41 /orders'
@@ -88,6 +89,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Read some of them"
+    ask: "Read the first 5 lines. What do they have in common?"
     command: "head -n 5 /srv/queries.log"
     match: '(head|less|cat)\b.*queries\.log'
     expect: 'id = 101'
@@ -96,6 +98,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Do the sum"
+    ask: "41 questions, and each one travels for 50 ms. How long is that?"
     command: "echo $((41 * 50)) ms"
     match: 'echo\b.*41\s*\*\s*50'
     expect: '2050'
@@ -104,6 +107,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Prepare three customers"
+    ask: "Run `/srv/shop.sql` on db-01: it creates three customers."
     command: "psql -h db-01 -U app -f /srv/shop.sql"
     match: '^psql\b.*shop\.sql'
     expect: 'INSERT 0 3'
@@ -112,6 +116,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Ask one by one"
+    ask: "Ask as the page does: the `name` of the customer with the `id` 101."
     command: "psql -h db-01 -U app -c \"SELECT name FROM customers WHERE id = 101\""
     match: '^psql\b.*id = 10\d'
     expect: '1 row'
@@ -120,6 +125,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Ask for all in one go"
+    ask: "Ask for all of them at once: `id` and `name`, from 101 to 140."
     command: "psql -h db-01 -U app -c \"SELECT id, name FROM customers WHERE id >= 101 AND id <= 140\""
     match: '^psql\b.*id >= 101 AND'
     expect: '3 rows'
@@ -128,6 +134,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Do the sum again"
+    ask: "Now it's 2 questions. How long do they take?"
     command: "echo $((2 * 50)) ms"
     match: 'echo\b.*2\s*\*\s*50'
     expect: '\b100\b'

@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The full spelling"
+    ask: "Fetch the page from the address in its longest form: eight groups of four digits, `fd00:0010:0000:…:0020`."
     command: "curl http://[fd00:0010:0000:0000:0000:0000:0000:0020]/"
     match: '^curl\b.*\[fd00:0010:0000:0000:0000:0000:0000:0020\]'
     expect: 'web-01'
@@ -47,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Rule one: drop the leading zeros"
+    ask: "Leave out the zeros at the *front* of each group."
     command: "curl http://[fd00:10:0:0:0:0:0:20]/"
     match: '^curl\b.*\[fd00:10:0:0:0:0:0:20\]'
     expect: 'web-01'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Rule two: one gap"
+    ask: "Replace the long row of zeros by `::`. That may happen only once."
     command: "curl http://[fd00:10::20]/"
     match: '^curl\b.*\[fd00:10::20\]'
     expect: 'web-01'
@@ -63,6 +66,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Break rule one"
+    ask: "Zeros at the *end* of a group count! Try `fd00:10::2`."
     command: "curl -m 3 http://[fd00:10::2]/"
     match: '^curl\b.*\[fd00:10::2\]'
     fails: true
@@ -71,6 +75,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count a visitor the naive way"
+    ask: "On web-01, count the lines in `/srv/visitors.txt` that begin with `fd00:10::10`."
     command: "grep -c '^fd00:10::10 ' /srv/visitors.txt"
     match: 'grep\b.*visitors\.txt'
     expect: '^1\s*$'
@@ -79,6 +84,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Count all its spellings"
+    ask: "The same visitor is in there with other spellings: `fd00:10:0:0:0:0:0:10` and `fd00:0010::0010`. Count them all together."
     command: "grep -c -e '^fd00:10::10 ' -e '^fd00:10:0:0:0:0:0:10 ' -e '^fd00:0010::0010 ' /srv/visitors.txt"
     match: 'grep\b.*visitors\.txt'
     expect: '^3\s*$'

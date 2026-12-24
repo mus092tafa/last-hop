@@ -26,6 +26,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Count to sixteen"
+    ask: "Print 9, 10, 15 and 16 in hexadecimal. `printf` has `%x` for that."
     command: "printf '%x %x %x %x\\n' 9 10 15 16"
     match: 'printf\b.*%x.*15'
     expect: '^9 a f 10'
@@ -34,6 +35,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "Translate one"
+    ask: "In the shell, `0x` in front means \"hexadecimal\". What is `0x14` as a normal number?"
     command: "echo $((0x14))"
     match: 'echo\b.*0x14'
     expect: '^20\b'
@@ -42,6 +44,7 @@ target_connections:
     to: desk-01
     kind: command
     label: "The largest with two places"
+    ask: "And the largest number with two hex digits, `ff`?"
     command: "echo $((0xff))"
     match: 'echo\b.*0xff'
     expect: '^255\b'
@@ -50,14 +53,16 @@ target_connections:
     to: desk-01
     kind: command
     label: "Read a hardware address"
+    ask: "`/srv/mac.txt` holds a hardware address. Cut out the parts 3 to 6, separated by `:`."
     command: "cut -d : -f 3-6 /srv/mac.txt"
     match: 'mac\.txt'
     expect: '0a:0a:00:14'
-    about: "`0a:0a:00:14`."
+    about: "`0a:0a:00:14`. Two hexadecimal digits are one byte, so four pairs are a whole IPv4 address."
   - from: desk-01
     to: desk-01
     kind: command
     label: "What’s hidden in it?"
+    ask: "Translate those four parts, `0a`, `0a`, `00`, `14`, and put dots between them. Do you know this address?"
     command: "echo $((0x0a)).$((0x0a)).$((0x00)).$((0x14))"
     match: 'echo\b.*0x0a.*0x14'
     expect: '^10\.10\.0\.20'

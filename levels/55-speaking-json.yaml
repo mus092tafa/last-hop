@@ -47,6 +47,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Read all orders"
+    ask: "Fetch `/orders` from api-01."
     command: "curl http://api-01/orders"
     match: '^curl\b.*api-01/orders'
     expect: '"item": "tea"'
@@ -55,6 +56,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Read one order"
+    ask: "Fetch only the order with the number 7, with its headers."
     command: "curl -i http://api-01/orders/7"
     match: '^curl\b.*api-01/orders/7'
     expect: 'application/json'
@@ -63,6 +65,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Ask for one that does not exist"
+    ask: "Ask for order 1000, and look at the status code."
     command: "curl -i http://api-01/orders/1000"
     match: '^curl\b.*api-01/orders/\d+'
     expect: '\b404\b'
@@ -71,6 +74,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Order something"
+    ask: "Send the text `{\"item\": \"honey\"}` to `/orders` with `-d`. Why does the API refuse?"
     command: "curl -i -d '{\"item\": \"honey\"}' http://api-01/orders"
     match: '^curl\b.*api-01/orders'
     expect: '\b415\b'
@@ -79,6 +83,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Say what you are sending"
+    ask: "Say in a header (`-H`) that it's `Content-Type: application/json`, and send it again."
     command: "curl -i -H 'Content-Type: application/json' -d '{\"item\": \"honey\"}' http://api-01/orders"
     match: '^curl\b.*api-01/orders'
     expect: '\b201\b'
@@ -87,6 +92,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Delete an old one"
+    ask: "Delete order 7: the same address, another method (`-X`)."
     command: "curl -i -X DELETE http://api-01/orders/7"
     match: '^curl\b.*DELETE'
     expect: '\b204\b'
@@ -95,6 +101,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Try the staff area"
+    ask: "Fetch `/admin/report`."
     command: "curl -i http://api-01/admin/report"
     match: '^curl\b.*api-01/admin'
     expect: '\b401\b'
@@ -103,6 +110,7 @@ target_connections:
     to: api-01
     kind: command
     label: "Show a token"
+    ask: "Your token is `moon-42`. Show it in the header `Authorization: Bearer …`."
     command: "curl -H 'Authorization: Bearer moon-42' http://api-01/admin/report"
     match: '^curl\b.*Bearer\s+moon-42'
     expect: 'orders_today'

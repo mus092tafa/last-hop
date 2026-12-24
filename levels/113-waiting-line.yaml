@@ -37,14 +37,16 @@ target_connections:
     to: queue-01
     kind: command
     label: "Hand in an order"
+    ask: "From app-01, put `order-1` into the queue `invoices` on queue-01: `lpush`."
     command: "redis-cli -h queue-01 lpush invoices order-1"
     match: '^redis-cli\b.*lpush\s+invoices'
-    expect: '\d'
+    expect: '^\s*(\(integer\)\s*)?\d+\s*$'
     about: "app-01 puts a note at the left end of the line, and tells the customer \"Thank you!\" at once."
   - from: app-01
     to: queue-01
     kind: command
     label: "Hand in two more"
+    ask: "Put `order-2` and `order-3` in as well, in one command."
     command: "redis-cli -h queue-01 lpush invoices order-2 order-3"
     match: '^redis-cli\b.*lpush\s+invoices\s+\S+\s+\S+'
     expect: '3'
@@ -53,6 +55,7 @@ target_connections:
     to: queue-01
     kind: command
     label: "Look how long the line is"
+    ask: "Ask how long the queue is: `llen`."
     command: "redis-cli -h queue-01 llen invoices"
     match: '^redis-cli\b.*llen\s+invoices'
     expect: '3'
@@ -61,6 +64,7 @@ target_connections:
     to: queue-01
     kind: command
     label: "Be the worker"
+    ask: "From worker-01, take the oldest one out at the other end: `rpop`."
     command: "redis-cli -h queue-01 rpop invoices"
     match: '^redis-cli\b.*rpop\s+invoices'
     expect: 'order-1'
@@ -70,6 +74,7 @@ target_connections:
     after: 4
     kind: command
     label: "Take the next one"
+    ask: "Take the next."
     command: "redis-cli -h queue-01 rpop invoices"
     match: '^redis-cli\b.*rpop\s+invoices'
     expect: 'order-2'
@@ -79,6 +84,7 @@ target_connections:
     after: 5
     kind: command
     label: "Orders come in while the worker sleeps"
+    ask: "From app-01, hand in `order-4`. Is the shop held up by a sleeping worker?"
     command: "redis-cli -h queue-01 lpush invoices order-4"
     match: '^redis-cli\b.*lpush\s+invoices'
     expect: '2'
@@ -88,6 +94,7 @@ target_connections:
     after: 6
     kind: command
     label: "Empty the line"
+    ask: "As the worker, take three more. What comes when the queue is empty?"
     command: "redis-cli -h queue-01 rpop invoices; redis-cli -h queue-01 rpop invoices; redis-cli -h queue-01 rpop invoices"
     match: '^redis-cli\b.*rpop\s+invoices'
     expect: 'nil'

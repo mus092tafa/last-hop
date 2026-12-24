@@ -1,0 +1,74 @@
+id: 452-tool-tcpdump
+title: "Tool: tcpdump"
+topic: "tcpdump: counting, filtering, looking inside"
+skills: [packets]
+proves: "Captures exactly the packets that matter"
+brief: >
+  tcpdump shows every packet that passes. That's its problem: *every* packet. The art is to ask for less.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+  - id: till-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.41 }
+    services:
+      - { name: sshd, port: 22 }
+    chatter: { to: web-01, path: /price, auth: "till:apple-cake" }
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Only a handful, only one port"
+    ask: "On web-01, capture 5 packets (`-c 5`) of port 80, with numbers instead of names (`-n`). It needs `sudo`."
+    command: "sudo tcpdump -n -c 5 port 80"
+    match: 'tcpdump\b.*-c\s*\d+.*port\s+80'
+    expect: 'IP 10\.10\.0\.'
+    about: "`IP from > to: Flags`. Never leave out `port`: you're here over SSH, and would mostly watch yourself watching."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Only one direction"
+    ask: "10.10.0.41 calls again and again. Capture 3 packets that come *from* there: `src host` and the address."
+    command: "sudo tcpdump -n -c 3 src host 10.10.0.41"
+    match: 'tcpdump\b.*src\s+(host\s+)?10\.10\.0\.41'
+    expect: 'IP 10\.10\.0\.41\.\d+ >'
+    about: "`src` is the sender, `dst` the receiver. Without either, `host` means both."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Put it into a file"
+    ask: "Capture 8 packets of port 80, write them into `/tmp/packets.txt`, and read the file."
+    command: "sudo tcpdump -n -c 8 port 80 > /tmp/packets.txt; cat /tmp/packets.txt"
+    match: 'tcpdump\b.*>\s*/tmp/packets\.txt'
+    expect: 'Flags'
+    about: "Capture once, search as often as you like. (For Wireshark, use `-w file.pcap`: that keeps the packets themselves.)"
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Who starts?"
+    ask: "In the file, find the packets that begin a connection: `[S]`. With `grep -F`, the brackets are just brackets."
+    command: "grep -F '[S]' /tmp/packets.txt"
+    match: 'grep\b.*packets\.txt'
+    expect: '10\.10\.0\.41\.\d+ > 10\.10\.0\.20\.80: Flags \[S\]'
+    about: "The till calls, port 80 is called. `[S]` first, `[S.]` is the answer, `[P.]` carries data, `[F.]` says goodbye, `[R]` slams the door."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look inside"
+    ask: "Capture 8 packets from 10.10.0.41 with their text (`-A`), and show only the line with `Authorization`."
+    command: "sudo tcpdump -n -A -c 8 src host 10.10.0.41 | grep Authorization"
+    match: 'tcpdump\b.*-A'
+    expect: 'Authorization: Basic'
+    about: "A password, written in base64, and that's not a lock. With HTTPS, you'd see nothing here. Only listen on networks that belong to you: elsewhere, it's a crime."

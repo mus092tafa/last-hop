@@ -53,6 +53,7 @@ target_connections:
     to: dns
     kind: command
     label: "Prove that the wiki’s name is wrong"
+    ask: "Ask DNS for `wiki.lab`. The wiki's real address is 10.10.0.20."
     command: "dig +short wiki.lab"
     match: '^(dig|nslookup|host|getent)\b.*\swiki\.lab'
     expect: '10\.10\.0\.21'
@@ -61,6 +62,7 @@ target_connections:
     to: dns
     kind: command
     label: "Prove that www leads nowhere"
+    ask: "Ask for `www.wiki.lab`, and read the whole answer."
     command: "dig www.wiki.lab"
     match: '^dig\b.*www\.wiki\.lab'
     expect: 'wikki'
@@ -69,6 +71,7 @@ target_connections:
     to: dns
     kind: command
     label: "Find out what’s wrong with the mail"
+    ask: "Ask which server takes the mail for `wiki.lab`."
     command: "dig +short MX wiki.lab"
     match: '^dig\b.*MX'
     expect: 'mial\.wiki\.lab'
@@ -77,6 +80,7 @@ target_connections:
     to: dns
     kind: command
     label: "Repair all three"
+    ask: "There's one mistake in each of three lines of `/etc/dnsmasq.conf`. Correct them, and restart `dnsmasq`."
     command: "sudo sed -i -e 's/wiki.lab,10.10.0.21/wiki.lab,10.10.0.20/' -e 's/www.wiki.lab,wikki.lab/www.wiki.lab,wiki.lab/' -e 's/mial.wiki/mail.wiki/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "One file. Don't forget that the server has to read it again."
@@ -85,6 +89,7 @@ target_connections:
     after: 4
     kind: command
     label: "Show that the wiki is back"
+    ask: "Open the wiki through its `www` name."
     command: "curl http://www.wiki.lab/"
     match: '^curl\b.*www\.wiki\.lab'
     expect: 'Hello from web-01'
@@ -94,6 +99,7 @@ target_connections:
     after: 4
     kind: command
     label: "Show that the mail finds its way"
+    ask: "Ask for the mail server once more, and then for the address of `mail.wiki.lab`."
     command: "dig +short MX wiki.lab; dig +short mail.wiki.lab"
     match: 'dig\b.*mail\.wiki\.lab|dig\b.*MX'
     expect: 'mail\.wiki\.lab'

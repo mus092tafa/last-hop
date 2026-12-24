@@ -40,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at a picture"
+    ask: "Fetch `/img/logo.txt` from web-01."
     command: "curl http://web-01/img/logo.txt"
     match: '^curl\b.*/img/logo'
     expect: 'nice logo'
@@ -48,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See what lies next to it"
+    ask: "On web-01, list `/var/www`. What lies next to the picture folder?"
     command: "ls /var/www"
     match: '^ls\b.*/var/www'
     expect: 'passwords\.txt'
@@ -56,14 +58,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask for it politely"
+    ask: "Try to fetch `/passwords.txt` directly."
     command: "curl http://web-01/passwords.txt"
     match: '^curl\b.*web-01/passwords'
     expect: '404'
-    about: "404. As it should be."
+    about: "404, as it should be. The folder isn't part of the website, or so it seems."
   - from: laptop
     to: web-01
     kind: command
     label: "Climb one floor up"
+    ask: "The settings say `/img` without a slash at the end. So try `/img../passwords.txt`."
     command: "curl http://web-01/img../passwords.txt"
     match: '^curl\b.*/img\.\./'
     expect: 'paper-boat'
@@ -72,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add the slash"
+    ask: "Write `location /img/` instead of `location /img` in `/etc/nginx/conf.d/site.conf`."
     command: "sudo sed -i 's#location /img {#location /img/ {#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "If one has a slash at the end, the other needs one too. Now `/img..` doesn't match this part at all."
@@ -80,6 +85,7 @@ target_connections:
     after: 5
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "`nginx -t` was happy before as well. It checks the grammar, not the meaning."
@@ -87,15 +93,17 @@ target_connections:
     to: web-01
     kind: command
     label: "Climb again"
+    ask: "Climb again."
     command: "curl http://web-01/img../passwords.txt"
     match: '^curl\b.*/img\.\./'
     expect: '404'
-    about: "404."
+    about: "404. One missing slash was the whole hole."
   - from: laptop
     to: web-01
     after: 6
     kind: command
     label: "Look at the picture again"
+    ask: "Is the logo still there?"
     command: "curl http://web-01/img/logo.txt"
     match: '^curl\b.*/img/logo'
     expect: 'nice logo'

@@ -49,14 +49,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the shop"
+    ask: "Visit `http://shop.lab/`."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: '<h1>Shop'
-    about: "Fine."
+    about: "The shop opens, so the name and the site fit together."
   - from: laptop
     to: web-01
     kind: command
     label: "Visit without a name"
+    ask: "Scanners don't know names, only numbers. Visit `http://10.10.0.20/`. Which site do you get?"
     command: "curl http://10.10.0.20/"
     match: '^curl\b.*//10\.10\.0\.20'
     expect: 'Staff tool'
@@ -65,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Invent a name"
+    ask: "Make up a name: send `Host: anything.lab` to 10.10.0.20."
     command: "curl -H 'Host: anything.lab' http://10.10.0.20/"
     match: '^curl\b.*Host:'
     expect: 'Staff tool'
@@ -73,6 +76,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Add a doorman"
+    ask: "Add one more server box to `/etc/nginx/conf.d/site.conf`: `listen 80 default_server`, `server_name _`, and it returns 404."
     command: "echo 'server { listen 80 default_server; server_name _; return 404; }' | sudo tee -a /etc/nginx/conf.d/site.conf"
     match: 'default_server.*site\.conf|(nano|vim?)\b.*site\.conf'
     about: "`default_server` gets everybody whose name isn't on the list. `_` is just a name that nobody can have."
@@ -81,13 +85,15 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "Now there's a site whose only job is to refuse unknown names."
   - from: laptop
     to: web-01
     kind: command
     label: "Visit without a name again"
+    ask: "Visit the bare number again."
     command: "curl http://10.10.0.20/"
     match: '^curl\b.*//10\.10\.0\.20'
     expect: '404'
@@ -97,14 +103,16 @@ target_connections:
     after: 5
     kind: command
     label: "Is the shop still open?"
+    ask: "Make sure `http://shop.lab/` still opens."
     command: "curl http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: '<h1>Shop'
-    about: "It is."
+    about: "It is. After every ban, check that the right people still get in."
   - from: laptop
     to: web-01
     kind: command
     label: "Guess the secret name"
+    ask: "The name leaked: `staff-7c1.lab`. Send it as `Host` to 10.10.0.20. Was a secret name ever a lock?"
     command: "curl -H 'Host: staff-7c1.lab' http://10.10.0.20/"
     match: '^curl\b.*Host:.*staff-7c1'
     expect: 'Staff tool'

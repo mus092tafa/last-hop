@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Orders come in"
+    ask: "Put three orders into the queue `orders` (`lpush`): first `###smeared###`, then `cake-1` and `cake-2`."
     command: "redis-cli -h cache-01 lpush orders '###smeared###' cake-1 cake-2"
     match: '^redis-cli\b.*lpush\s+orders.*smeared'
     expect: '3'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Take the next one"
+    ask: "Take the oldest one (`rpop`). Can you read it?"
     command: "redis-cli -h cache-01 rpop orders"
     match: '^redis-cli\b.*rpop\s+orders'
     expect: 'smeared'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Put it back, like the cook"
+    ask: "Do what the cook does: put it back at the same end (`rpush`), and take the next one. What do you get?"
     command: "redis-cli -h cache-01 rpush orders '###smeared###'; redis-cli -h cache-01 rpop orders"
     match: 'redis-cli\b.*rpush\s+orders'
     expect: 'smeared'
@@ -55,6 +58,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Put it aside instead"
+    ask: "Put it on a pile of its own, `orders:dead`, with a note how often you tried (`tried=3`)."
     command: "redis-cli -h cache-01 lpush orders:dead '###smeared###,tried=3'"
     match: '^redis-cli\b.*lpush\s+orders:dead'
     expect: '1'
@@ -64,6 +68,7 @@ target_connections:
     after: 4
     kind: command
     label: "Go on working"
+    ask: "Take the next two orders."
     command: "redis-cli -h cache-01 rpop orders; redis-cli -h cache-01 rpop orders"
     match: 'redis-cli\b.*rpop\s+orders'
     expect: 'cake-1[\s\S]*cake-2'
@@ -72,6 +77,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Look at the pile on the side"
+    ask: "How many letters lie on the pile `orders:dead`? Somebody should look at them."
     command: "redis-cli -h cache-01 llen orders:dead"
     match: '^redis-cli\b.*llen\s+orders:dead'
     expect: '1'

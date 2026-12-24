@@ -31,6 +31,7 @@ target_connections:
     to: web-01
     kind: command
     label: "A tiny rehearsal"
+    ask: "Fetch the page of web-01 three times in one command, and count how often `Hello` arrives."
     command: "curl -s http://web-01/ http://web-01/ http://web-01/ | grep -o Hello | wc -l"
     match: 'curl\b.*web-01'
     expect: '^3'
@@ -39,6 +40,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The result of the big one"
+    ask: "There was a bigger rehearsal on web-01. Read `/srv/test.txt`: visitors per second, and milliseconds."
     command: "cat /srv/test.txt"
     match: '^(cat|less)\b.*test\.txt'
     expect: '1600 2400'
@@ -47,6 +49,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Where does it bend?"
+    ask: "From which number of visitors on does an answer take longer than 50 ms? Print the first one."
     command: "awk '$2 > 50 {print $1}' /srv/test.txt | head -n 1"
     match: 'awk\b.*test\.txt'
     expect: '^800\s*$'
@@ -55,6 +58,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What’s expected on Saturday?"
+    ask: "Two million visits are expected in one hour. How many is that per second? Take twice that for the peak."
     command: "echo $((2000000 / 3600 * 2)) per second at the peak"
     match: 'echo\b.*2000000\s*/\s*3600'
     expect: '^1110'
@@ -63,6 +67,7 @@ target_connections:
     to: web-01
     kind: command
     label: "How many servers, then?"
+    ask: "One server manages 400 a second, and 1110 are coming. Divide, and round up."
     command: "echo $(((1110 + 399) / 400))"
     match: 'echo\b.*1110.*400'
     expect: '^3'

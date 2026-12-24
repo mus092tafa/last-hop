@@ -33,6 +33,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Does a small packet get through?"
+    ask: "Send one ping with 100 bytes (`-s`) to 10.20.0.30."
     command: "ping -c 1 -W 2 -s 100 10.20.0.30"
     match: '^ping\b.*-s\s*\d{1,3}\s.*10\.20\.0\.30'
     expect: '1 received'
@@ -41,6 +42,7 @@ target_connections:
     to: files-01
     kind: command
     label: "And a full-sized one?"
+    ask: "Now with 1472 bytes, and forbid cutting it up (`-M do`)."
     command: "ping -c 1 -W 2 -M do -s 1472 10.20.0.30"
     match: '^ping\b.*-M\s*do.*10\.20\.0\.30'
     expect: '(100% packet loss|too long|mtu)'
@@ -49,6 +51,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look for the narrow spot"
+    ask: "On gw-01, look at the network cards. Which one has a smaller `mtu`?"
     command: "ip link"
     match: '^ip\b.*\b(l|link|a|addr)\b'
     expect: 'mtu 1400'
@@ -57,6 +60,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Prove it"
+    ask: "Header lines take 28 bytes. Which size should just fit through 1400? Prove it with a ping."
     command: "ping -c 1 -W 2 -M do -s 1372 10.20.0.30"
     match: '^ping\b.*-M\s*do.*-s\s*13\d\d.*10\.20\.0\.30'
     expect: '1 received'
@@ -65,6 +69,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write the answer"
+    ask: "Write into `/tmp/ticket2.txt`: the report is fine, and which machine has `mtu 1400`."
     command: "echo 'report is fine, gw-01 backend side has mtu 1400' | tee /tmp/ticket2.txt"
     match: '(echo|printf|tee)\b.*(1400|mtu)'
     about: "\"Small works, big hangs\" nearly always means packet size. Login works, the short page works, and whatever fills whole packets gets stuck. Remember the *pattern*; it'll save you a day."

@@ -42,6 +42,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask for the wiki"
+    ask: "Look up `wiki.lab`. What's the status?"
     command: "dig wiki.lab"
     match: '^dig\b.*wiki\.lab'
     expect: 'NXDOMAIN'
@@ -50,6 +51,7 @@ target_connections:
     to: dns
     kind: command
     label: "Read the list of names"
+    ask: "On the DNS server, read `/etc/dnsmasq.conf`: the list of all names."
     command: "cat /etc/dnsmasq.conf"
     match: 'dnsmasq\.conf'
     expect: 'host-record=shop\.lab'
@@ -58,6 +60,7 @@ target_connections:
     to: dns
     kind: command
     label: "Add the wiki"
+    ask: "Add a line to that file: `host-record=wiki.lab,10.10.0.30`."
     command: "echo \"host-record=wiki.lab,10.10.0.30\" | sudo tee -a /etc/dnsmasq.conf"
     match: 'wiki\.lab,10\.10\.0\.30'
     about: "Add a line of the same kind. `-a` means append; without it, all other names would be gone."
@@ -66,6 +69,7 @@ target_connections:
     after: 3
     kind: command
     label: "Make it count"
+    ask: "`dnsmasq` only reads its file when it starts. Restart it."
     command: "sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "The program must read its file again."
@@ -73,6 +77,7 @@ target_connections:
     to: dns
     kind: command
     label: "Ask again"
+    ask: "Ask for `wiki.lab` again, short answer."
     command: "dig +short wiki.lab"
     match: '^dig\b.*wiki\.lab'
     expect: '10\.10\.0\.30'
@@ -81,6 +86,7 @@ target_connections:
     to: wiki-01
     kind: command
     label: "Open the wiki"
+    ask: "Open `http://wiki.lab/`."
     command: "curl http://wiki.lab/"
     match: '^curl\b.*wiki\.lab'
     expect: 'Hello from wiki-01'
@@ -89,6 +95,7 @@ target_connections:
     to: dns
     kind: command
     label: "Name things in advance"
+    ask: "One line can cover endless names: add `address=/apps.lab/10.10.0.20`."
     command: "echo \"address=/apps.lab/10.10.0.20\" | sudo tee -a /etc/dnsmasq.conf"
     match: 'address=/apps\.lab/10\.10\.0\.20'
     about: "This is a wildcard: *every* name that ends in apps.lab gets this address, also names nobody has thought of yet."
@@ -97,13 +104,15 @@ target_connections:
     after: 7
     kind: command
     label: "Make that count too"
+    ask: "Restart `dnsmasq` again."
     command: "sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
-    about: "Once more."
+    about: "Settings are read at the start. Whoever changes a file and forgets this step searches for a long time."
   - from: laptop
     to: web-01
     kind: command
     label: "Invent a name"
+    ask: "Make up any name that ends in `.apps.lab`, and fetch its page."
     command: "curl http://anything.apps.lab/"
     match: '^curl\b.*\.apps\.lab'
     expect: 'Hello from web-01'

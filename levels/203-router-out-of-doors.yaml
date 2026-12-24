@@ -34,6 +34,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look at the router"
+    ask: "Read the router's log, `/srv/nat.log`. What did it run out of?"
     command: "cat /srv/nat.log"
     match: '(cat|less|grep)\b.*nat\.log'
     expect: 'dropped=2950'
@@ -42,6 +43,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Where does this number come from?"
+    ask: "Every connection going out needs its own port. How many are there from 32768 to 60999?"
     command: "echo $((60999 - 32768 + 1))"
     match: 'echo\b.*60999\s*-\s*32768'
     expect: '^2823[12]\b'
@@ -50,6 +52,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "What does the program do?"
+    ask: "Read `/srv/app.txt`: what does the shop's program do after each payment?"
     command: "cat /srv/app.txt"
     match: '(cat|less|grep)\b.*app\.txt'
     expect: 'new_connection'
@@ -58,6 +61,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "How many doors does it need?"
+    ask: "480 payments a second, and each port rests for 60 seconds afterwards. How many ports would that need?"
     command: "echo $((480 * 60))"
     match: 'echo\b.*480\s*\*\s*60'
     expect: '^28800\b'
@@ -66,6 +70,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Way out 1: a second address"
+    ask: "Each outside address brings its own 28232 ports. How many doors do two addresses have?"
     command: "echo $((28232 * 2)) doors"
     match: 'echo\b.*28232\s*\*\s*2'
     expect: '^56464\b'
@@ -74,6 +79,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Way out 2: don’t hang up"
+    ask: "Better: change `each_payment=yes` to `each_payment=no` in `/srv/app.txt`. One open line carries 10 payments a second, so how many lines for 480?"
     command: "sudo sed -i 's/each_payment=yes/each_payment=no/' /srv/app.txt; echo $((480 / 10)) connections"
     match: '(sed|nano|vim?)\b.*app\.txt'
     expect: '^48\b'

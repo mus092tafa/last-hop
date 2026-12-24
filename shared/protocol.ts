@@ -103,7 +103,12 @@ export interface TargetConnection {
   label: string;
   /** A command that does it, typed on `from`. The tasks panel can explain each part of it. */
   command?: string;
-  /** What the task is about and what to watch for (tutor markdown: `code`, *italic*). */
+  /** What to do, in enough detail to work out the command. Must not give away the command or its result. */
+  ask?: string;
+  /**
+   * What the result means (tutor markdown: `code`, *italic*). Shown once the task is done or its command was shown;
+   * without `ask` it is shown from the start.
+   */
   about?: string;
 }
 

@@ -43,6 +43,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Open the front page"
+    ask: "Fetch the page of front-01."
     command: "curl http://front-01/"
     match: '^curl\b.*front-01/?(\s|$)'
     expect: 'Hello from front-01'
@@ -51,6 +52,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask for the API"
+    ask: "Fetch `/api/` with headers."
     command: "curl -i http://front-01/api/"
     match: '^curl\b.*front-01/api'
     expect: '\b502\b'
@@ -59,6 +61,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Read the error log"
+    ask: "front-01 knows more than it tells visitors. Read the last 3 lines of `/var/log/nginx/error.log`."
     command: "tail -n 3 /var/log/nginx/error.log"
     match: 'error\.log'
     expect: 'refused.*upstream'
@@ -68,6 +71,7 @@ target_connections:
     port: 3000
     kind: refused
     label: "Test it from here"
+    ask: "From front-01, knock on port 3000 of api-01."
     command: "nc -zv api-01 3000"
     about: "Go where the proxy goes: from front-01 to api-01, port 3000. You know what refused means."
   - from: api-01
@@ -75,6 +79,7 @@ target_connections:
     port: 3000
     kind: service
     label: "Start the API"
+    ask: "\"Refused\" means that nobody's listening. Start `nginx` on api-01."
     command: "sudo systemctl start nginx"
     go: ["ssh front-01","ssh api-01"]
     about: "api-01 can only be reached through front-01."
@@ -82,6 +87,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask again"
+    ask: "Fetch `/api/` again."
     command: "curl http://front-01/api/"
     match: '^curl\b.*front-01/api'
     expect: 'Hello from api-01'
@@ -90,6 +96,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Now the images"
+    ask: "Now `/images/`, with headers. It takes longer, and the code is a different one."
     command: "curl -i http://front-01/images/"
     match: '^curl\b.*front-01/images'
     expect: '\b504\b'
@@ -98,6 +105,7 @@ target_connections:
     to: img-01
     kind: command
     label: "Remove the silence"
+    ask: "Silence means a firewall. On img-01, delete the rule that drops TCP port 3000."
     command: "sudo iptables -D INPUT -p tcp --dport 3000 -j DROP"
     match: 'iptables\s+-(D\s+INPUT|F)\b'
     go: ["ssh front-01","ssh img-01"]
@@ -106,6 +114,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Load the images"
+    ask: "Fetch `/images/` again."
     command: "curl http://front-01/images/"
     match: '^curl\b.*front-01/images'
     expect: 'Hello from img-01'
@@ -114,6 +123,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Sum up the incident"
+    ask: "On front-01, count the status codes (column 9) in `/var/log/nginx/access.log`."
     command: "awk '{print $9}' /var/log/nginx/access.log | sort | uniq -c"
     match: 'uniq\s+-c'
     expect: '\d+ 50[24]'

@@ -29,6 +29,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What does the main server know?"
+    ask: "Read the last line of the main server's diary, `/srv/main.txt`."
     command: "tail -n 1 /srv/main.txt"
     match: 'main\.txt'
     expect: 'pos=1042'
@@ -37,6 +38,7 @@ target_connections:
     to: app-01
     kind: command
     label: "And the copy?"
+    ask: "And the last line of the copy, `/srv/copy.txt`."
     command: "tail -n 1 /srv/copy.txt"
     match: 'copy\.txt'
     expect: 'pos=1040'
@@ -45,6 +47,7 @@ target_connections:
     to: app-01
     kind: command
     label: "How far behind is it?"
+    ask: "The main server is at entry 1042, and the copy at 1040. How far apart?"
     command: "echo $((1042 - 1040)) entries"
     match: 'echo\b.*1042\s*-\s*1040'
     expect: '^2\b'
@@ -53,6 +56,7 @@ target_connections:
     to: app-01
     kind: command
     label: "A rule for Alex"
+    ask: "Write a rule into `/tmp/rule.txt`: after your own change, `read from main` for 10 seconds."
     command: "echo 'read from main for 10 seconds after your own change' | tee /tmp/rule.txt"
     match: '(echo|printf|tee)\b.*main'
     expect: 'main'
@@ -61,6 +65,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The more exact way"
+    ask: "More exactly: give Alex a note with the entry they've seen. Write `cookie: seen=1042` into `/tmp/cookie.txt`."
     command: "echo 'cookie: seen=1042' | tee /tmp/cookie.txt"
     match: '(echo|printf|tee)\b.*1042'
     expect: '1042'
@@ -70,6 +75,7 @@ target_connections:
     after: 5
     kind: command
     label: "Which copy may answer?"
+    ask: "Who has got as far as `pos=1042`? Count it in both files."
     command: "grep -c 'pos=1042' /srv/main.txt; grep -c 'pos=1042' /srv/copy.txt"
     match: 'grep\b.*1042.*copy\.txt'
     expect: '^1\s+0\s*$'

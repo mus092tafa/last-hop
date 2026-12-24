@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Fill the bucket"
+    ask: "Alex's bucket holds 20 tokens. Set `bucket:alex` to 20 on cache-01."
     command: "redis-cli -h cache-01 set bucket:alex 20"
     match: 'redis-cli\b.*set\s+bucket:alex\s+20'
     expect: 'OK'
@@ -39,6 +40,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The page takes 14 at once"
+    ask: "Opening the page takes 14. How many are left?"
     command: "echo $((20 - 14)) left"
     match: 'echo\b.*20\s*-\s*14'
     expect: '^6\b'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Write it down"
+    ask: "Store the new number."
     command: "redis-cli -h cache-01 set bucket:alex 6"
     match: 'redis-cli\b.*set\s+bucket:alex\s+6\b'
     expect: 'OK'
@@ -55,6 +58,7 @@ target_connections:
     to: app-01
     kind: command
     label: "One second later"
+    ask: "Each second, 10 new ones drop in. How many are there after one second, and after two? (More than 20 won't fit.)"
     command: "echo $((6 + 10)) then $((6 + 10 + 10))"
     match: 'echo\b.*6\s*\+\s*10'
     expect: '^16\b'
@@ -63,6 +67,7 @@ target_connections:
     to: app-01
     kind: command
     label: "And somebody greedy?"
+    ask: "Somebody wants 30 at once, from a full bucket. Work it out."
     command: "echo $((20 - 30)) means no"
     match: 'echo\b.*20\s*-\s*30'
     expect: '^-10\b'

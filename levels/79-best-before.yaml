@@ -31,6 +31,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Store the price"
+    ask: "From app-01, store the price of tea in Redis on cache-01: `price:tea` is 4."
     command: "redis-cli -h cache-01 set price:tea 4"
     match: '^redis-cli\b.*set\s+price:tea'
     expect: 'OK'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Ask how long it will stay"
+    ask: "Ask how long this entry lives: `ttl`."
     command: "redis-cli -h cache-01 ttl price:tea"
     match: '^redis-cli\b.*ttl\s+price:tea'
     expect: '-1'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Store it with a date"
+    ask: "Store it again, but only for 60 seconds (`ex`)."
     command: "redis-cli -h cache-01 set price:tea 4 ex 60"
     match: '^redis-cli\b.*set\s+price:tea.*ex\s+\d+'
     expect: 'OK'
@@ -56,6 +59,7 @@ target_connections:
     after: 3
     kind: command
     label: "Watch the clock"
+    ask: "Ask for the `ttl` again."
     command: "redis-cli -h cache-01 ttl price:tea"
     match: '^redis-cli\b.*ttl\s+price:tea'
     expect: '(^|\s)[1-9]\d*\s*$'
@@ -65,6 +69,7 @@ target_connections:
     after: 3
     kind: command
     label: "Let it run out"
+    ask: "Shorten its life to 3 seconds (`expire`), wait 4, and read it."
     command: "redis-cli -h cache-01 expire price:tea 3; sleep 4; redis-cli -h cache-01 get price:tea"
     match: 'get\s+price:tea'
     expect: 'nil'
@@ -74,6 +79,7 @@ target_connections:
     after: 5
     kind: command
     label: "Store the new price"
+    ask: "The tea costs 5 now. Store that, again for 60 seconds."
     command: "redis-cli -h cache-01 set price:tea 5 ex 60"
     match: '^redis-cli\b.*set\s+price:tea.*ex\s+\d+'
     expect: 'OK'
@@ -82,6 +88,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Or throw it away yourself"
+    ask: "When you change a price, don't wait for the clock: delete `price:tea`."
     command: "redis-cli -h cache-01 del price:tea"
     match: '^redis-cli\b.*del\s+price:tea'
     expect: '1'

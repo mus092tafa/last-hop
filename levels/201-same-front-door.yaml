@@ -41,6 +41,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look at the attack"
+    ask: "Count the lines with `failed` in `/srv/logins.log` on web-01."
     command: "grep -c failed /srv/logins.log"
     match: 'grep\b.*failed.*logins\.log'
     expect: '^5\s*$|failed'
@@ -49,6 +50,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Block the address"
+    ask: "Drop TCP port 80 from 10.10.0.99."
     command: "sudo iptables -A INPUT -s 10.10.0.99 -p tcp --dport 80 -j DROP"
     match: 'iptables\b.*INPUT.*10\.10\.0\.99.*(DROP|REJECT)'
     about: "Quick, and it feels good."
@@ -57,6 +59,7 @@ target_connections:
     after: 2
     kind: command
     label: "Be an ordinary customer"
+    ask: "You're a customer on the same mobile network: from mobile-01, visit `http://10.10.0.20/`."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     fails: true
@@ -65,6 +68,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who else lives there?"
+    ask: "Look for successful logins (`ok`) in the same log. Where do they come from?"
     command: "grep ok /srv/logins.log"
     match: 'grep\b.*ok.*logins\.log'
     expect: 'alex[\s\S]*lee'
@@ -73,6 +77,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Take the rule back"
+    ask: "Delete your rule again."
     command: "sudo iptables -D INPUT -s 10.10.0.99 -p tcp --dport 80 -j DROP"
     match: 'iptables\b.*-D\s+INPUT|iptables\s+-F'
     about: "An address isn't a person."
@@ -80,6 +85,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What did the attacker really have in common?"
+    ask: "Look at the failures once more: column 2 is the name they tried. Count."
     command: "grep failed /srv/logins.log | cut -d ' ' -f 2 | sort | uniq -c"
     match: 'logins\.log.*uniq\s+-c'
     expect: '5 user=admin'
@@ -89,6 +95,7 @@ target_connections:
     after: 5
     kind: command
     label: "Be the customer again"
+    ask: "Visit from mobile-01 again."
     command: "curl -m 3 http://10.10.0.20/"
     match: '^curl\b.*10\.10\.0\.20'
     expect: 'Hello from web-01'

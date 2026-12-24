@@ -37,6 +37,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Read the morning map"
+    ask: "Read `/srv/morning.txt` on gw-01: network, and the way to its owner."
     command: "cat /srv/morning.txt"
     match: '(cat|less|head|grep)\b.*morning\.txt'
     expect: '10\.90\.0\.0/22 65010,65020'
@@ -45,6 +46,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "What changed at noon?"
+    ask: "Compare it with `/srv/noon.txt`."
     command: "diff /srv/morning.txt /srv/noon.txt"
     match: 'diff\b.*noon\.txt|diff\b.*morning\.txt'
     expect: '10\.90\.1\.0/24 65010,65066'
@@ -53,6 +55,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Is that a part of ours?"
+    ask: "Our network is `10.90.0.0/22`. Ask `ipcalc` from where to where it goes. Is the new line a part of it?"
     command: "ipcalc 10.90.0.0/22"
     match: '^ipcalc\b.*10\.90\.0\.0/22'
     expect: 'HostMax:\s+10\.90\.3\.254'
@@ -61,6 +64,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Why does the thief win?"
+    ask: "Look at the new one, `10.90.1.0/24`. Routers always follow the *smaller*, more exact network."
     command: "ipcalc 10.90.1.0/24"
     match: '^ipcalc\b.*10\.90\.1\.0/24'
     expect: 'Hosts/Net:\s+254'
@@ -69,6 +73,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Ask who really owns it"
+    ask: "There's a register of owners: look for `10.90` in `/srv/owners.txt`."
     command: "grep 10.90 /srv/owners.txt"
     match: 'grep\b.*10\.90.*owners\.txt'
     expect: '65020 up-to-/22'
@@ -77,6 +82,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Look for the thief there"
+    ask: "The new line comes from network number 65066. Is it in the register? If not, say `not an owner`."
     command: "grep 65066 /srv/owners.txt || echo not an owner"
     match: 'grep\b.*65066.*owners\.txt'
     expect: 'not an owner|^\s*$'
@@ -85,6 +91,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Throw the line away"
+    ask: "Delete the line with 65066 from `/srv/noon.txt`, compare with the morning, and say `clean` if they're the same."
     command: "sudo sed -i '/65066/d' /srv/noon.txt; diff /srv/morning.txt /srv/noon.txt && echo clean"
     match: '(sed|nano|vim?)\b.*noon\.txt'
     expect: 'clean'

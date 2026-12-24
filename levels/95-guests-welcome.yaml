@@ -48,6 +48,7 @@ target_connections:
     to: news-01
     kind: command
     label: "Be a guest"
+    ask: "You're a guest: from guest-01, fetch the news at 10.30.0.80."
     command: "curl -m 3 http://10.30.0.80/"
     match: '^curl\b.*10\.30\.0\.80'
     expect: 'Hello from news-01'
@@ -57,6 +58,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Be a curious guest"
+    ask: "As a guest, try something in the office: `http://10.10.0.30/`."
     command: "curl -m 3 http://10.10.0.30/"
     match: '^curl\b.*10\.10\.0\.30'
     expect: 'Hello from files-01'
@@ -66,6 +68,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Let answers through"
+    ask: "On gw-01, let packets of existing connections pass (`FORWARD`, `ESTABLISHED,RELATED`)."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
     match: 'iptables\b.*FORWARD.*ESTABLISHED.*ACCEPT'
     about: "First rule, as always on a router: whatever belongs to an allowed conversation may pass."
@@ -73,6 +76,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Keep guests out of the office"
+    ask: "Drop everything that goes from the guests, 10.20.0.0/24, to the office, 10.10.0.0/24."
     command: "sudo iptables -A FORWARD -s 10.20.0.0/24 -d 10.10.0.0/24 -j DROP"
     match: 'iptables\b.*FORWARD.*10\.20\.0\.0/24.*10\.10\.0\.0/24.*(DROP|REJECT)'
     about: "From the guests to the office: nothing. The other direction stays open, and the first rule lets the answers back."
@@ -81,16 +85,18 @@ target_connections:
     after: 4
     kind: command
     label: "Be curious again"
+    ask: "Try the office again from guest-01."
     command: "curl -m 3 http://10.10.0.30/"
     match: '^curl\b.*10\.10\.0\.30'
     fails: true
     go: ["ssh gw-01","ssh guest-01"]
-    about: "Silence."
+    about: "Silence. Guests can't get to the office any more, whatever they try."
   - from: guest-01
     to: news-01
     after: 4
     kind: command
     label: "Read the news"
+    ask: "Are the news still there?"
     command: "curl -m 3 http://10.30.0.80/"
     match: '^curl\b.*10\.30\.0\.80'
     expect: 'Hello from news-01'
@@ -100,6 +106,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Try the router itself"
+    ask: "And the router itself? From guest-01, knock on port 22 of 10.20.0.20."
     command: "nc -zv -w 3 10.20.0.20 22"
     match: '^nc\b.*10\.20\.0\.20\s+22'
     expect: 'succeeded'
@@ -109,6 +116,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Close the router for guests"
+    ask: "That's traffic *to* the router, so it's the chain `INPUT`: drop *new* connections from the guests to TCP port 22."
     command: "sudo iptables -A INPUT -s 10.20.0.0/24 -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP"
     match: 'iptables\b.*INPUT.*10\.20\.0\.0/24.*(DROP|REJECT)'
     about: "Only new connections, so that a session you have open right now survives."
@@ -117,6 +125,7 @@ target_connections:
     after: 4
     kind: command
     label: "Try it from the office"
+    ask: "Can the office still help guests? From your laptop, knock on port 22 of 10.20.0.50."
     command: "nc -zv -w 3 10.20.0.50 22"
     match: '^nc\b.*10\.20\.0\.50'
     expect: 'succeeded'

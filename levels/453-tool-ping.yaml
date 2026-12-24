@@ -1,0 +1,85 @@
+id: 453-tool-ping
+title: "Tool: ping, properly"
+topic: "ping: count, size, life span, summary"
+skills: [packets, routing]
+proves: "Uses the options of ping to measure size limits and distances"
+brief: >
+  Everybody knows `ping`. Hardly anybody knows that it can weigh, measure and look around corners.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+  - { id: backend, name: backend, subnet: 10.20.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 }, routes: { 10.20.0.0/24: 10.10.0.20 } }
+  - id: gw-01
+    kind: router
+    user: dev
+    networks: { office: 10.10.0.20, backend: 10.20.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: store-01
+    kind: server
+    user: dev
+    networks: { backend: 10.20.0.31 }
+    services:
+      - { name: sshd, port: 22 }
+    routes: { default: 10.20.0.20 }
+
+target_connections:
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Not for ever"
+    ask: "Ping 10.10.0.20 exactly twice (`-c`)."
+    command: "ping -c 2 10.10.0.20"
+    match: '^ping\b.*-c\s*2.*10\.10\.0\.20'
+    expect: ' 0% packet loss'
+    about: "Without `-c`, it goes on until you press Ctrl+C."
+  - from: laptop
+    to: gw-01
+    kind: command
+    label: "Only the result, please"
+    ask: "Ping it 3 times, and show only the last two lines."
+    command: "ping -c 3 10.10.0.20 | tail -n 2"
+    match: '^ping\b.*tail'
+    expect: 'packet loss'
+    about: "How many got lost, and (on real machines) the fastest, the average and the slowest. The *difference* between them says more than the average."
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "How far away is it?"
+    ask: "Ping 10.20.0.31 once, and look at the `ttl`."
+    command: "ping -c 1 10.20.0.31"
+    match: '^ping\b.*10\.20\.0\.31'
+    expect: 'ttl=63'
+    about: "63. It started with 64 on the other side, and every router takes one. So there's one router between you."
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "Who’s in between?"
+    ask: "Give your packet a life of only one router (`-t 1`)."
+    command: "ping -c 1 -t 1 10.20.0.31"
+    match: '^ping\b.*-t\s*1\b'
+    expect: '10\.10\.0\.20.*[Tt]ime to live exceeded'
+    fails: true
+    about: "`Time to live exceeded`, says 10.10.0.20. That's the one in between. traceroute is nothing but this, again and again."
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "The biggest that fits"
+    ask: "Send 1472 bytes (`-s`), and forbid cutting it up (`-M do`)."
+    command: "ping -c 1 -M do -s 1472 10.20.0.31"
+    match: '^ping\b.*-s\s*1472'
+    expect: ' 0% packet loss'
+    about: "It fits: 1472, plus 8 for ICMP, plus 20 for IP, is 1500."
+  - from: laptop
+    to: store-01
+    kind: command
+    label: "One byte more"
+    ask: "And now 1473."
+    command: "ping -c 1 -M do -s 1473 10.20.0.31"
+    match: '^ping\b.*-s\s*1473'
+    expect: 'mtu ?= ?1500'
+    fails: true
+    about: "`message too long, mtu=1500`. One byte decides. That's how you find narrow spots in a VPN: try, halve, try again."

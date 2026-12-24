@@ -30,6 +30,7 @@ target_connections:
     to: dns-01
     kind: command
     label: "The owner makes a key"
+    ask: "On dns-01, make a private key `/tmp/zone.key` and its public half `/tmp/zone.pub`. List `/tmp`."
     command: "openssl genpkey -algorithm RSA -out /tmp/zone.key; openssl pkey -in /tmp/zone.key -pubout -out /tmp/zone.pub; ls /tmp"
     match: 'openssl\b.*genpkey.*zone\.key'
     expect: 'zone\.key[\s\S]*zone\.pub'
@@ -38,6 +39,7 @@ target_connections:
     to: dns-01
     kind: command
     label: "Seal the address"
+    ask: "Sign the answer, `/srv/answer.txt`, into `/tmp/answer.sig`."
     command: "openssl dgst -sha256 -sign /tmp/zone.key -out /tmp/answer.sig /srv/answer.txt; ls /tmp"
     match: 'openssl\s+dgst.*-sign.*answer\.txt'
     expect: 'answer\.sig'
@@ -47,15 +49,17 @@ target_connections:
     after: 2
     kind: command
     label: "Check a real answer"
+    ask: "Check the answer with the public key and the signature."
     command: "openssl dgst -sha256 -verify /tmp/zone.pub -signature /tmp/answer.sig /srv/answer.txt"
     match: 'openssl\s+dgst.*-verify.*/srv/answer\.txt'
     expect: 'Verified OK'
-    about: "`Verified OK`."
+    about: "`Verified OK`. DNSSEC does this for every answer, without you noticing."
   - from: dns-01
     to: dns-01
     after: 2
     kind: command
     label: "Somebody changes the address"
+    ask: "Make a false answer, `/tmp/false.txt`, with 10.99.0.66 in place of 10.10.0.20. Check it with the same signature."
     command: "sed 's/10.10.0.20/10.99.0.66/' /srv/answer.txt > /tmp/false.txt; openssl dgst -sha256 -verify /tmp/zone.pub -signature /tmp/answer.sig /tmp/false.txt"
     match: '10\.99\.0\.66.*-verify'
     expect: 'verification fail'
@@ -65,6 +69,7 @@ target_connections:
     to: dns-01
     kind: command
     label: "But who vouches for the key?"
+    ask: "Anybody can make a key. Read `/srv/chain.txt`: who confirms ours?"
     command: "cat /srv/chain.txt"
     match: 'chain\.txt'
     expect: 'root signs'
@@ -73,6 +78,7 @@ target_connections:
     to: dns-01
     kind: command
     label: "What it doesn’t do"
+    ask: "Write its limits into `/tmp/limits.txt`: `not secret`, and no protection against a false shop."
     command: "echo 'not secret, and no protection against a false shop' | tee /tmp/limits.txt"
     match: '(echo|printf|tee)\b.*not secret'
     expect: 'not secret'

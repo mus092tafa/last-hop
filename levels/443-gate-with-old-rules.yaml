@@ -1,0 +1,85 @@
+id: 443-gate-with-old-rules
+title: "The gatehouse rules"
+topic: "sshd_config: root, passwords, the first line wins"
+skills: [ssh, troubleshooting]
+proves: "Reads and hardens the settings of an SSH server"
+brief: >
+  "We switched off passwords for SSH ages ago." It even says so in the file. And yet somebody logs in with a password. Read the rules of the gatehouse as the guard reads them: from the top.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: gate-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/sshd_config: |
+        Port 22
+        PermitRootLogin yes
+        #PermitEmptyPasswords no
+        PasswordAuthentication yes
+        MaxAuthTries 100
+        X11Forwarding yes
+        # hardened in 2021:
+        PasswordAuthentication no
+
+target_connections:
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "Read the rules"
+    ask: "On gate-01, read `/srv/sshd_config`, a copy of the server's settings."
+    command: "cat /srv/sshd_config"
+    match: 'sshd_config'
+    expect: 'PermitRootLogin'
+    about: "One rule per line. Lines with a `#` are notes, and mean nothing."
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "What about passwords?"
+    ask: "Show all lines that start with `PasswordAuthentication`, with their numbers (`-n`)."
+    command: "grep -n '^PasswordAuthentication' /srv/sshd_config"
+    match: 'sshd_config'
+    expect: '4:PasswordAuthentication yes'
+    about: "Two answers: `yes` in line 4, `no` in line 8. In `sshd_config`, the *first* one wins. So the one from 2021 has never worked."
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "Remove the wrong one"
+    ask: "Delete the line with `yes`, and check what's left."
+    command: "sudo sed -i '/^PasswordAuthentication yes/d' /srv/sshd_config; grep PasswordAuth /srv/sshd_config"
+    match: '(sed|grep)\b.*sshd_config'
+    expect: '^PasswordAuthentication no\s*$'
+    about: "Only the `no`. From now on, only keys get in. (Try your own key *first*, in a second window.)"
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "Nobody comes as root"
+    ask: "Change `PermitRootLogin` to `no`, and look at the line."
+    command: "sudo sed -i 's/^PermitRootLogin yes/PermitRootLogin no/' /srv/sshd_config; grep Root /srv/sshd_config"
+    match: '(sed|grep)\b.*sshd_config'
+    expect: '^PermitRootLogin no\s*$'
+    about: "Every attacker tries `root` first: the one name that exists everywhere. Come in as yourself and use `sudo`: then the log says who it was."
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "A hundred attempts?"
+    ask: "Set `MaxAuthTries` to 3, and look at the line."
+    command: "sudo sed -i 's/^MaxAuthTries .*/MaxAuthTries 3/' /srv/sshd_config; grep Tries /srv/sshd_config"
+    match: '(sed|grep)\b.*sshd_config'
+    expect: '^MaxAuthTries 3\s*$'
+    about: "Three attempts per connection, then it's hung up on."
+  - from: gate-01
+    to: gate-01
+    kind: command
+    label: "What’s really in force?"
+    ask: "Show the file without the notes: everything that *doesn't* start with `#`."
+    command: "grep -v '^#' /srv/sshd_config"
+    match: 'sshd_config'
+    expect: '^Port 22[\s\S]*PermitRootLogin no'
+    about: "That's what the guard reads. On a real server, ask the guard itself: `sudo sshd -T` prints every rule that's in force, no matter in which file it is. And `sshd -t` finds typing errors *before* you restart it and lock yourself out."

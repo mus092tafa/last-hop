@@ -37,6 +37,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the headers"
+    ask: "Fetch web-01's page with its headers. Is there any instruction for the browser?"
     command: "curl -i http://web-01/"
     match: '^curl\b.*-\w*[iI].*web-01'
     expect: '200 OK'
@@ -45,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Write two notes"
+    ask: "In `/etc/nginx/conf.d/site.conf`, after `listen 80;`, add two headers: `X-Frame-Options DENY` and `X-Content-Type-Options nosniff`."
     command: "sudo sed -i 's/listen 80;/listen 80; add_header X-Frame-Options DENY; add_header X-Content-Type-Options nosniff;/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`DENY`: nobody may put us in a frame. `nosniff`: believe the type we tell you, and don't guess that a picture is really a program."
@@ -53,13 +55,15 @@ target_connections:
     after: 2
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "A reload takes milliseconds, and nobody's thrown out."
   - from: laptop
     to: web-01
     kind: command
     label: "Check the front page"
+    ask: "Check the headers of `/`."
     command: "curl -i http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'X-Frame-Options: DENY'
@@ -69,6 +73,7 @@ target_connections:
     after: 4
     kind: command
     label: "Check the page that matters"
+    ask: "Now check `/transfer`, the page where money moves."
     command: "curl -i http://web-01/transfer"
     match: '^curl\b.*web-01/transfer'
     expect: 'no-store'
@@ -78,6 +83,7 @@ target_connections:
     after: 5
     kind: command
     label: "Write them here as well"
+    ask: "A `location` with its own `add_header` forgets those from above. Write both there as well, after `Cache-Control no-store`."
     command: "sudo sed -i 's/add_header Cache-Control no-store;/& add_header X-Frame-Options DENY; add_header X-Content-Type-Options nosniff;/' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Repeat them inside. Big sites keep them in one file and include it everywhere."
@@ -86,13 +92,15 @@ target_connections:
     after: 6
     kind: command
     label: "Test and reload again"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "Once more."
+    about: "Two reloads in a few minutes are quite normal. A restart each time would cut off visitors."
   - from: laptop
     to: web-01
     kind: command
     label: "Check it again"
+    ask: "Check `/transfer` again."
     command: "curl -i http://web-01/transfer"
     match: '^curl\b.*web-01/transfer'
     expect: 'X-Frame-Options: DENY'

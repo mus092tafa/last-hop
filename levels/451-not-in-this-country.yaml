@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "From country A"
+    ask: "Fetch `/old-book` from web-01, with the header `X-Country: A`."
     command: "curl -H 'X-Country: A' http://web-01/old-book"
     match: '^curl\b.*X-Country: A.*old-book'
     expect: 'Chapter 1'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "From country B"
+    ask: "Now from country B, with the headers of the answer."
     command: "curl -i -H 'X-Country: B' http://web-01/old-book"
     match: '^curl\b.*X-Country: B.*old-book'
     expect: '451[\s\S]*order 12'
@@ -50,6 +52,7 @@ target_connections:
     to: laptop
     kind: command
     label: "What would a 404 have said?"
+    ask: "A 404 would have been a lie. Write into `/tmp/lie.txt` what it would have said: `there was never such a book`."
     command: "echo '404: there was never such a book' | tee /tmp/lie.txt"
     match: '(echo|printf|tee)\b.*404'
     expect: 'never'
@@ -59,6 +62,7 @@ target_connections:
     after: 2
     kind: command
     label: "Count the refusals"
+    ask: "On web-01, count the lines with ` 451 ` in `/var/log/nginx/access.log`."
     command: "grep -c ' 451 ' /var/log/nginx/access.log"
     match: 'access\.log'
     expect: '^[1-9]'

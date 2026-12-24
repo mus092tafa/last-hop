@@ -29,6 +29,7 @@ target_connections:
     to: ca-01
     kind: command
     label: "Which ones are out there?"
+    ask: "On ca-01, find all certificates for `shop.lab` in `/srv/issued.txt`."
     command: "grep shop.lab /srv/issued.txt"
     match: 'issued\.txt'
     expect: '1001[\s\S]*1002'
@@ -37,6 +38,7 @@ target_connections:
     to: ca-01
     kind: command
     label: "Is the stolen one on the list?"
+    ask: "Is number 1001 in the list of revoked ones, `/srv/revoked.txt`? Count, or else say `not reported`."
     command: "grep -c 1001 /srv/revoked.txt || echo not reported"
     match: 'revoked\.txt'
     expect: 'not reported'
@@ -45,6 +47,7 @@ target_connections:
     to: ca-01
     kind: command
     label: "Report it"
+    ask: "Add the line `serial=1001 shop.lab` to `/srv/revoked.txt`."
     command: "echo 'serial=1001 shop.lab' | sudo tee -a /srv/revoked.txt"
     match: '(tee|echo|sed)\b.*revoked\.txt'
     expect: '1001'
@@ -53,6 +56,7 @@ target_connections:
     to: ca-01
     kind: command
     label: "Does everybody look at it?"
+    ask: "Many programs never read that list. For how many hours is the thief safe, with 300 days left?"
     command: "echo $((300 * 24)) hours of danger, if nobody looks"
     match: 'echo\b.*300\s*\*\s*24'
     expect: '^7200'
@@ -61,6 +65,7 @@ target_connections:
     to: ca-01
     kind: command
     label: "The better idea: a short life"
+    ask: "And if certificates only lived for 6 days?"
     command: "echo $((6 * 24)) hours at most"
     match: 'echo\b.*6\s*\*\s*24'
     expect: '^144'

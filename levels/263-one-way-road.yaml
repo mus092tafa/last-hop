@@ -40,14 +40,16 @@ target_connections:
     to: report-01
     kind: command
     label: "Confirm it"
+    ask: "From your laptop, fetch the page of 10.20.0.50."
     command: "curl -m 3 http://10.20.0.50/"
     match: '^(curl|ping)\b.*10\.20\.0\.50'
     fails: true
-    about: "Silence."
+    about: "Silence. It could be the way there, the machine, or the way back."
   - from: laptop
     to: old-01
     kind: command
     label: "Confirm the other half"
+    ask: "Now its neighbour, 10.20.0.40."
     command: "curl -m 3 http://10.20.0.40/"
     match: '^(curl|ping)\b.*10\.20\.0\.40'
     expect: 'Hello|1 received'
@@ -56,6 +58,7 @@ target_connections:
     to: report-01
     kind: command
     label: "Ask from next door"
+    ask: "From gw-01, which stands in the same network, try 10.20.0.50."
     command: "curl -m 3 http://10.20.0.50/"
     match: '^curl\b.*(10\.20\.0\.50|report-01)'
     expect: 'Hello from report-01'
@@ -64,6 +67,7 @@ target_connections:
     to: old-01
     kind: command
     label: "How does the working one do it?"
+    ask: "On old-01, look at the routes. How does its answer get back to the office?"
     command: "ip route"
     match: '^ip\s+r'
     expect: '10\.10\.0\.0/24 via 10\.20\.0\.20'
@@ -73,6 +77,7 @@ target_connections:
     to: report-01
     kind: command
     label: "And the broken one?"
+    ask: "Look at the routes of report-01, and compare."
     command: "ip route"
     match: '^ip\s+r\w*\s*(show|list|ls)?\s*$'
     expect: '10\.20\.0\.0/24'
@@ -82,6 +87,7 @@ target_connections:
     to: report-01
     kind: command
     label: "Give it the way back"
+    ask: "On report-01, add the way to 10.10.0.0/24, through 10.20.0.20."
     command: "sudo ip route add 10.10.0.0/24 via 10.20.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+(10\.10\.0\.\S+|default)\s+via\s+10\.20\.0\.20'
     go: ["ssh gw-01","ssh 10.20.0.50"]
@@ -91,7 +97,8 @@ target_connections:
     after: 6
     kind: command
     label: "Close the ticket"
+    ask: "Try from your laptop again."
     command: "curl -m 3 http://10.20.0.50/"
     match: '^curl\b.*10\.20\.0\.50'
     expect: 'Hello from report-01'
-    about: "Done."
+    about: "Done. The packet had always arrived. Only the answer didn't know its way home."

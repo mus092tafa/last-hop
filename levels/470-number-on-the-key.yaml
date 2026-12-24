@@ -1,0 +1,90 @@
+id: 470-number-on-the-key
+title: "The number on the key"
+topic: "locks that expire, fencing tokens"
+skills: [data, scaling]
+proves: "Protects data against a worker that wakes up too late"
+brief: >
+  app-01 takes the key to the cash book, and falls asleep for five minutes. The key expires, app-02 gets it, and writes. Then app-01 wakes up, still convinced that it has the key, and writes over everything. No lock in the world helps against that. A number does.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: app-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.21 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: app-02
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.22 }
+    services:
+      - { name: sshd, port: 22 }
+  - id: lock-01
+    kind: database
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: redis, port: 6379 }
+
+target_connections:
+  - from: app-01
+    to: lock-01
+    kind: command
+    label: "app-01 draws a number"
+    ask: "Each time somebody gets the key, they also draw a number. On app-01, let the Redis on lock-01 count up `key-number` (`incr`)."
+    command: "redis-cli -h lock-01 incr key-number"
+    match: '^redis-cli\b.*incr\s+key-number'
+    expect: '1'
+    about: "Number 1. Now app-01 falls asleep."
+  - from: app-02
+    to: lock-01
+    kind: command
+    label: "app-02 draws a number"
+    ask: "The key has expired. On app-02, draw the next number."
+    command: "redis-cli -h lock-01 incr key-number"
+    match: '^redis-cli\b.*incr\s+key-number'
+    expect: '2'
+    about: "Number 2. The numbers only ever grow."
+  - from: app-02
+    to: lock-01
+    kind: command
+    label: "app-02 writes"
+    ask: "The cash book remembers the highest number it has seen. On app-02, set `last-number` to 2 and `cash` to 540."
+    command: "redis-cli -h lock-01 set last-number 2; redis-cli -h lock-01 set cash 540"
+    match: '^redis-cli\b.*set\s+cash\s+540'
+    expect: 'OK'
+    about: "Done, all in order."
+  - from: app-01
+    to: lock-01
+    after: 3
+    kind: command
+    label: "app-01 wakes up"
+    ask: "app-01 wakes up, and wants to write `cash 300`, with its number 1. Before it may, the cash book checks: which number did I see last?"
+    command: "redis-cli -h lock-01 get last-number"
+    match: '^redis-cli\b.*get\s+last-number'
+    expect: '2'
+    about: "2. And you come with a 1."
+  - from: app-01
+    to: app-01
+    kind: command
+    label: "Older or newer?"
+    ask: "Calculate your number minus the last one."
+    command: "echo $((1 - 2))"
+    match: '1\s*-\s*2'
+    expect: '^-1'
+    about: "-1: below zero, so too old. Refused! app-01 did nothing wrong. It only slept through something, and has no way of noticing it by itself."
+  - from: laptop
+    to: lock-01
+    after: 5
+    kind: command
+    label: "Is the money still right?"
+    ask: "From the laptop, read `cash`."
+    command: "redis-cli -h lock-01 get cash"
+    match: '^redis-cli\b.*get\s+cash'
+    expect: '540'
+    about: "540. A lock with a time limit only says \"probably only you\". The number is what makes it certain. It's called a *fencing token*."

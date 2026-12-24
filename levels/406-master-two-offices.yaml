@@ -52,6 +52,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Our side learns the way over"
+    ask: "On gw-01, add the way to the bakery, 10.30.0.0/24, through gw-02, 10.20.0.30."
     command: "sudo ip route add 10.30.0.0/24 via 10.20.0.30"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.30\.0\.0/24\s+via\s+10\.20\.0\.30'
     about: "To the bakery: by way of gw-02."
@@ -59,6 +60,7 @@ target_connections:
     to: gw-02
     kind: command
     label: "Their side learns the way back"
+    ask: "On gw-02, add the way to the office, 10.10.0.0/24, through gw-01, 10.20.0.20."
     command: "sudo ip route add 10.10.0.0/24 via 10.20.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.10\.0\.0/24\s+via\s+10\.20\.0\.20'
     go: ["ssh 10.10.0.20","ssh 10.20.0.30"]
@@ -68,6 +70,7 @@ target_connections:
     after: 2
     kind: command
     label: "Hello over there!"
+    ask: "Send one ping to the oven, 10.30.0.41."
     command: "ping -c 1 10.30.0.41"
     match: '^ping\b.*10\.30\.0\.41'
     expect: '1 received'
@@ -76,6 +79,7 @@ target_connections:
     to: dns
     kind: command
     label: "Give the oven a name"
+    ask: "On the DNS server, let `oven.lab` point to the oven, and restart `dnsmasq`."
     command: "echo 'host-record=oven.lab,10.30.0.41' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "Nobody should have to remember 10.30.0.41."
@@ -84,6 +88,7 @@ target_connections:
     after: 4
     kind: command
     label: "Order something"
+    ask: "The oven understands Redis. Set `bread` to 40."
     command: "redis-cli -h oven.lab set bread 40"
     match: 'redis-cli\b.*oven\.lab\s+set'
     expect: 'OK'
@@ -93,6 +98,7 @@ target_connections:
     after: 5
     kind: command
     label: "Only what’s needed"
+    ask: "On gw-02, let existing connections pass, and new ones only from the office to TCP port 6379. Set the policy of `FORWARD` to `DROP`."
     command: "sudo iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; sudo iptables -A FORWARD -s 10.10.0.0/24 -p tcp --dport 6379 -j ACCEPT; sudo iptables -P FORWARD DROP"
     match: 'iptables\b.*-P\s+FORWARD\s+DROP|iptables\b.*FORWARD.*DROP'
     go: ["ssh 10.10.0.20","ssh 10.20.0.30"]
@@ -102,15 +108,17 @@ target_connections:
     after: 6
     kind: command
     label: "Prove what’s allowed"
+    ask: "Read `bread` from the oven."
     command: "redis-cli -h oven.lab get bread"
     match: 'redis-cli\b.*oven\.lab\s+get'
     expect: '40'
-    about: "40."
+    about: "40. Orders get through."
   - from: laptop
     to: oven-01
     after: 6
     kind: command
     label: "And what isn’t"
+    ask: "Knock on port 22 of the oven."
     command: "nc -zv -w 3 10.30.0.41 22"
     match: '^(nc|ssh)\b.*10\.30\.0\.41'
     fails: true

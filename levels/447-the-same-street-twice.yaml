@@ -1,0 +1,82 @@
+id: 447-the-same-street-twice
+title: "The same street twice"
+topic: "overlapping networks, checking an address plan"
+skills: [addressing, routing]
+proves: "Finds overlapping networks in an address plan and repairs it"
+brief: >
+  The company has bought a warehouse. On paper, everything has its own network. Since then, parcels for the warehouse have been turning up in the office. Two streets with the same name: whom does the postman ask?
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: admin-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+    files:
+      /srv/plan.txt: |
+        office 10.50.0.0/22
+        warehouse 10.50.3.0/24
+        shop 10.50.4.0/24
+        guests 10.50.5.0/24
+
+target_connections:
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Read the plan"
+    ask: "On admin-01, read `/srv/plan.txt`."
+    command: "cat /srv/plan.txt"
+    match: 'plan\.txt'
+    expect: 'warehouse 10\.50\.3'
+    about: "At first sight: 0, 3, 4, 5. All different. At first sight."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "How far does the office reach?"
+    ask: "Calculate the network `10.50.0.0/22`."
+    command: "ipcalc 10.50.0.0/22"
+    match: '^ipcalc\b.*10\.50\.0\.0/22'
+    expect: 'HostMax:\s+10\.50\.3\.254'
+    about: "Up to 10.50.3.254! A /22 is four times as big as a /24: it takes 0, 1, 2 *and* 3."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "And the warehouse?"
+    ask: "Calculate the network of the warehouse as well."
+    command: "ipcalc 10.50.3.0/24"
+    match: '^ipcalc\b.*10\.50\.3\.0/24'
+    expect: 'HostMin:\s+10\.50\.3\.1\b'
+    about: "10.50.3.1 to 10.50.3.254: all of it inside the office. 10.50.3.7 exists twice."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Is the shop safe?"
+    ask: "And the shop: where does its network start?"
+    command: "ipcalc 10.50.4.0/24"
+    match: '^ipcalc\b.*10\.50\.4\.0/24'
+    expect: 'HostMin:\s+10\.50\.4\.1\b'
+    about: "At 10.50.4.0, right after the office ends. Neighbours, but no overlap."
+  - from: admin-01
+    to: admin-01
+    kind: command
+    label: "Give the warehouse a street of its own"
+    ask: "After the guests, 10.50.6.0/24 is still free. Write it into the warehouse's line, and look at the plan."
+    command: "sudo sed -i 's#^warehouse .*#warehouse 10.50.6.0/24#' /srv/plan.txt; cat /srv/plan.txt"
+    match: 'plan\.txt'
+    expect: 'warehouse 10\.50\.6\.0/24'
+    about: "On paper that's one line. In the warehouse, every device gets a new address. Whoever merges companies spends weekends doing this. Use an unusual corner of 10.0.0.0/8 from the start: half the world sits in 192.168.0.0/24 and 10.0.0.0/24."
+  - from: admin-01
+    to: admin-01
+    after: 5
+    kind: command
+    label: "Check it like a professional"
+    ask: "Calculate the new network. Does it touch any of the others?"
+    command: "ipcalc 10.50.6.0/24"
+    match: '^ipcalc\b.*10\.50\.6\.0/24'
+    expect: 'HostMin:\s+10\.50\.6\.1\b'
+    about: "6.1 to 6.254. The guests end at 5.255. Free. VPNs from home fail for the same reason: your home and your office have the same street name."

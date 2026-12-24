@@ -28,6 +28,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The old way: always the same key"
+    ask: "Lock `/srv/diary.txt` with `openssl enc` (`-aes-256-cbc -pbkdf2`) and the password `old-brass-key`, into `/tmp/2023.enc`."
     command: "openssl enc -aes-256-cbc -pbkdf2 -k old-brass-key -in /srv/diary.txt -out /tmp/2023.enc"
     match: 'openssl\s+enc\b(?!.*\s-d\b).*old-brass-key'
     about: "Before 2013, most websites did it like this: everything hung on the *one* key of the server."
@@ -36,6 +37,7 @@ target_connections:
     after: 1
     kind: command
     label: "Three years later, the key is stolen"
+    ask: "Now you're the thief, and you have the key. Open `/tmp/2023.enc`."
     command: "openssl enc -d -aes-256-cbc -pbkdf2 -k old-brass-key -in /tmp/2023.enc"
     match: 'openssl\s+enc\b.*-d\b.*2023'
     expect: 'tea on monday'
@@ -44,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "The new way: a key for each visit"
+    ask: "Let `openssl rand` make a fresh key of 16 bytes (`-hex`), and keep it in `/tmp/once.key`."
     command: "openssl rand -hex 16 | tee /tmp/once.key"
     match: 'openssl\s+rand\b.*once'
     expect: '^[0-9a-f]{32}'
@@ -53,6 +56,7 @@ target_connections:
     after: 3
     kind: command
     label: "Encrypt with it, and forget it"
+    ask: "Lock the diary with the content of `/tmp/once.key`, into `/tmp/2026.enc`. Then delete the key."
     command: "openssl enc -aes-256-cbc -pbkdf2 -k \"$(cat /tmp/once.key)\" -in /srv/diary.txt -out /tmp/2026.enc; rm /tmp/once.key"
     match: 'openssl\s+enc\b.*2026.*'
     about: "After the visit, both throw it away. It was never written down."
@@ -61,6 +65,7 @@ target_connections:
     after: 4
     kind: command
     label: "The thief comes again"
+    ask: "Try to open `/tmp/2026.enc` with `old-brass-key`."
     command: "openssl enc -d -aes-256-cbc -pbkdf2 -k old-brass-key -in /tmp/2026.enc -out /tmp/peek.txt"
     match: 'openssl\s+enc\b.*-d\b.*2026'
     expect: 'bad decrypt'

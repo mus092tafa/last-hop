@@ -69,7 +69,7 @@ export function textTool(line: string, input: string | null, files: Map<string, 
       const s = read(rest.filter((r) => r !== 'n'));
       return typeof s !== 'string' ? s : ok(`${[...Buffer.from(s)].map((b) => ` ${b.toString(16).padStart(2, '0')}`).join('')}\n`);
     }
-    case 'printf': return ok((args[0] ?? '').replace(/\\([\\nrt"])/g, (_, c: string) => ({ n: '\n', r: '\r', t: '\t' })[c] ?? c).replace(/%(0?\d*)([xds])/g, ((i) => (_: string, w: string, k: string) => { const v = args[++i] ?? ''; return (k === 'x' ? Number(v).toString(16) : v).padStart(Number(w) || 0, w.startsWith('0') ? '0' : ' '); })(0)));
+    case 'printf': return ok((args[0] ?? '').replace(/\\([\\nrt"])/g, (_, c: string) => ({ n: '\n', r: '\r', t: '\t' })[c] ?? c).replace(/%(0?\d*)([xds])/g, ((i) => (_: string, w: string, k: string) => { const v = args[++i] ?? ''; return (k === 'x' ? Number(v).toString(16) : k === 'd' ? String(Number(v)) : v).padStart(Number(w) || 0, w.startsWith('0') ? '0' : ' '); })(0)));
     case 'ls': {
       const dir = (rest[0] ?? '/home/dev').replace(/\/$/, '');
       if (files.has(dir)) return ok(`${dir}\n`);
@@ -138,7 +138,7 @@ export function textTool(line: string, input: string | null, files: Map<string, 
       if (typeof s !== 'string') return s;
       const l = lines(s);
       const key = Number(args.map((a, i) => (a === '-k' ? args[i + 1] : a.match(/^-k(\d+)/)?.[1])).find(Boolean) ?? 0);
-      if (cmd === 'wc') return ok(`${has('l') || !flags.length ? l.length : has('m') ? [...s].length : Buffer.byteLength(s)}${rest[0] ? ` ${rest[0]}` : ''}\n`);
+      if (cmd === 'wc') return ok(`${has('l') || !flags.length ? l.length : has('w') ? s.split(/\s+/).filter(Boolean).length : has('m') ? [...s].length : Buffer.byteLength(s)}${rest[0] ? ` ${rest[0]}` : ''}\n`);
       if (cmd === 'sort') {
         const num = (x: string) => parseFloat(key ? x.trim().split(/\s+/)[key - 1] : x) || 0;
         l.sort((a, b) => (has('V') && a.localeCompare(b, 'en', { numeric: true })) || (has('n') && num(a) - num(b)) || (a < b ? -1 : a > b ? 1 : 0));
@@ -179,7 +179,7 @@ export function textTool(line: string, input: string | null, files: Map<string, 
       } catch {
         return bad('Invalid regular expression', 2);
       }
-      const hit = lines(s).filter((l) => re.test(l) !== has('v'));
+      const hit = lines(s).map((l, i) => [l, i + 1] as const).filter(([l]) => re.test(l) !== has('v')).map(([l, n]) => (has('n') && !has('o') ? `${n}:${l}` : l));
       return { output: has('q') ? '' : has('c') ? `${hit.length}\n` : has('o') ? text(hit.flatMap((l) => l.match(new RegExp(re.source, `g${re.flags}`)) ?? [])) : text(hit), exitCode: hit.length ? 0 : 1 };
     }
     case 'cut': {
@@ -256,7 +256,7 @@ export function textTool(line: string, input: string | null, files: Map<string, 
     case 'base64': {
       const s = read(rest);
       if (typeof s !== 'string') return s;
-      return ok(has('d') || flags.includes('--decode') ? Buffer.from(s, 'base64').toString() : `${Buffer.from(s).toString('base64')}\n`);
+      return ok(has('d') || flags.includes('--decode') ? Buffer.from(s, 'base64').toString() : `${Buffer.from(s).toString('base64')}${flags.includes('-w0') ? '' : '\n'}`);
     }
     default: return bad('not simulated', 127);
   }

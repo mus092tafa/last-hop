@@ -29,6 +29,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Where were the cakes, with 3?"
+    ask: "Cakes 4 to 8, three servers: the remainder by 3 is the drawer. Work out all five."
     command: "echo $((4 % 3)) $((5 % 3)) $((6 % 3)) $((7 % 3)) $((8 % 3))"
     match: 'echo\b.*4\s*%\s*3.*8\s*%\s*3'
     expect: '^1 2 0 1 2'
@@ -37,6 +38,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Where are they looked for, with 4?"
+    ask: "And with four servers? Compare both rows."
     command: "echo $((4 % 4)) $((5 % 4)) $((6 % 4)) $((7 % 4)) $((8 % 4))"
     match: 'echo\b.*4\s*%\s*4.*8\s*%\s*4'
     expect: '^0 1 2 3 0'
@@ -45,6 +47,7 @@ target_connections:
     to: app-01
     kind: command
     label: "A better plan: a clock face"
+    ask: "Read the better plan, `/srv/ring.txt`: every server owns a stretch of a circle."
     command: "cat /srv/ring.txt"
     match: '(cat|less|grep)\b.*ring\.txt'
     expect: '75-99 cache-01'
@@ -53,6 +56,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The new one gets one stretch"
+    ask: "Give the stretch 75-99 to the new server, cache-04, in place of cache-01."
     command: "sudo sed -i 's/75-99 cache-01/75-99 cache-04/' /srv/ring.txt"
     match: '(sed|nano|vim?|tee)\b.*ring\.txt'
     about: "The other three stretches remain exactly as they were."
@@ -61,6 +65,7 @@ target_connections:
     after: 4
     kind: command
     label: "How much has moved?"
+    ask: "How many stretches have moved? Count the lines of cache-04."
     command: "grep -c cache-04 /srv/ring.txt"
     match: '(grep|cat)\b.*ring\.txt'
     expect: '^1\s*$|cache-04'
@@ -70,6 +75,7 @@ target_connections:
     after: 4
     kind: command
     label: "And if one breaks down?"
+    ask: "What if cache-02 breaks down? Show the plan without it."
     command: "grep -v cache-02 /srv/ring.txt"
     match: 'ring\.txt'
     expect: '^0-24 cache-01\s+50-74 cache-03\s+75-99 cache-04\s*$'

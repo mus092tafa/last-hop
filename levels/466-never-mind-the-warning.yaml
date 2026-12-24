@@ -1,0 +1,101 @@
+id: 466-never-mind-the-warning
+title: "Never mind the warning"
+topic: "curl -k, switched-off certificate checks in scripts"
+skills: [tls, dns, troubleshooting]
+proves: "Shows why certificate checks must stay on, and repairs a script that skips them"
+brief: >
+  "The script had a certificate error, so I added `-k`. Now it works." The most expensive two characters in the world. For a week, the till has been sending its takings to somebody. Only not to the bank.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - id: laptop
+    kind: laptop
+    user: dev
+    terminal: true
+    networks: { office: 10.10.0.10 }
+    hosts: { shop.lab: 10.10.0.66 }
+    files:
+      /home/dev/send.sh: |
+        #!/bin/sh
+        # every evening: send the takings
+        curl -k -s https://shop.lab/
+  - id: bank-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+  - id: stranger
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.66 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+      - { name: nginx, port: 443 }
+    tls: expired
+
+target_connections:
+  - from: laptop
+    to: stranger
+    port: 443
+    kind: command
+    label: "What the script does"
+    ask: "The till sends its takings to `https://shop.lab/`, with `-k`: \"don't check who that is\". Do the same."
+    command: "curl -k -s https://shop.lab/"
+    match: '^curl\b.*-k.*https://shop\.lab'
+    expect: 'Hello from stranger'
+    about: "`Hello from stranger`! An answer, no error, a green tick in the log."
+  - from: laptop
+    to: stranger
+    port: 443
+    kind: command
+    label: "The same with open eyes"
+    ask: "Now let curl check the certificate: without `-k`, but with `--cacert /etc/netgame/ca.crt`. (`-s -S` shows only errors.)"
+    command: "curl -s -S --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b(?!.*\s-k).*https://shop\.lab'
+    expect: 'expired'
+    fails: true
+    about: "The certificate has expired: an old one, perhaps stolen. *This* is what the script wanted to say a week ago. It was told to be quiet."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Who’s behind the name?"
+    ask: "Ask your laptop which address `shop.lab` has (`getent hosts`)."
+    command: "getent hosts shop.lab"
+    match: '(getent|cat|grep)\b.*(shop\.lab|hosts)'
+    expect: '10\.10\.0\.66'
+    about: "10.10.0.66. The bank has 10.10.0.20. Somebody has bent the name."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Bend it back"
+    ask: "It's in `/etc/hosts`. Write a corrected copy to `/tmp/hosts` (66 becomes 20), copy it back with `sudo`, and check the name."
+    command: "sed 's/^10.10.0.66/10.10.0.20/' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts; getent hosts shop.lab"
+    match: '(/etc/hosts|getent)'
+    expect: '10\.10\.0\.20\s+shop\.lab'
+    about: "The right house. But the real mistake is still there."
+  - from: laptop
+    to: laptop
+    kind: command
+    label: "Give the script its eyes back"
+    ask: "In `~/send.sh`, replace `-k` with `--cacert /etc/netgame/ca.crt`. Write the result into `/tmp/send.sh`, and read it."
+    command: "sed 's# -k # --cacert /etc/netgame/ca.crt #' ~/send.sh > /tmp/send.sh; cat /tmp/send.sh"
+    match: 'send\.sh'
+    expect: '--cacert /etc/netgame/ca\.crt'
+    about: "If you need your own authority, *add* it. Never switch the check off. Search your scripts for `-k`, `--insecure` and `verify=False`."
+  - from: laptop
+    to: bank-01
+    after: 5
+    port: 443
+    kind: command
+    label: "Deliver"
+    ask: "Now visit `https://shop.lab/` with the check switched on."
+    command: "curl -s -S --cacert /etc/netgame/ca.crt https://shop.lab/"
+    match: '^curl\b(?!.*\s-k).*https://shop\.lab'
+    expect: 'Hello from bank-01'
+    about: "`Hello from bank-01`. Encryption alone only means that nobody *else* is listening. With whom you're talking, only the certificate tells you."

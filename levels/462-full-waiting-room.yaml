@@ -1,0 +1,73 @@
+id: 462-full-waiting-room
+title: "The full waiting room"
+topic: "the listen backlog, Recv-Q and Send-Q"
+skills: [ports, scaling, troubleshooting]
+proves: "Reads the waiting queue of a listening port"
+brief: >
+  The program is running, the port is open, the processor is bored. And still, visitors stand in front of a closed door. Between the network and the program there's a waiting room, and it has a fixed number of chairs.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /srv/noon.txt: |
+        State  Recv-Q Send-Q Local-Address:Port
+        LISTEN 0 128 0.0.0.0:22
+        LISTEN 129 128 0.0.0.0:80
+        LISTEN 3 511 0.0.0.0:443
+
+target_connections:
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Look at a quiet door"
+    ask: "On web-01, list the listening TCP ports."
+    command: "ss -tln"
+    match: '^ss\b.*l'
+    expect: ':80\b'
+    about: "For a listening port, `Recv-Q` means: this many are sitting in the waiting room. `Send-Q`: this many chairs there are. Right now, nobody's waiting."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "And at noon?"
+    ask: "Somebody saved the same list at noon. Read `/srv/noon.txt`."
+    command: "cat /srv/noon.txt"
+    match: 'noon\.txt'
+    expect: '129'
+    about: "Look at the second and third columns."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Which door is full?"
+    ask: "Show only the address (column 4) of the lines whose second column is above 100."
+    command: "awk '$2 > 100 {print $4}' /srv/noon.txt"
+    match: 'awk\b.*noon\.txt'
+    expect: '0\.0\.0\.0:80\s*$'
+    about: "Port 80: 129 waiting on 128 chairs. Whoever comes now isn't let in, and often isn't even told."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "How quickly does it fill up?"
+    ask: "40 visitors arrive per second, and the program calls in 25. Calculate how many seconds 128 chairs last."
+    command: "echo $((128 / (40 - 25)))"
+    match: '128\s*/'
+    expect: '^8'
+    about: "8 seconds. Then it's full, and stays full."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "The house’s own limit"
+    ask: "A program may ask for more chairs, but Linux has the last word. Read `/proc/sys/net/core/somaxconn`."
+    command: "cat /proc/sys/net/core/somaxconn"
+    match: 'somaxconn'
+    expect: '^4096'
+    about: "4096 at most. More chairs help against a short rush. If more people come than you can call in, a bigger waiting room only makes them wait longer."

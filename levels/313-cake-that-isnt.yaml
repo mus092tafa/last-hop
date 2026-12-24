@@ -31,14 +31,16 @@ target_connections:
     to: cache-01
     kind: command
     label: "Ask the cache"
+    ask: "Read `cake:999999` from cache-01."
     command: "redis-cli -h cache-01 get cake:999999"
     match: 'redis-cli\b.*get\s+cake:999999'
     expect: '^\s*(\(nil\))?\s*$'
-    about: "`(nil)`: not there."
+    about: "`(nil)`: not there. The cache can't know whether it's *unknown* or whether it doesn't exist."
   - from: app-01
     to: cache-01
     kind: command
     label: "So the database is asked"
+    ask: "The cache doesn't know it, so the database is asked. Count that: `incr db:questions`."
     command: "redis-cli -h cache-01 incr db:questions"
     match: 'redis-cli\b.*incr\s+db:questions'
     expect: '1'
@@ -47,6 +49,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Remember the “no” as well"
+    ask: "Store the \"no\" too: set `cake:999999` to `none`, for 30 seconds."
     command: "redis-cli -h cache-01 set cake:999999 none ex 30"
     match: 'redis-cli\b.*set\s+cake:999999\s+\S+\s+ex\s+\d+'
     expect: 'OK'
@@ -56,6 +59,7 @@ target_connections:
     after: 3
     kind: command
     label: "The next one asks"
+    ask: "The next visitor asks for the same cake. Read it again."
     command: "redis-cli -h cache-01 get cake:999999"
     match: 'redis-cli\b.*get\s+cake:999999'
     expect: 'none'
@@ -64,6 +68,7 @@ target_connections:
     to: app-01
     kind: command
     label: "And if somebody makes up new ones?"
+    ask: "Real numbers have 1 to 5 digits. Check 999999 with `grep -E`, and otherwise say `refused at the door`."
     command: "echo 999999 | grep -E '^[0-9]{1,5}$' || echo 'refused at the door'"
     match: 'grep\s+-E.*\|\|'
     expect: 'refused'

@@ -33,6 +33,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Ask for nonsense"
+    ask: "Fetch `/unicorn` with headers. Look at the number, and then at the text."
     command: "curl -i http://web-01/unicorn"
     match: '^curl\b.*web-01/unicorn'
     expect: '200 OK[\s\S]*not there'
@@ -41,6 +42,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Click on an old link"
+    ask: "An old link leads to `/all-cakes`. Fetch it twice."
     command: "curl -s http://web-01/all-cakes; curl -s http://web-01/all-cakes"
     match: '^curl\b.*web-01/all-cakes'
     expect: 'not there'
@@ -49,6 +51,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be honest, and helpful"
+    ask: "Let web-01 return a true 404 with a tip for nonsense, and a 301 to `/cakes` for `/all-cakes`. Test and reload."
     command: "sudo sed -i -e 's/return 200 \"Oops, not there/return 404 \"Not here. Try \\/cakes/' -e 's|location = /cakes|location = /all-cakes { return 301 /cakes; }\\n    &|' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "The right number for machines, a way out for people, and a signpost for whatever has *moved*."
@@ -57,6 +60,7 @@ target_connections:
     after: 3
     kind: command
     label: "Nonsense again"
+    ask: "Ask for `/unicorn` again."
     command: "curl -i http://web-01/unicorn"
     match: '^curl\b.*web-01/unicorn'
     expect: '404[\s\S]*Try /cakes'
@@ -66,15 +70,17 @@ target_connections:
     after: 3
     kind: command
     label: "The old link again"
+    ask: "Follow the old link."
     command: "curl -L http://web-01/all-cakes"
     match: '^curl\b.*-\w*L.*web-01/all-cakes'
     expect: 'All cakes'
-    about: "All cakes."
+    about: "All cakes. Old links live in books, mails and bookmarks for years, so it's worth redirecting them."
   - from: web-01
     to: web-01
     after: 4
     kind: command
     label: "What else are people looking for?"
+    ask: "Which addresses do people miss? In `/var/log/nginx/access.log`, take those with the status 404 (column 9), and count each address (column 7)."
     command: "awk '$9 == 404 {print $7}' /var/log/nginx/access.log | sort | uniq -c"
     match: 'access\.log'
     expect: '/unicorn'

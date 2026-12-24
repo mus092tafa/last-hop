@@ -66,6 +66,7 @@ target_connections:
     to: dns
     kind: command
     label: "1. The name turns into a number"
+    ask: "Ask DNS for `shop.lab`, short answer."
     command: "dig +short shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: '10\.10\.0\.20'
@@ -74,6 +75,7 @@ target_connections:
     to: laptop
     kind: command
     label: "2. Which way?"
+    ask: "Ask your laptop which way it takes to 10.10.0.20."
     command: "ip route get 10.10.0.20"
     match: '^ip\s+route\s+get\s+10\.10\.0\.20'
     expect: '10\.10\.0\.20 dev'
@@ -82,6 +84,7 @@ target_connections:
     to: front-01
     kind: command
     label: "3. Whose door is it?"
+    ask: "Send one ping there, and then look at your list of neighbours."
     command: "ping -c 1 10.10.0.20; ip neigh"
     match: 'ping\b.*ip\s+n'
     expect: '10\.10\.0\.20 dev'
@@ -90,12 +93,14 @@ target_connections:
     to: front-01
     port: 80
     label: "4. A handshake"
+    ask: "Knock on port 80."
     command: "nc -zv 10.10.0.20 80"
     about: "SYN, SYN-ACK, ACK. Now there's a connection."
   - from: laptop
     to: front-01
     kind: command
     label: "5. The question"
+    ask: "Fetch the page, with headers."
     command: "curl -i http://shop.lab/"
     match: '^curl\b.*shop\.lab'
     expect: '200[\s\S]*level 400'
@@ -104,6 +109,7 @@ target_connections:
     to: app-01
     kind: command
     label: "6. Behind the scenes, once more"
+    ask: "From front-01, fetch the page of the app, 10.20.0.31."
     command: "curl http://10.20.0.31/"
     match: '^curl\b.*10\.20\.0\.31'
     expect: 'level 400'
@@ -112,6 +118,7 @@ target_connections:
     to: store-01
     kind: command
     label: "7. Down in the store"
+    ask: "From app-01, raise the counter `clicks` in the Redis on 10.20.0.41."
     command: "redis-cli -h 10.20.0.41 incr clicks"
     match: 'redis-cli\b.*10\.20\.0\.41.*incr'
     expect: '1'
@@ -121,6 +128,7 @@ target_connections:
     to: front-01
     kind: command
     label: "8. And the diary remembers"
+    ask: "On front-01, read the last line of `/var/log/nginx/access.log`."
     command: "tail -n 1 /var/log/nginx/access.log"
     match: 'access\.log'
     expect: 'GET / '

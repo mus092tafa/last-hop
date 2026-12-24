@@ -28,6 +28,7 @@ target_connections:
     to: log-01
     kind: command
     label: "The fingerprint of page one"
+    ask: "Make the `sha256sum` of `/srv/one.txt` on log-01, and keep the first 12 characters."
     command: "sha256sum /srv/one.txt | cut -c 1-12"
     match: 'sha256sum\s+/srv/one\.txt'
     expect: '^[0-9a-f]{12}\s*$'
@@ -36,6 +37,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Write it on to page two"
+    ask: "Add this fingerprint to the end of `/srv/two.txt`, and show the file."
     command: "sha256sum /srv/one.txt | cut -c 1-12 | sudo tee -a /srv/two.txt; cat /srv/two.txt"
     match: 'sha256sum\b.*tee\s+-a\s+/srv/two\.txt'
     expect: '900\s+[0-9a-f]{12}'
@@ -44,6 +46,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Now cheat"
+    ask: "Be the burglar: in `/srv/one.txt`, change `sam` to `kim`, and show the file."
     command: "sudo sed -i 's/sam/kim/' /srv/one.txt; cat /srv/one.txt"
     match: '(sed|nano|vim?|tee)\b.*one\.txt'
     expect: 'kim'
@@ -53,6 +56,7 @@ target_connections:
     after: 3
     kind: command
     label: "Check the chain"
+    ask: "Make the fingerprint of page one again, and compare it with the last line of page two."
     command: "sha256sum /srv/one.txt | cut -c 1-12; tail -n 1 /srv/two.txt"
     match: 'sha256sum\s+/srv/one\.txt.*two\.txt'
     expect: '^([0-9a-f]{12})\s+(?!\1)[0-9a-f]{12}\s*$'
@@ -61,6 +65,7 @@ target_connections:
     to: log-01
     kind: command
     label: "And if they do just that?"
+    ask: "A burglar could correct page two as well! Write the way out into `/tmp/anchor.txt`: send the newest fingerprint to `another machine`."
     command: "echo 'send the newest fingerprint to another machine every hour' | tee /tmp/anchor.txt"
     match: '(echo|printf|tee)\b.*another'
     expect: 'another'

@@ -33,14 +33,16 @@ target_connections:
     to: bakery-01
     kind: command
     label: "How many orders does Alex have?"
+    ask: "Count the lines with `alex` in `/srv/orders.txt`."
     command: "grep -c alex /srv/orders.txt"
     match: 'orders\.txt'
     expect: '^\s*4\s*$'
-    about: "4."
+    about: "4. `grep -c` counts lines, and here each line is one order."
   - from: bakery-01
     to: bakery-01
     kind: command
     label: "Which cake is ordered most?"
+    ask: "The cake is in column 3. Print only the winner, with its number."
     command: "awk '{print $3}' /srv/orders.txt | sort | uniq -c | sort -rn | head -n 1"
     match: 'orders\.txt.*uniq\s+-c'
     expect: '^\s*4 plum\s*$'
@@ -49,14 +51,16 @@ target_connections:
     to: bakery-01
     kind: command
     label: "How much money came in?"
+    ask: "The price is in column 4. Add it all up."
     command: "awk '{sum += $4} END {print sum}' /srv/orders.txt"
     match: 'orders\.txt'
     expect: '^46\s*$'
-    about: "46."
+    about: "46. One line of `awk`, and no spreadsheet."
   - from: bakery-01
     to: bakery-01
     kind: command
     label: "Who has ever ordered? Each name once."
+    ask: "The customer is in column 2."
     command: "awk '{print $2}' /srv/orders.txt | sort | uniq"
     match: 'orders\.txt'
     expect: '^alex\s+kim\s+sam\s*$'
@@ -65,6 +69,7 @@ target_connections:
     to: bakery-01
     kind: command
     label: "Correct it: sam ordered apple, not lemon"
+    ask: "Change the file, and then show Sam's lines."
     command: "sudo sed -i 's/sam lemon/sam apple/' /srv/orders.txt; grep sam /srv/orders.txt"
     match: '(sed|nano|vim?)\b.*orders\.txt'
     expect: 'sam apple'

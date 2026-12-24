@@ -29,6 +29,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Today: straight in"
+    ask: "Run `hostname` on 10.10.0.40 through SSH, straight from your laptop."
     command: "ssh 10.10.0.40 hostname"
     match: '^ssh\b.*(10\.10\.0\.40|db-01)\s+hostname'
     expect: 'db-01'
@@ -37,6 +38,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Let the gatehouse in"
+    ask: "On db-01, accept TCP port 22 from the gatehouse, 10.10.0.20."
     command: "sudo iptables -A INPUT -p tcp --dport 22 -s 10.10.0.20 -j ACCEPT"
     match: 'iptables\b.*INPUT.*10\.10\.0\.20.*ACCEPT'
     about: "First the permission..."
@@ -44,6 +46,7 @@ target_connections:
     to: db-01
     kind: command
     label: "And nobody else"
+    ask: "Drop all other *new* connections to port 22 (`--ctstate NEW`), so that you aren't thrown out yourself."
     command: "sudo iptables -A INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP"
     match: 'iptables\b.*INPUT.*(DROP|REJECT)'
     about: "...and then the ban. `NEW` means: only new connections, so you don't throw *yourself* out in the middle of a sentence."
@@ -52,15 +55,17 @@ target_connections:
     after: 3
     kind: command
     label: "Straight in?"
+    ask: "From your laptop, knock on port 22 of 10.10.0.40."
     command: "nc -zv -w 3 10.10.0.40 22"
     match: '^(nc|ssh)\b.*(10\.10\.0\.40|db-01)'
     fails: true
-    about: "Closed."
+    about: "Closed. From here, there's only one way in, and it leads through the gatehouse."
   - from: laptop
     to: db-01
     after: 3
     kind: command
     label: "Through the gate"
+    ask: "Now jump over 10.10.0.20 (`-J`), and run `hostname` on 10.10.0.40."
     command: "ssh -J 10.10.0.20 10.10.0.40 hostname"
     match: '^ssh\b.*-J.*(10\.10\.0\.40|db-01)'
     expect: 'db-01'
@@ -69,6 +74,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Make it comfortable"
+    ask: "Write it into `~/.ssh/config`: `Host database`, with `HostName` and `ProxyJump`. Show the last line."
     command: "printf 'Host database\\n    HostName 10.10.0.40\\n    ProxyJump 10.10.0.20\\n' >> ~/.ssh/config; tail -n 1 ~/.ssh/config"
     match: '\.ssh/config'
     expect: 'ProxyJump'
@@ -78,6 +84,7 @@ target_connections:
     after: 6
     kind: command
     label: "As short as before"
+    ask: "Run `hostname` on `database`."
     command: "ssh database hostname"
     match: '^ssh\s+database\b'
     expect: 'db-01'

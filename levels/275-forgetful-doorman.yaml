@@ -31,6 +31,7 @@ target_connections:
     to: app-01
     kind: command
     label: "The notebook has 10 boxes"
+    ask: "A word gets two boxes: its number of letters times 7, and times 3, each with the remainder by 10. Work it out for `evil` (4 letters)."
     command: "echo evil has 4 letters: box $((4 * 7 % 10)) and box $((4 * 3 % 10))"
     match: 'echo\b.*4\s*\*\s*7\s*%\s*10'
     expect: 'box 8 and box 2'
@@ -39,6 +40,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Tick them"
+    ask: "Tick both boxes on cache-01: set `box:8` and `box:2` to 1."
     command: "redis-cli -h cache-01 set box:8 1; redis-cli -h cache-01 set box:2 1"
     match: 'redis-cli\b.*set\s+box:(8|2)\s+1'
     expect: 'OK'
@@ -47,6 +49,7 @@ target_connections:
     to: app-01
     kind: command
     label: "A visitor: “tea.lab”"
+    ask: "Now `tea.lab` comes along, with 7 characters. Which boxes?"
     command: "echo box $((7 * 7 % 10)) and box $((7 * 3 % 10))"
     match: 'echo\b.*7\s*\*\s*7\s*%\s*10'
     expect: 'box 9 and box 1'
@@ -55,6 +58,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Ask the notebook"
+    ask: "Is `box:9` ticked? One empty box is enough to be sure."
     command: "redis-cli -h cache-01 get box:9"
     match: 'redis-cli\b.*get\s+box:(9|1)'
     expect: '^\s*(\(nil\))?\s*$'
@@ -63,6 +67,7 @@ target_connections:
     to: app-01
     kind: command
     label: "Another visitor: “cake”"
+    ask: "Next, `cake`: 4 letters. Which boxes?"
     command: "echo box $((4 * 7 % 10)) and box $((4 * 3 % 10)) for cake"
     match: 'echo\b.*for cake'
     expect: 'box 8 and box 2'
@@ -71,6 +76,7 @@ target_connections:
     to: app-01
     kind: command
     label: "What does the doorman say?"
+    ask: "Both are ticked, and `cake` was never entered! Write into `/tmp/doorman.txt` what the doorman may say: `possibly`, ask the big list."
     command: "echo 'possibly - ask the big list' | tee /tmp/doorman.txt"
     match: '(echo|printf|tee)\b.*possibly'
     expect: 'possibly'

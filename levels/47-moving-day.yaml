@@ -50,6 +50,7 @@ target_connections:
     to: web-01
     kind: command
     label: "See the problem"
+    ask: "Try to open `https://shop.lab/`, trusting `/etc/netgame/ca.crt`, with 4 seconds of patience."
     command: "curl -m 4 --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     fails: true
@@ -58,6 +59,7 @@ target_connections:
     to: dns
     kind: command
     label: "Check the name"
+    ask: "Which address does the name lead to? The shop now lives at 10.20.0.30."
     command: "dig +short shop.lab"
     match: '^dig\b.*shop\.lab'
     expect: '10\.10\.0\.30'
@@ -66,6 +68,7 @@ target_connections:
     to: dns
     kind: command
     label: "Correct the name"
+    ask: "Correct it on the DNS server, and restart `dnsmasq`."
     command: "sudo sed -i 's/10.10.0.30/10.20.0.30/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'systemctl\s+re(start|load)\s+dnsmasq'
     about: "Change the record and restart the program, in one line."
@@ -73,6 +76,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Show your laptop the way"
+    ask: "Your laptop doesn't know the new network, 10.20.0.0/24. Add the way through fw-01, 10.10.0.20."
     command: "sudo ip route add 10.20.0.0/24 via 10.10.0.20"
     match: 'ip\s+r\w*\s+(add|replace)\s+10\.20\.0\.0/24\s+via\s+10\.10\.0\.20'
     about: "The name is right now, but your laptop has never heard of 10.20.0.0/24. fw-01 is the door to it."
@@ -80,6 +84,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test port 80"
+    ask: "Knock on port 80 of the new address."
     command: "nc -zv -w 3 10.20.0.30 80"
     match: '^nc\b.*(10\.20\.0\.30|shop\.lab)\s+80'
     expect: 'succeeded|open'
@@ -88,6 +93,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Test port 443"
+    ask: "Now on port 443."
     command: "nc -zv -w 3 10.20.0.30 443"
     match: '^nc\b.*(10\.20\.0\.30|shop\.lab)\s+443'
     fails: true
@@ -96,13 +102,15 @@ target_connections:
     to: fw-01
     kind: command
     label: "Open the way for HTTPS"
+    ask: "On fw-01, allow TCP port 443 to pass."
     command: "sudo iptables -A FORWARD -p tcp --dport 443 -j ACCEPT"
     match: 'iptables\s.*FORWARD.*443.*ACCEPT'
-    about: "Somebody only thought of port 80."
+    about: "Somebody only thought of port 80. Test every door that people really use."
   - from: laptop
     to: web-01
     kind: command
     label: "Find the last surprise"
+    ask: "Open the shop again. A new message means progress!"
     command: "curl -m 4 --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'certificate has expired'
@@ -112,6 +120,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Renew the certificate"
+    ask: "There's a valid certificate at `/etc/netgame/shop.crt`. Copy it to `/etc/nginx/tls/site.crt`, and reload `nginx`."
     command: "sudo cp /etc/netgame/shop.crt /etc/nginx/tls/site.crt; sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx'
     go: ["ssh fw-01","ssh web-01"]
@@ -120,6 +129,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Open the shop"
+    ask: "Open the shop."
     command: "curl -m 4 --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'Hello from web-01'

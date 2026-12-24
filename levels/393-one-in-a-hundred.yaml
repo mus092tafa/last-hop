@@ -33,6 +33,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Keep every fourth"
+    ask: "Keep only every fourth line of `/srv/all.log`: those that begin with 4 or 8. What's missing?"
     command: "grep -E '^(4|8) ' /srv/all.log"
     match: '(4|%).*all\.log'
     expect: '^4 200 11ms\s+8 200 10ms\s*$'
@@ -41,22 +42,25 @@ target_connections:
     to: log-01
     kind: command
     label: "Always keep the errors"
+    ask: "Column 2 is the status. Show everything from 500 upwards."
     command: "awk '$2 >= 500' /srv/all.log"
     match: '(awk|grep)\b.*500?.*all\.log'
     expect: '^3 500 9ms\s*$'
-    about: "Number 3."
+    about: "Number 3. In every fourth line, it would have been lost."
   - from: log-01
     to: log-01
     kind: command
     label: "And whatever’s slow"
+    ask: "Slow ones are interesting too: find times with four digits (`ms`)."
     command: "grep -E '[0-9]{4}ms' /srv/all.log"
     match: '(awk|grep)\b.*all\.log'
     expect: '^5 200 4100ms\s*$'
-    about: "Number 5: four seconds."
+    about: "Number 5: four seconds. It succeeded, but the customer was surely angry."
   - from: log-01
     to: log-01
     kind: command
     label: "What does that save?"
+    ask: "You keep 4 of 8 lines. How many percent do you save?"
     command: "echo $((100 - 4 * 100 / 8)) percent less"
     match: 'echo\b.*4\s*\*\s*100\s*/\s*8'
     expect: '^50'
@@ -65,6 +69,7 @@ target_connections:
     to: log-01
     kind: command
     label: "Don’t forget the total"
+    ask: "Before you throw anything away, note how many there were: count the lines."
     command: "wc -l /srv/all.log"
     match: 'wc\b.*all\.log'
     expect: '^8'

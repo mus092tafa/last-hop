@@ -80,6 +80,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "How long is a month?"
+    ask: "How many minutes are there in 30 days?"
     command: "echo $((30 * 24 * 60)) minutes"
     match: 'echo\b.*30\s*\*\s*24\s*\*\s*60'
     expect: '^43200\b'
@@ -88,6 +89,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "How long may we be down?"
+    ask: "99.9 percent means that one thousandth may be missing. How many minutes?"
     command: "echo $((43200 / 1000)) minutes"
     match: 'echo\b.*43200\s*/\s*1000\b'
     expect: '^43\b'
@@ -96,6 +98,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "And with four nines?"
+    ask: "With 99.99 percent, it's only one ten-thousandth."
     command: "echo $((43200 / 10000)) minutes"
     match: 'echo\b.*43200\s*/\s*10000\b'
     expect: '^4\b'
@@ -104,6 +107,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Count today’s failures"
+    ask: "On mon-01, count the lines with `DOWN` in `/srv/today.txt`."
     command: "grep -c DOWN /srv/today.txt"
     match: 'grep\b.*DOWN.*today\.txt'
     expect: '^3\s*$|DOWN'
@@ -112,6 +116,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "When was it?"
+    ask: "At what times was that?"
     command: "grep DOWN /srv/today.txt"
     match: 'grep\b.*DOWN.*today\.txt'
     expect: '03:00 DOWN[\s\S]*16:30 DOWN'
@@ -120,6 +125,7 @@ target_connections:
     to: mon-01
     kind: command
     label: "Do the bill"
+    ask: "43 minutes are allowed. Each of the 3 failures counts as 30 minutes, because that's how often the monitoring looks. How many are left?"
     command: "echo $((43 - 3 * 30)) minutes left"
     match: 'echo\b.*43\s*-\s*3\s*\*\s*30'
     expect: '^-47\b'
@@ -128,6 +134,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Look more often"
+    ask: "Check now, and by hand: status and total time of `http://web-01/`."
     command: "curl -s -o /dev/null -w '%{http_code} in %{time_total} s\\n' http://web-01/"
     match: 'curl\b.*http_code.*web-01'
     expect: '200'

@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the open shop"
+    ask: "Fetch the page of web-01 with headers."
     command: "curl -i http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Shop is open'
@@ -47,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Hang up the sign"
+    ask: "In `location /`, add the header `Retry-After 3600`, and return 503 with `Back at eight` to everybody except the tester, 10.10.0.30 (`$remote_addr`)."
     command: "sudo sed -i 's#location / {#location / { add_header Retry-After 3600 always; if ($remote_addr != 10.10.0.30) { return 503 \"<h1>Back at eight</h1>\"; }#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "Everyone except tester-01 (10.10.0.30) gets the sign. `503` means: not now. `Retry-After` says how many seconds to wait. `always` is needed, because nginx leaves such headers out of error answers."
@@ -55,6 +57,7 @@ target_connections:
     after: 2
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "The shop closes without a single broken connection."
@@ -62,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the sign"
+    ask: "Read the sign from your laptop, with headers."
     command: "curl -i http://web-01/"
     match: '^curl\b.*web-01'
     expect: '\b503\b[\s\S]*Retry-After: 3600'
@@ -70,6 +74,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Let the tester in"
+    ask: "From tester-01, fetch the page."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Shop is open'
@@ -79,6 +84,7 @@ target_connections:
     after: 4
     kind: command
     label: "Take the sign down"
+    ask: "The work is done. Remove everything you added."
     command: "sudo sed -i 's/add_header Retry.*}/ /' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?)\b.*site\.conf'
     about: "Remove what you added."
@@ -87,6 +93,7 @@ target_connections:
     after: 6
     kind: command
     label: "Test and reload again"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
     about: "Forgetting this step is the classic mistake."
@@ -95,6 +102,7 @@ target_connections:
     after: 7
     kind: command
     label: "Open the doors"
+    ask: "Check with headers that the shop is open."
     command: "curl -i http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Shop is open'

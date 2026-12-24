@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the four rules"
+    ask: "On web-01, list all lines with `location` in `/etc/nginx/conf.d/site.conf`."
     command: "grep location /etc/nginx/conf.d/site.conf"
     match: '(grep|cat|less)\b.*site\.conf'
     expect: 'location = /cakes/today'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Two that fit"
+    ask: "`/cakes/plum` fits two of the rules. Fetch it: which one answers?"
     command: "curl http://web-01/cakes/plum"
     match: '^curl\b.*/cakes/plum(\s|$)'
     expect: 'a cake page'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Exactly this one"
+    ask: "Fetch `/cakes/today`. There's a rule with `=` for exactly this address."
     command: "curl http://web-01/cakes/today"
     match: '^curl\b.*/cakes/today'
     expect: 'the cake of today'
@@ -58,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Prefix against pattern"
+    ask: "`/cakes/plum.jpg` fits the beginning `/cakes/` *and* the pattern for `.jpg`. Which one wins?"
     command: "curl http://web-01/cakes/plum.jpg"
     match: '^curl\b.*/cakes/plum\.jpg'
     expect: 'a picture'
@@ -66,6 +70,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Stop the patterns"
+    ask: "Write `^~` in front of `/cakes/`: \"if this fits, don't even look at patterns\". Test and reload."
     command: "sudo sed -i 's#location /cakes/ {#location ^~ /cakes/ {#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "`^~` in front of a prefix says: \"If I fit, then don't try any patterns.\""
@@ -74,6 +79,7 @@ target_connections:
     after: 5
     kind: command
     label: "The same picture again"
+    ask: "Fetch `/cakes/plum.jpg` once more."
     command: "curl http://web-01/cakes/plum.jpg"
     match: '^curl\b.*/cakes/plum\.jpg'
     expect: 'a cake page'

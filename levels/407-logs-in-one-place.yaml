@@ -47,6 +47,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Fetch the first, and write the name on it"
+    ask: "Read web-01's `/srv/app.log` through SSH, let `sed` write ` web-01` at the end of each line, save it as `/tmp/all.log`, and show it."
     command: "ssh web-01 cat /srv/app.log | sed 's/$/ web-01/' > /tmp/all.log; cat /tmp/all.log"
     match: '^ssh\b.*web-01.*all\.log'
     expect: 'error till web-01'
@@ -56,6 +57,7 @@ target_connections:
     after: 1
     kind: command
     label: "The second goes on the end"
+    ask: "Do the same with web-02, but *add* to the file. Count the lines."
     command: "ssh web-02 cat /srv/app.log | sed 's/$/ web-02/' >> /tmp/all.log; wc -l /tmp/all.log"
     match: '^ssh\b.*web-02.*>>.*all\.log'
     expect: '^4'
@@ -65,15 +67,17 @@ target_connections:
     after: 2
     kind: command
     label: "And the third"
+    ask: "And web-03."
     command: "ssh web-03 cat /srv/app.log | sed 's/$/ web-03/' >> /tmp/all.log; wc -l /tmp/all.log"
     match: '^ssh\b.*web-03.*>>.*all\.log'
     expect: '^6'
-    about: "Six lines."
+    about: "Six lines from three machines, and each one says where it comes from."
   - from: laptop
     to: laptop
     after: 3
     kind: command
     label: "Put them in order of time"
+    ask: "Each line begins with the time. Sort the file."
     command: "sort /tmp/all.log"
     match: '^sort\b.*all\.log'
     expect: '09:03 error till web-02\s+09:04 error till web-01'
@@ -83,6 +87,7 @@ target_connections:
     after: 3
     kind: command
     label: "One question to all of them"
+    ask: "Which machine had the first `error`? Search in the sorted lines, and take the first."
     command: "sort /tmp/all.log | grep error | head -n 1"
     match: 'all\.log.*error'
     expect: '^09:03 error till web-02\s*$'

@@ -46,6 +46,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be the old phone"
+    ask: "Fetch `http://site.lab/`, and force IPv4."
     command: "curl -4 -m 3 http://site.lab/"
     match: '^curl\b.*-4.*site\.lab'
     expect: 'every phone'
@@ -54,6 +55,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Be the new phone"
+    ask: "Now force IPv6."
     command: "curl -6 -m 3 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     fails: true
@@ -62,6 +64,7 @@ target_connections:
     to: dns
     kind: command
     label: "What does the phone book say?"
+    ask: "Which IPv6 address does DNS give (type `AAAA`)? The server's is `fd00:10::20`."
     command: "dig +short AAAA site.lab"
     match: '^dig\b.*(AAAA.*site\.lab|site\.lab.*AAAA)'
     expect: 'fd00:10::99'
@@ -70,6 +73,7 @@ target_connections:
     to: dns
     kind: command
     label: "Correct it"
+    ask: "Correct it in `/etc/dnsmasq.conf` on the DNS server, and restart `dnsmasq`."
     command: "sudo sed -i 's/fd00:10::99/fd00:10::20/' /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq'
     about: "The website itself was innocent."
@@ -78,6 +82,7 @@ target_connections:
     after: 4
     kind: command
     label: "Close the ticket"
+    ask: "Be the new phone again."
     command: "curl -6 -m 3 http://site.lab/"
     match: '^curl\b.*-6.*site\.lab'
     expect: 'every phone'

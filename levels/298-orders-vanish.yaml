@@ -45,6 +45,7 @@ target_connections:
     to: app-01
     kind: command
     label: "app-01: where’s the store?"
+    ask: "On app-01, add the line `10.20.0.40 store.lab` to `/etc/hosts`."
     command: "echo '10.20.0.40 store.lab' | sudo tee -a /etc/hosts"
     match: '(tee|sed|nano|vim?|echo)\b.*/etc/hosts'
     about: "On app-01, the entry for the new store was still missing, so add it first."
@@ -53,22 +54,25 @@ target_connections:
     after: 1
     kind: command
     label: "Order through app-01"
+    ask: "From app-01, store `order:7` as `plum` on `store.lab`."
     command: "redis-cli -h store.lab set order:7 plum"
     match: '^redis-cli\b.*store\.lab\s+set\s+order:7'
     expect: 'OK'
-    about: "OK."
+    about: "`OK`. The store called store.lab has the order. But which machine is that?"
   - from: app-01
     to: cache-01
     kind: command
     label: "See it through app-01"
+    ask: "Read it from app-01."
     command: "redis-cli -h store.lab get order:7"
     match: '^redis-cli\b.*store\.lab\s+get\s+order:7'
     expect: 'plum'
-    about: "There."
+    about: "There it is. For app-01, the world's in order."
   - from: app-02
     to: cache-old
     kind: command
     label: "See it through app-02"
+    ask: "Read it from app-02."
     command: "redis-cli -h store.lab get order:7"
     match: '^redis-cli\b.*store\.lab\s+get\s+order:7'
     expect: '^\s*(\(nil\))?\s*$'
@@ -77,6 +81,7 @@ target_connections:
     to: app-02
     kind: command
     label: "Whom does app-02 mean?"
+    ask: "On app-02, ask which address `store.lab` has."
     command: "getent hosts store.lab"
     match: 'getent\b.*store\.lab|/etc/hosts'
     expect: '10\.20\.0\.49'
@@ -86,6 +91,7 @@ target_connections:
     after: 5
     kind: command
     label: "Correct the entry"
+    ask: "Replace that line in app-02's `/etc/hosts`: `store.lab` is 10.20.0.40. (Edit a copy, and copy it back.)"
     command: "sed '/store.lab/d' /etc/hosts > /tmp/hosts; sudo cp /tmp/hosts /etc/hosts; echo '10.20.0.40 store.lab' | sudo tee -a /etc/hosts"
     match: '/etc/hosts'
     about: "One name, one goal, on all machines."
@@ -94,6 +100,7 @@ target_connections:
     after: 6
     kind: command
     label: "Close the ticket"
+    ask: "Read `order:7` from app-02 again."
     command: "redis-cli -h store.lab get order:7"
     match: '^redis-cli\b.*store\.lab\s+get\s+order:7'
     expect: 'plum'

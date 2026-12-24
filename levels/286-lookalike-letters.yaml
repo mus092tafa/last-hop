@@ -30,6 +30,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Look at both links"
+    ask: "Read `/srv/links.txt` on mail-01."
     command: "cat /srv/links.txt"
     match: '(cat|less)\b.*links\.txt'
     expect: 'offers'
@@ -38,6 +39,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Let the computer search"
+    ask: "Let `grep` count the lines with `shop.lab`."
     command: "grep -c 'shop.lab' /srv/links.txt"
     match: 'grep\b.*shop.*links\.txt'
     expect: '^1\s*$'
@@ -46,6 +48,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Count the bytes"
+    ask: "Count the bytes of `shop` and of `shоp`. (The second one has a Russian o: copy it from the file.)"
     command: "echo -n shop | wc -c; echo -n shоp | wc -c"
     match: 'echo\b.*wc\s+-c'
     expect: '4\s+5'
@@ -54,6 +57,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "What’s its real name?"
+    ask: "DNS only knows simple letters. In `/srv/names.txt`, look for the true name, which begins with `xn--`."
     command: "grep xn-- /srv/names.txt"
     match: '(grep|cat)\b.*names\.txt'
     expect: 'xn--shp-nmc\.lab registered yesterday'
@@ -62,6 +66,7 @@ target_connections:
     to: mail-01
     kind: command
     label: "Keep such links out"
+    ask: "Show only links with characters *other* than a-z, 0-9, dot, slash and hyphen."
     command: "grep -v 'http://[a-z0-9./-]*$' /srv/links.txt"
     match: 'grep\b.*links\.txt'
     expect: '^http://shоp\.lab/login\s*$'

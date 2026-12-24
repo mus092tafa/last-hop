@@ -23,6 +23,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Look at your page"
+    ask: "Fetch your own page: `http://localhost:3000/`."
     command: "curl http://localhost:3000/"
     match: '^curl\b.*(localhost|127\.0\.0\.1):3000'
     expect: 'Hello from laptop'
@@ -32,12 +33,14 @@ target_connections:
     port: 3000
     kind: refused
     label: "Try it as your colleague"
+    ask: "From relay-01, try `http://laptop:3000/`."
     command: "curl -m 3 http://laptop:3000/"
     about: "From relay-01 it's refused. The program listens on 127.0.0.1, so it only hears the laptop itself."
   - from: laptop
     to: laptop
     kind: command
     label: "Dig the tunnel backwards"
+    ask: "From your laptop, open an SSH tunnel to relay-01 that works backwards (`-R`): port 9000 over there leads to `localhost:3000` here. Add `-f -N`, so it runs in the background."
     command: "ssh -f -N -R 9000:localhost:3000 relay-01"
     match: '^ssh\b.*-\w*R\s*9000:(localhost|127\.0\.0\.1):3000'
     about: "`-L` brings a remote port to you. `-R` does the reverse: port 9000 on relay-01 leads back to port 3000 on your laptop. You make the connection, so no door on your side has to open."
@@ -45,6 +48,7 @@ target_connections:
     to: relay-01
     kind: command
     label: "Find the new port"
+    ask: "On relay-01, list the listening sockets. Which one is new?"
     command: "ss -tln"
     match: '^(sudo\s+)?ss\b.*l'
     expect: '127\.0\.0\.1:9000'
@@ -53,6 +57,7 @@ target_connections:
     to: relay-01
     kind: command
     label: "Show the page to your colleague"
+    ask: "On relay-01, open `http://localhost:9000/`."
     command: "curl http://localhost:9000/"
     match: '^curl\b.*(localhost|127\.0\.0\.1):9000'
     expect: 'Hello from laptop'
@@ -61,6 +66,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Close the tunnel"
+    ask: "Back on your laptop, end the tunnel: `pkill -f` with a part of its command."
     command: "pkill -f 9000:localhost"
     match: '^(sudo\s+)?(pkill|kill|killall)\b'
     about: "The tunnel lives as long as the ssh program in the background. Stop it when you're done. Companies watch for forgotten tunnels, since they lead past the firewall."
@@ -69,6 +75,7 @@ target_connections:
     after: 6
     kind: command
     label: "Check that it is gone"
+    ask: "On relay-01, try port 9000 again."
     command: "curl -m 3 http://localhost:9000/"
     match: '^curl\b.*(localhost|127\.0\.0\.1):9000'
     fails: true

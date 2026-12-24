@@ -31,6 +31,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Start without a guard"
+    ask: "On db-01, create a table `members` with `mail` and `name`, both text."
     command: "psql -h db-01 -U app -c \"CREATE TABLE members (mail text, name text)\""
     match: '^psql\b.*CREATE TABLE members'
     expect: 'CREATE TABLE'
@@ -39,6 +40,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Register twice"
+    ask: "Insert `alex@shop.lab` twice: once as Alex, and once as Alexa."
     command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alex')\"; psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alexa')\""
     match: '^psql\b.*INSERT INTO members.*alex@'
     expect: 'INSERT 0 1'
@@ -47,6 +49,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Who logs in now?"
+    ask: "Which `name` belongs to `alex@shop.lab`?"
     command: "psql -h db-01 -U app -c \"SELECT name FROM members WHERE mail = 'alex@shop.lab'\""
     match: '^psql\b.*SELECT.*members'
     expect: '2 rows'
@@ -55,6 +58,7 @@ target_connections:
     to: db-01
     kind: command
     label: "Start again with a guard"
+    ask: "Delete the table, and create it again, but with `mail text UNIQUE`."
     command: "psql -h db-01 -U app -c \"DROP TABLE members\"; psql -h db-01 -U app -c \"CREATE TABLE members (mail text UNIQUE, name text)\""
     match: '^psql\b.*members.*UNIQUE'
     expect: 'CREATE TABLE'
@@ -64,6 +68,7 @@ target_connections:
     after: 4
     kind: command
     label: "Register"
+    ask: "Register Alex."
     command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alex')\""
     match: '^psql\b.*INSERT INTO members.*alex@'
     expect: 'INSERT 0 1'
@@ -73,6 +78,7 @@ target_connections:
     after: 5
     kind: command
     label: "Register once more"
+    ask: "Register Alexa with the same address."
     command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('alex@shop.lab', 'Alexa')\""
     match: '^psql\b.*INSERT INTO members.*alex@'
     expect: 'duplicate key value'
@@ -82,6 +88,7 @@ target_connections:
     after: 5
     kind: command
     label: "Get around the guard"
+    ask: "Try it with a capital letter: `Alex@shop.lab`."
     command: "psql -h db-01 -U app -c \"INSERT INTO members VALUES ('Alex@shop.lab', 'Alexa')\""
     match: '^psql\b.*INSERT INTO members.*Alex@'
     expect: 'INSERT 0 1'

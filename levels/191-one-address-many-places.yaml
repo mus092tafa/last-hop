@@ -51,6 +51,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Read the map"
+    ask: "On the router, read `/srv/map.txt`: the same address, reachable in several cities."
     command: "cat /srv/map.txt"
     match: '(cat|less|grep)\b.*map\.txt'
     expect: 'tokyo distance=9'
@@ -59,6 +60,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Which way do you take?"
+    ask: "Ask your laptop which way it would send a packet to 10.50.0.1. (`ip route get`)"
     command: "ip route get 10.50.0.1"
     match: '^ip\s+r\w*\s+get\s+10\.50\.0\.1'
     expect: 'via 10\.10\.0\.20'
@@ -67,6 +69,7 @@ target_connections:
     to: berlin-01
     kind: command
     label: "Visit the one in Berlin"
+    ask: "The Berlin copy can also be reached at its own address, 10.20.0.31. Fetch its page."
     command: "curl -m 3 http://10.20.0.31/"
     match: '^curl\b.*10\.20\.0\.31'
     expect: 'berlin-01'
@@ -75,6 +78,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Berlin has a power cut"
+    ask: "Take the `berlin` line out of `/srv/map.txt` on gw-01, and show the rest."
     command: "sudo sed -i '/berlin/d' /srv/map.txt; cat /srv/map.txt"
     match: '(sed|nano|vim?)\b.*map\.txt'
     expect: '^10\.50\.0\.1 via tokyo'
@@ -83,6 +87,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Follow the new map"
+    ask: "Send packets for `10.50.0.1/32` via 10.10.0.30 from now on. `ip route replace` swaps the old way for the new."
     command: "sudo ip route replace 10.50.0.1/32 via 10.10.0.30"
     match: 'ip\s+r\w*\s+replace\s+10\.50\.0\.1\S*\s+via\s+10\.10\.0\.30'
     about: "In real life, the routers do this among themselves (BGP), within seconds."
@@ -91,6 +96,7 @@ target_connections:
     after: 5
     kind: command
     label: "Which way now?"
+    ask: "Ask again which way packets to 10.50.0.1 go."
     command: "ip route get 10.50.0.1"
     match: '^ip\s+r\w*\s+get\s+10\.50\.0\.1'
     expect: 'via 10\.10\.0\.30'

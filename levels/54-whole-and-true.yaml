@@ -87,6 +87,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Look before you download"
+    ask: "Look at the headers of `/setup.txt` on files-01. How big is it?"
     command: "curl -I http://files-01/setup.txt"
     match: '^curl\b.*setup\.txt'
     expect: 'Accept-Ranges: bytes'
@@ -95,6 +96,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Have a broken download"
+    ask: "Pretend the line broke: download only the bytes 0-199, into `/tmp/setup.txt`."
     command: "curl -s -r 0-199 -o /tmp/setup.txt http://files-01/setup.txt"
     match: '^curl\b.*-r\s*0-'
     about: "Pretend that the connection broke after 200 bytes: `-r` asks for that range only."
@@ -102,6 +104,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Go on where it stopped"
+    ask: "Continue the download: `-C -` looks at what's already there."
     command: "curl -s -C - -o /tmp/setup.txt http://files-01/setup.txt"
     match: '^curl\b.*-C\s*-'
     about: "`-C -` looks at your file and asks for the rest. With a file of ten gigabytes, you will love this option."
@@ -109,6 +112,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Take its fingerprint"
+    ask: "Make the SHA-256 fingerprint of `/tmp/setup.txt`."
     command: "sha256sum /tmp/setup.txt"
     match: '^sha256sum\b'
     expect: 'c6c9030c03737c65a159ba392cf348cb94170bedc335b40848d1a6627c50c536'
@@ -117,6 +121,7 @@ target_connections:
     to: files-01
     kind: command
     label: "Compare with the original"
+    ask: "Compare it with the one the maker publishes: `/setup.sha256` on files-01."
     command: "curl http://files-01/setup.sha256"
     match: '^curl\b.*setup\.sha256'
     expect: 'c6c9030c03737c65a159ba392cf348cb94170bedc335b40848d1a6627c50c536'
@@ -125,6 +130,7 @@ target_connections:
     to: mirror-01
     kind: command
     label: "Try the fast server"
+    ask: "Fetch the same file from the fast server, mirror-01, as `/tmp/mirror.txt`."
     command: "curl -s -o /tmp/mirror.txt http://mirror-01/setup.txt"
     match: '^curl\b.*mirror-01/setup\.txt'
     about: "The same name and the same size. Good enough?"
@@ -132,6 +138,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Check that one too"
+    ask: "Make the fingerprints of both files."
     command: "sha256sum /tmp/setup.txt /tmp/mirror.txt"
     match: '^sha256sum\b.*mirror'
     about: "The fingerprints differ. Somebody changed the file on the mirror. Don't run it!"
@@ -139,6 +146,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Find the change"
+    ask: "Which line is different?"
     command: "diff /tmp/setup.txt /tmp/mirror.txt"
     match: '^diff\b'
     expect: 'passw'

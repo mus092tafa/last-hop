@@ -24,6 +24,7 @@ target_connections:
     to: web-01
     kind: command
     label: "What does the alarm look like?"
+    ask: "Fetch the page of web-01, as the alarm does."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     fails: true
@@ -32,6 +33,7 @@ target_connections:
     to: laptop
     kind: command
     label: "Write the page"
+    ask: "Write `/tmp/page.txt` in short, numbered lines: `1 see:` connection refused, `2 do:` start `nginx`, `3 check:` the page says Hello, `4 no luck after 10 minutes: call kim`."
     command: "printf '1 see: connection refused on web-01\\n2 do: ssh web-01, sudo systemctl start nginx\\n3 check: curl http://web-01/ says Hello\\n4 no luck after 10 minutes: call kim\\n' | tee /tmp/page.txt"
     match: '(printf|echo|tee)\b.*check'
     expect: 'call kim'
@@ -41,6 +43,7 @@ target_connections:
     after: 2
     kind: command
     label: "Now follow only the page: number 2"
+    ask: "Pretend to know nothing but the page: start `nginx` on web-01."
     command: "sudo systemctl start nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "Don't think. Whatever you need to know that *isn't* there is missing from the page."
@@ -49,6 +52,7 @@ target_connections:
     after: 3
     kind: command
     label: "Number 3"
+    ask: "Fetch the page."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello'
@@ -57,6 +61,7 @@ target_connections:
     to: laptop
     kind: command
     label: "And who looks after it?"
+    ask: "A page like this gets old. Add at the end when it was `last tried`, and by whom."
     command: "echo 'last tried: today, by me' | tee -a /tmp/page.txt"
     match: '(echo|printf|tee)\b.*(tried|tested)'
     expect: 'last tried|tested'

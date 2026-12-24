@@ -53,14 +53,16 @@ target_connections:
     to: web-01
     kind: command
     label: "Visit the shop"
+    ask: "Fetch `https://shop.lab/`, trusting `/etc/netgame/ca.crt`."
     command: "curl --cacert /etc/netgame/ca.crt https://shop.lab/"
     match: '^curl\b.*https://shop\.lab'
     expect: 'Shop'
-    about: "All good."
+    about: "All good: the certificate is made out to shop.lab, and that's the name you asked for."
   - from: laptop
     to: web-01
     kind: command
     label: "Visit the blog"
+    ask: "Fetch `https://blog.lab/` in the same way. What does the error say about the name?"
     command: "curl --cacert /etc/netgame/ca.crt https://blog.lab/"
     match: '^curl\b.*https://blog\.lab'
     expect: 'no alternative certificate'
@@ -70,6 +72,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Make a passport for the blog"
+    ask: "On web-01, make a self-signed certificate for `blog.lab` (also as `subjectAltName`): `blog.key` and `blog.crt` in `/etc/nginx/tls/`."
     command: "sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=blog.lab -addext subjectAltName=DNS:blog.lab -keyout /etc/nginx/tls/blog.key -out /etc/nginx/tls/blog.crt"
     match: 'openssl\s+req\b.*blog'
     about: "Signed by yourself, which is enough for this exercise."
@@ -77,6 +80,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Hand it to the right server"
+    ask: "In `/etc/nginx/conf.d/site.conf`, the blog's lines are marked `# blog`. Give them the new certificate and the new key."
     command: "sudo sed -i -e '/# blog/s#tls/site.crt#tls/blog.crt#' -e '/# blog/s#netgame/shop.key#nginx/tls/blog.key#' /etc/nginx/conf.d/site.conf"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "Each `server` block may have its own certificate. We only change the line that is marked `# blog`."
@@ -85,14 +89,16 @@ target_connections:
     after: 4
     kind: command
     label: "Test and reload"
+    ask: "Test and reload."
     command: "sudo nginx -t && sudo systemctl reload nginx"
     match: 'systemctl\s+re(start|load)\s+nginx|nginx\s+-s\s+reload'
-    about: "As always."
+    about: "The server now has two passports, and has to choose the right one each time."
   - from: laptop
     to: web-01
     after: 5
     kind: command
     label: "Ask for the blog’s passport"
+    ask: "Ask web-01 port 443 for the certificate of `blog.lab`: `openssl s_client` with `-servername`. Read the `subject`."
     command: "openssl s_client -connect web-01:443 -servername blog.lab </dev/null | openssl x509 -noout -subject"
     match: 'openssl\s+s_client.*-servername\s+blog\.lab'
     expect: 'CN ?= ?blog\.lab'
@@ -102,6 +108,7 @@ target_connections:
     after: 5
     kind: command
     label: "Ask for the shop’s"
+    ask: "The same address, but with `-servername shop.lab`."
     command: "openssl s_client -connect web-01:443 -servername shop.lab </dev/null | openssl x509 -noout -subject"
     match: 'openssl\s+s_client.*-servername\s+shop\.lab'
     expect: 'CN ?= ?shop\.lab'
@@ -111,6 +118,7 @@ target_connections:
     after: 5
     kind: command
     label: "Read the blog"
+    ask: "Read the blog. `-k` skips the check, because nobody has signed for the new certificate."
     command: "curl -k https://blog.lab/"
     match: '^curl\b.*https://blog\.lab'
     expect: 'Blog'

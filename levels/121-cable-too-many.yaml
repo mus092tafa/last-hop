@@ -53,6 +53,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Read the notes"
+    ask: "Read the first 6 lines of `/srv/switch.log` on gw-01."
     command: "head -n 6 /srv/switch.log"
     match: '(head|cat|less)\b.*switch\.log'
     expect: 'port 7 up'
@@ -61,6 +62,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Follow one computer"
+    ask: "Follow the computer that ends in `00:31`. On which ports does the switch see it?"
     command: "grep 00:31 /srv/switch.log"
     match: 'grep\b.*00:31.*switch\.log'
     expect: 'from port 3 to port 7'
@@ -69,6 +71,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Compare the ports"
+    ask: "Read `/srv/ports.txt`."
     command: "cat /srv/ports.txt"
     match: '(cat|less|sort|awk)\b.*ports\.txt'
     expect: 'port-3 91 884213'
@@ -77,6 +80,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Pick the noisy ones"
+    ask: "Which ports have more than 1000 packets (column 3)?"
     command: "awk '$3 > 1000 {print $1}' /srv/ports.txt"
     match: 'awk\b.*ports\.txt'
     expect: '^port-3\s+port-7\s*$'
@@ -85,6 +89,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Close one end"
+    ask: "Both ends of the cable are in the same switch. Turn `port-7` off in `/srv/switch.conf`."
     command: "sudo sed -i 's/port-7=on/port-7=off/' /srv/switch.conf"
     match: '(sed|nano|vim?)\b.*switch\.conf'
     about: "The storm ends at once. Pulling out the cable is just as good."
@@ -93,6 +98,7 @@ target_connections:
     after: 5
     kind: command
     label: "Protect against the next cable"
+    ask: "And next time? Switch on `loop-protection`."
     command: "sudo sed -i 's/loop-protection=off/loop-protection=on/' /srv/switch.conf"
     match: '(sed|nano|vim?)\b.*switch\.conf'
     about: "The real name is STP, *spanning tree*. The switches talk to each other, find loops and close one port by themselves. So you may even lay a second cable on purpose, as a spare."
@@ -100,6 +106,7 @@ target_connections:
     to: gw-01
     kind: command
     label: "Check both"
+    ask: "Read the file."
     command: "cat /srv/switch.conf"
     match: '(cat|less|grep)\b.*switch\.conf'
     expect: 'loop-protection=on[\s\S]*port-7=off'

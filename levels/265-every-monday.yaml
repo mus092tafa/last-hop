@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Find the slow moments"
+    ask: "On web-01, column 3 of `/srv/slow.txt` is milliseconds. Show everything over 1000."
     command: "awk '$3 > 1000' /srv/slow.txt"
     match: 'slow\.txt'
     expect: '^(Mon 09:0\d \d{4}\s*){4}$'
@@ -47,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the opposite"
+    ask: "Check the opposite: show all lines *without* `Mon 09`. Is one of those slow?"
     command: "grep -v 'Mon 09' /srv/slow.txt"
     match: 'slow\.txt'
     expect: 'Wed 09:03 85[\s\S]*Mon 13:30 91'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Who gets up on Monday at nine?"
+    ask: "What starts on a Monday? Look for `Mon` in `/srv/jobs.txt`."
     command: "grep Mon /srv/jobs.txt"
     match: '(grep|cat|less)\b.*jobs\.txt'
     expect: '09:00 Mon weekly-report'
@@ -63,6 +66,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Move it to a quiet hour"
+    ask: "Move the weekly report from 09:00 to 03:00."
     command: "sudo sed -i 's/09:00 Mon weekly-report/03:00 Mon weekly-report/' /srv/jobs.txt"
     match: '(sed|nano|vim?|tee)\b.*jobs\.txt'
     about: "At three at night, it disturbs nobody. And who reads the report before nine?"
@@ -70,6 +74,7 @@ target_connections:
     to: web-01
     kind: command
     label: "When do you close this ticket?"
+    ask: "You can't see today whether it helped. Write into `/tmp/ticket6.txt` when you'll `check again`: next Monday, 09:05."
     command: "echo 'check again next Monday 09:05' | tee /tmp/ticket6.txt"
     match: '(echo|printf|tee)\b.*[Mm]onday'
     expect: '[Mm]onday'

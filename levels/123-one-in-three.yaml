@@ -79,6 +79,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Look six times"
+    ask: "Fetch front-01's page six times (`/?n=[1-6]`), and count the different answers."
     command: "curl -s 'http://front-01/?n=[1-6]' | sort | uniq -c"
     match: '^curl\b.*front-01.*\[1-\d+\]'
     expect: '3 euros'
@@ -87,6 +88,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Ask each one directly"
+    ask: "From front-01, ask all three app servers directly: 10.20.0.31, .32 and .33."
     command: "curl -s http://10.20.0.31/ http://10.20.0.32/ http://10.20.0.33/"
     match: '^curl\b.*10\.20\.0\.3[123]'
     expect: '3 euros'
@@ -95,6 +97,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Fetch a good one and the bad one"
+    ask: "Copy the settings of app-01 to `/tmp/good.conf`, and those of app-02 to `/tmp/bad.conf`."
     command: "scp app-01:/etc/nginx/conf.d/site.conf /tmp/good.conf; scp app-02:/etc/nginx/conf.d/site.conf /tmp/bad.conf"
     match: '^scp\b.*app-0[123]:.*site\.conf'
     about: "Don't guess what's different. Compare."
@@ -102,6 +105,7 @@ target_connections:
     to: front-01
     kind: command
     label: "Compare them"
+    ask: "Compare the two."
     command: "diff /tmp/good.conf /tmp/bad.conf"
     match: 'diff\b.*\.conf.*\.conf'
     expect: '4 euros[\s\S]*3 euros|3 euros[\s\S]*4 euros'
@@ -110,6 +114,7 @@ target_connections:
     to: app-02
     kind: command
     label: "Repair it"
+    ask: "On app-02, correct the price to 4 euros. Test and reload."
     command: "sudo sed -i 's/3 euros/4 euros/' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     go: ["ssh front-01","ssh app-02"]
@@ -119,7 +124,8 @@ target_connections:
     after: 5
     kind: command
     label: "Count again"
+    ask: "Count six visits again."
     command: "curl -s 'http://front-01/?n=[1-6]' | sort | uniq -c"
     match: '^curl\b.*front-01.*\[1-\d+\]'
     expect: '^\s*\d+ Tea: 4 euros\s*$'
-    about: "6 times 4 euros."
+    about: "Six times 4 euros. Counting the answers showed what a single look never could."

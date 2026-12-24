@@ -42,6 +42,7 @@ target_connections:
     to: dns
     kind: command
     label: "Whose number is .25?"
+    ask: "`dig -x` turns a number into a name. Ask 10.10.0.53 who 10.10.0.25 is."
     command: "dig @10.10.0.53 +short -x 10.10.0.25"
     match: '^dig\b.*-x\s+10\.10\.0\.25'
     expect: 'mail\.lab\.'
@@ -50,6 +51,7 @@ target_connections:
     to: dns
     kind: command
     label: "And does mail.lab have this number?"
+    ask: "Now the other direction: which number does `mail.lab` have? Both answers must match."
     command: "dig @10.10.0.53 +short mail.lab"
     match: '^dig\b.*mail\.lab'
     expect: '10\.10\.0\.25'
@@ -58,6 +60,7 @@ target_connections:
     to: dns
     kind: command
     label: "A stranger calls from .66"
+    ask: "Somebody calls from 10.10.0.66. Ask who that is."
     command: "dig @10.10.0.53 +short -x 10.10.0.66"
     match: '^dig\b.*-x\s+10\.10\.0\.66'
     expect: '^\s*$'
@@ -66,6 +69,7 @@ target_connections:
     to: dns
     kind: command
     label: "Give the new mail server a name"
+    ask: "It's our own new mail server! On the DNS server, add `host-record=mail-2.lab,10.10.0.66` to `/etc/dnsmasq.conf` (this makes both directions), and restart `dnsmasq`."
     command: "echo 'host-record=mail-2.lab,10.10.0.66' | sudo tee -a /etc/dnsmasq.conf; sudo systemctl restart dnsmasq"
     match: 'dnsmasq\.conf'
     about: "But it wasn't a stranger: it's our new second server! Its letters all ended up in spam. dnsmasq makes both directions out of this one line. On the internet, the backward one is entered by whoever *owns the address*, so by your provider."
@@ -74,6 +78,7 @@ target_connections:
     after: 4
     kind: command
     label: "Check the number"
+    ask: "Ask for the name of 10.10.0.66 again."
     command: "dig @10.10.0.53 +short -x 10.10.0.66"
     match: '^dig\b.*-x\s+10\.10\.0\.66'
     expect: 'mail-2\.lab\.'
@@ -83,6 +88,7 @@ target_connections:
     after: 4
     kind: command
     label: "Check the name"
+    ask: "And for the number of `mail-2.lab`."
     command: "dig @10.10.0.53 +short mail-2.lab"
     match: '^dig\b.*mail-2\.lab'
     expect: '10\.10\.0\.66'

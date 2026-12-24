@@ -34,6 +34,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come as nobody in particular"
+    ask: "Fetch web-01's page, without saying anything about your language."
     command: "curl http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Welcome'
@@ -42,6 +43,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come from Berlin"
+    ask: "Now add the header `Accept-Language: de`."
     command: "curl -H 'Accept-Language: de' http://web-01/"
     match: '^curl\b.*[Ll]anguage:\s*de'
     expect: 'Willkommen'
@@ -50,6 +52,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Come from Paris"
+    ask: "And `Accept-Language: fr`?"
     command: "curl -H 'Accept-Language: fr' http://web-01/"
     match: '^curl\b.*[Ll]anguage:\s*fr'
     expect: 'Welcome'
@@ -58,6 +61,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Teach it French"
+    ask: "In `/etc/nginx/conf.d/site.conf`, add an `if ($http_accept_language ~ ^fr)` that returns 200 and `Bienvenue`, in front of the German one. Test and reload."
     command: "sudo sed -i 's#if ($http_accept_language ~ ^de)#if ($http_accept_language ~ ^fr) { return 200 \"<h1>Bienvenue</h1>\\\\n\"; } &#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "One more line above the German one."
@@ -66,15 +70,17 @@ target_connections:
     after: 4
     kind: command
     label: "Come from Paris again"
+    ask: "Come from Paris again."
     command: "curl -H 'Accept-Language: fr' http://web-01/"
     match: '^curl\b.*[Ll]anguage:\s*fr'
     expect: 'Bienvenue'
-    about: "Bienvenue!"
+    about: "Bienvenue! The same address, another answer: the header `Accept-Language` decides."
   - from: web-01
     to: web-01
     after: 5
     kind: command
     label: "Warn the caches"
+    ask: "A cache must know that this page depends on the language: add the header `Vary Accept-Language` in `location /`. Test and reload."
     command: "sudo sed -i 's#location / {#& add_header Vary Accept-Language;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
     match: '(sed|nano|vim?|tee)\b.*site\.conf'
     about: "One address with three answers! A cache on the way would keep the first one for everybody. `Vary` says: \"This answer depends on the language.\""
@@ -82,6 +88,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Check the warning"
+    ask: "Fetch the German page with headers, and find `Vary`."
     command: "curl -i -H 'Accept-Language: de' http://web-01/"
     match: '^curl\b.*-\w*[iIv].*web-01'
     expect: 'Vary: Accept-Language'

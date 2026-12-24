@@ -39,6 +39,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Listen to the traffic"
+    ask: "On web-01, record 6 packets with `tcpdump`, but leave out port 22, which is you."
     command: "sudo tcpdump -n -c 6 not port 22"
     match: 'tcpdump\b'
     expect: '10\.10\.0\.20\.\d+ > 10\.10\.0\.66'
@@ -47,6 +48,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Read the message"
+    ask: "Who's 10.10.0.66? Record 8 packets to and from this address, and show their text (`-A`)."
     command: "sudo tcpdump -n -A -c 8 host 10.10.0.66"
     match: 'tcpdump\b.*-\w*A'
     expect: 'GET /gate\?id=web-01'
@@ -55,6 +57,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Cut the line"
+    ask: "Reject everything that goes *out* to 10.10.0.66: chain `OUTPUT`."
     command: "sudo iptables -A OUTPUT -d 10.10.0.66 -j REJECT"
     match: 'iptables\s+-A\s+OUTPUT.*10\.10\.0\.66.*(DROP|REJECT)'
     about: "The `OUTPUT` chain is for packets this machine sends itself. `-d` is the destination."
@@ -62,6 +65,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Prove it"
+    ask: "Prove it: try to reach `http://10.10.0.66/` from web-01."
     command: "curl -m 3 http://10.10.0.66/"
     match: '^curl\b.*10\.10\.0\.66'
     fails: true
@@ -70,6 +74,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Allow answers"
+    ask: "Now turn it around: allow only what's needed. First, outgoing packets of existing connections (`ESTABLISHED,RELATED`)."
     command: "sudo iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
     match: 'iptables\s+-A\s+OUTPUT.*ESTABLISHED.*ACCEPT'
     about: "Answers to visitors, and to your SSH session, are outgoing packets too. Allow them first, or you lock yourself out."
@@ -77,6 +82,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Allow yourself"
+    ask: "Allow everything that goes out through `lo`, the machine's line to itself."
     command: "sudo iptables -A OUTPUT -o lo -j ACCEPT"
     match: 'iptables\s+-A\s+OUTPUT.*-o lo.*ACCEPT'
     about: "`-o` is the outgoing network card. Through the loopback, the machine talks to itself."
@@ -84,6 +90,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Allow updates"
+    ask: "Allow TCP to the update server, 10.10.0.30, port 80."
     command: "sudo iptables -A OUTPUT -p tcp -d 10.10.0.30 --dport 80 -j ACCEPT"
     match: 'iptables\s+-A\s+OUTPUT.*10\.10\.0\.30.*ACCEPT'
     about: "The one thing this server really has to contact: updates-01, port 80."
@@ -91,6 +98,7 @@ target_connections:
     to: web-01
     kind: command
     label: "Forbid the rest"
+    ask: "Set the policy of `OUTPUT` to `DROP`."
     command: "sudo iptables -P OUTPUT DROP"
     match: 'iptables\s+-P\s+OUTPUT\s+DROP'
     about: "From now on, a new call needs a rule."
@@ -99,6 +107,7 @@ target_connections:
     after: 8
     kind: command
     label: "Fetch updates"
+    ask: "Fetch the updates from `http://10.10.0.30/`."
     command: "curl -m 3 http://10.10.0.30/"
     match: '^curl\b.*(10\.10\.0\.30|updates-01)'
     expect: 'Hello from updates-01'
@@ -108,6 +117,7 @@ target_connections:
     after: 8
     kind: command
     label: "Visit the site"
+    ask: "From your laptop, check that the website still answers."
     command: "curl -m 3 http://web-01/"
     match: '^curl\b.*web-01'
     expect: 'Hello from web-01'

@@ -30,6 +30,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Save a session"
+    ask: "From app-01, save a session in Redis on cache-01: `session:42` is `alex`."
     command: "redis-cli -h cache-01 set session:42 alex"
     match: '^redis-cli\b.*set\s+session'
     expect: '^OK'
@@ -38,6 +39,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Look inside from anywhere"
+    ask: "From your laptop, ask the same Redis for the names of all entries: `keys '*'`."
     command: "redis-cli -h cache-01 keys '*'"
     match: '^redis-cli\b.*keys'
     expect: 'session:42'
@@ -46,6 +48,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Become somebody else"
+    ask: "Overwrite `session:42` with `admin`."
     command: "redis-cli -h cache-01 set session:42 admin"
     match: '^redis-cli\b.*set\s+session:42\s+admin'
     expect: '^OK'
@@ -54,6 +57,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Set a password"
+    ask: "On cache-01, set the password `paper-boat`: `config set requirepass`."
     command: "redis-cli -h cache-01 config set requirepass paper-boat"
     match: '^redis-cli\b.*config\s+set\s+requirepass'
     expect: '^OK'
@@ -62,14 +66,16 @@ target_connections:
     to: cache-01
     kind: command
     label: "Try again without it"
+    ask: "From your laptop, try to read `session:42`."
     command: "redis-cli -h cache-01 get session:42"
     match: '^redis-cli\b.*get\s+session'
     expect: 'NOAUTH'
-    about: "`NOAUTH`: first say who you are."
+    about: "`NOAUTH`: first say who you are. Redis no longer trusts somebody just because they've found the door."
   - from: app-01
     to: cache-01
     kind: command
     label: "Give the app the password"
+    ask: "From app-01, read it with the password (`-a`)."
     command: "redis-cli -h cache-01 -a paper-boat get session:42"
     match: '^redis-cli\b.*-a\s*paper-boat.*get'
     expect: 'admin'
@@ -78,6 +84,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Let in only the app"
+    ask: "On cache-01, let only the app, 10.10.0.20, reach TCP port 6379."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 -s 10.10.0.20 -j ACCEPT"
     match: 'iptables\s.*INPUT.*10\.10\.0\.20.*ACCEPT'
     about: "A password can be guessed or leak. So add a second layer: only app-01 may connect at all."
@@ -85,6 +92,7 @@ target_connections:
     to: cache-01
     kind: command
     label: "Shut out the rest"
+    ask: "And drop everybody else on that port."
     command: "sudo iptables -A INPUT -p tcp --dport 6379 -j DROP"
     match: 'iptables\s.*INPUT.*6379.*(DROP|REJECT)'
     about: "First the exception, then the rule."
@@ -93,5 +101,6 @@ target_connections:
     port: 6379
     kind: timeout
     label: "Knock from your laptop"
+    ask: "Knock on port 6379 from your laptop."
     command: "nc -zv -w 3 cache-01 6379"
     about: "You can't even ask for the password any more. Two layers: that's called defence in depth."

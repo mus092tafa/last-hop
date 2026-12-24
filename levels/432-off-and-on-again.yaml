@@ -33,14 +33,16 @@ target_connections:
     to: router-01
     kind: command
     label: "It’s stopped working"
+    ask: "Try to open `http://router-01/`."
     command: "curl -m 3 http://router-01/"
     match: '^curl\b.*router-01'
     fails: true
-    about: "Refused."
+    about: "Refused: the machine lives, but the program on it doesn't."
   - from: router-01
     to: router-01
     kind: command
     label: "FIRST look"
+    ask: "Don't switch it off yet! First read `/srv/router.log`: a restart wipes out every clue."
     command: "cat /srv/router.log"
     match: 'router\.log'
     expect: 'memory full'
@@ -50,6 +52,7 @@ target_connections:
     after: 2
     kind: command
     label: "Then switch it off and on"
+    ask: "Now restart `nginx` on router-01."
     command: "sudo systemctl restart nginx"
     match: 'systemctl\s+(re)?start\s+nginx'
     about: "A fresh start: empty memory, no half-finished business, all settings read again."
@@ -58,6 +61,7 @@ target_connections:
     after: 3
     kind: command
     label: "It works!"
+    ask: "Try the page again."
     command: "curl http://router-01/"
     match: '^curl\b.*router-01'
     expect: 'Hello from router-01'
@@ -66,6 +70,7 @@ target_connections:
     to: router-01
     kind: command
     label: "Why Thursday?"
+    ask: "Look at `/srv/memory.txt`. On two days it was 100 and 180: how much more is that every day?"
     command: "cat /srv/memory.txt; echo $((180 - 100)) more every day"
     match: 'echo\b.*180\s*-\s*100'
     expect: '80 more'
@@ -74,6 +79,7 @@ target_connections:
     to: router-01
     kind: command
     label: "So?"
+    ask: "Write a plan into `/tmp/plan.txt`: today: `restart every sunday`. This month: find the hole."
     command: "printf 'today: restart every sunday\\nthis month: find the hole\\n' | tee /tmp/plan.txt"
     match: '(printf|echo|tee)\b.*(restart|hole)'
     expect: 'hole'

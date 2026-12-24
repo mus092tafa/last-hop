@@ -1,0 +1,87 @@
+id: 472-empty-shelf
+title: "Ticket 27: “forbidden”, says our own shop"
+topic: "index files, a 403 that has nothing to do with rights"
+skills: [http, troubleshooting]
+proves: "Recognises a missing start page behind a 403"
+brief: >
+  **Ticket:** "Since the new design went online, the shop says `403 Forbidden`. We haven't forbidden anything! Has somebody hacked us?" No. nginx is only looking for a certain name.
+
+networks:
+  - { id: office, name: office, subnet: 10.10.0.0/24 }
+
+machines:
+  - { id: laptop, kind: laptop, user: dev, terminal: true, networks: { office: 10.10.0.10 } }
+  - id: web-01
+    kind: server
+    user: dev
+    networks: { office: 10.10.0.20 }
+    services:
+      - { name: sshd, port: 22 }
+      - { name: nginx, port: 80 }
+    files:
+      /etc/nginx/conf.d/site.conf: |
+        server {
+            listen 80;
+            root /var/www/shop;
+            index index.html;
+        }
+      /var/www/shop/start.html: |
+        <h1>Welcome to the new shop</h1>
+      /var/www/shop/logo.txt: |
+        a cup of tea
+
+target_connections:
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "See it for yourself"
+    ask: "Fetch only the headers of web-01's start page."
+    command: "curl -s -I http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: '403'
+    about: "403. The ticket is right."
+  - from: laptop
+    to: web-01
+    kind: command
+    label: "Is everything forbidden?"
+    ask: "Try another file: `/logo.txt`."
+    command: "curl -s http://web-01/logo.txt"
+    match: '^curl\b.*logo\.txt'
+    expect: 'a cup of tea'
+    about: "It opens! So it's not about rights. Only `/` is a problem."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "What is nginx looking for?"
+    ask: "Read nginx's settings on web-01."
+    command: "cat /etc/nginx/conf.d/site.conf"
+    match: '(cat|less|grep)\b.*site\.conf'
+    expect: 'index index\.html'
+    about: "If somebody asks for a folder, nginx shows the file named after `index`. Here: `index.html`."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "And what’s there?"
+    ask: "List the folder `/var/www/shop`."
+    command: "ls /var/www/shop"
+    match: '^(sudo\s+)?ls\b.*/var/www/shop'
+    expect: 'start\.html'
+    about: "`start.html`. The designers liked that name better. nginx finds no start page, could show a list of the files instead, but mustn't: *that's* what is forbidden."
+  - from: web-01
+    to: web-01
+    kind: command
+    label: "Teach it the new name"
+    ask: "Put `start.html` before `index.html` in the `index` line. Test and reload."
+    command: "sudo sed -i 's#index index.html;#index start.html index.html;#' /etc/nginx/conf.d/site.conf; sudo nginx -t && sudo systemctl reload nginx"
+    match: '(sed|nano|vim?|tee)\b.*site\.conf'
+    about: "It tries them from left to right."
+  - from: laptop
+    to: web-01
+    after: 5
+    kind: command
+    label: "Open the shop"
+    ask: "Fetch the start page again."
+    command: "curl -s http://web-01/"
+    match: '^curl\b.*web-01'
+    expect: 'Welcome to the new shop'
+    about: "**Closed.** Nobody was hacked. A 403 for a *folder*, while its files open, nearly always means: no start page."
