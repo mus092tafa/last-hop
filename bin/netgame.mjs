@@ -2,7 +2,7 @@
 // lasthop — start Last Hop, the networking game, from a terminal (Linux, macOS, Windows).
 // Uses only Node built-ins so it runs before `npm install`.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
 import { get } from 'node:http';
 import { homedir, platform, userInfo } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const IS_WIN = platform() === 'win32';
 const IMAGE = 'netgame/machine:latest';
+/** The server exits with this after downloading an update (see server/src/update.ts). */
+const RESTART = 75;
 
 // A terminal opened before Docker Desktop was installed doesn't have it on its PATH yet.
 if (IS_WIN) {
@@ -47,6 +49,8 @@ ${bold('Options')}
   --port <n>      port for the game (default 8787)
   --no-open       don't open a browser
   --rebuild       rebuild the web app and the Docker image
+
+The game looks for a new version each time it is opened. NETGAME_NO_UPDATE_CHECK=1 turns that off.
 `;
 
 // ---------- small process helpers ----------
@@ -78,11 +82,15 @@ function checkNode() {
 function ensureDeps(force) {
   const esbuildNative = join(ROOT, 'node_modules', '@esbuild', `${platform()}-${process.arch}`);
   const ready = existsSync(join(ROOT, 'node_modules', 'tsx')) && existsSync(join(ROOT, 'node_modules', 'vite')) && existsSync(esbuildNative);
-  if (ready && !force) return;
+  // npm's own note of what it installed. Older than the list of what's needed: an update brought something new.
+  const installed = join(ROOT, 'node_modules', '.package-lock.json');
+  const outdated = ready && existsSync(installed) && statSync(installed).mtimeMs < statSync(join(ROOT, 'package-lock.json')).mtimeMs;
+  if (ready && !outdated && !force) return;
   if (!has('npm')) fail('npm was not found.', 'Arch/Omarchy:  sudo pacman -S npm');
-  step(ready ? 'Reinstalling dependencies…' : 'Installing dependencies (first run, takes a minute)…');
+  step(ready ? 'Updating dependencies…' : 'Installing dependencies (first run, takes a minute)…');
   // --loglevel=error hides npm's "install scripts blocked" notices; esbuild works without them.
   if (!runVisible('npm', ['install', '--no-fund', '--no-audit', '--loglevel=error'])) fail('npm install failed (see the output above).');
+  if (existsSync(installed)) utimesSync(installed, new Date(), new Date());
   ok('Dependencies installed');
 }
 
@@ -239,7 +247,7 @@ function waitForServer(url, ms) {
 async function start(opts) {
   checkNode();
   ensureDeps(false);
-  ensureWebBuild(opts.rebuild);
+  ensureWebBuild(opts.rebuild || !!process.env.NETGAME_UPDATED);
 
   let mode = opts.mode;
   const docker = mode === 'sim' ? null : await readyDocker();
@@ -258,12 +266,13 @@ async function start(opts) {
   const server = spawn(process.execPath, serverArgs, {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, NETGAME_PORT: String(opts.port) },
+    env: { ...process.env, NETGAME_PORT: String(opts.port), NETGAME_LAUNCHER: '1' },
   });
   server.stdout.on('data', (d) => {
     for (const line of String(d).split('\n')) if (line.trim() && !line.startsWith('netgame server on')) console.log(dim(`  ${line}`));
   });
   server.on('exit', (code) => {
+    if (code === RESTART) return relaunch();
     if (code) fail(`The game server stopped (exit code ${code}).`);
     process.exit(0);
   });
@@ -286,6 +295,21 @@ async function start(opts) {
   console.log(`  ${dim('Press Ctrl+C to stop.')}${mode === 'docker' ? dim(' The machines keep running; `lasthop stop` removes them.') : ''}`);
   console.log('');
   if (opts.open && !openBrowser(url)) warn(`Couldn't open a browser. Open ${url} yourself.`);
+}
+
+/** After an update: this file may be new too, so a fresh launcher takes over. The open page reconnects by itself. */
+function relaunch() {
+  console.log('');
+  step('Installing the new version…');
+  const next = spawn(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2), '--no-open'], {
+    stdio: 'inherit', env: { ...process.env, NETGAME_UPDATED: '1' },
+  });
+  // Ctrl+C reaches the new launcher as well: let it finish first.
+  process.removeAllListeners('SIGINT');
+  process.removeAllListeners('SIGTERM');
+  process.on('SIGINT', () => {});
+  process.on('SIGTERM', () => next.kill());
+  next.on('exit', (code) => process.exit(code ?? 0));
 }
 
 function stopCmd() {

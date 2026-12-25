@@ -97,6 +97,7 @@ node_ok || die "Node.js 20 or newer is needed, but this system has: $(node -v 2>
 
 if [ -d "$DIR/.git" ]; then
   say "Updating the game in $DIR…"
+  git -C "$DIR" checkout --quiet -- package-lock.json # npm edits this file by itself
   git -C "$DIR" pull --ff-only --quiet || die "Couldn't update $DIR (are there local changes?)."
 elif [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
   die "$DIR already exists and isn't the game. Choose another folder with NETGAME_DIR=…"

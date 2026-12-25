@@ -9,7 +9,7 @@ The machines run as **Docker containers**. Without Docker, the game uses a built
 ## Install
 
 One command installs everything the game needs (Git, Node.js, Docker) and the game itself. What you already have is left alone.
-Run it again later to update.
+The game tells you when there is a new version (see [Updates](#updates)). Running this command again updates it too.
 
 **Windows** (PowerShell):
 
@@ -60,6 +60,17 @@ In Docker mode the terminal panel is a real bash shell on the `laptop` machine: 
 completion and history all work. Copy and paste with Ctrl+Shift+C / Ctrl+Shift+V. In the simulator, type `help` to see
 what you can try.
 
+### Updates
+
+Each time you open the game, it checks the `main` branch on GitHub for a newer version. If there is one, a window shows what's
+new. **Update now** downloads it, restarts the game and reloads the page; **Later** closes the window, and an UPDATE button stays at the top.
+Your scores are kept.
+
+- Without internet the game just starts as usual.
+- A copy with your own changes or on another branch is never touched.
+- The check is a `git fetch` from the address the game was installed from. `NETGAME_NO_UPDATE_CHECK=1` turns it off.
+- Versions from before this feature don't have the check: run the install command once more to get it.
+
 ### Roadmap
 
 **ROADMAP** shows the levels in stages. The order is a suggestion: every level is open from the start. The buttons above the
@@ -67,74 +78,76 @@ list show only the levels you haven't finished, or those worth repeating (finish
 **Surprise me** picks an unfinished one for you.
 With this many levels, use the **search box** at the top (try `dns` or `certificate`) or the buttons that jump to a stage:
 
+- **First steps** is the place to begin: twelve short levels with the commands you need everywhere. Here and in
+  **Foundations**, the first hint of every task is always open.
 - **Foundations** to **Troubleshooting** teach one idea per level.
-- **The toolbox** practises one command at a time. Go there first if `grep` or `curl` are new to you.
+- **The toolbox** practises more commands, one at a time.
 - **Networks at home** looks at wifi, printers and fridges in your own living room.
 - **The workshop** has you build things from an empty file.
 - **Help desk** gives you a complaint, and you find the cause. **Case files** are investigations.
-- **Exams** and **Masterpieces** give no hints and use everything.
+- **Exams** and **Masterpieces** use everything, and their tasks don't say how. (The hint button is there, if you want it.)
 
 <details>
 <summary>All 478 levels</summary>
 
 | Stage | | Level | You learn |
 |---|---|---|---|
-| Foundations | 1 | First hops | ping, ports, refused vs blocked, SSH |
+| First steps | 1 | First hops | ping, ports, refused vs blocked, SSH |
 | | 2 | Who am I? | IP addresses, subnets, neighbours, default gateway |
-| | 3 | Private streets | private address ranges, public addresses |
-| | 4 | Neighbour or stranger? | subnet masks in binary, the AND operation |
+| | 3 | Toolbox: the pocket knife for the web | the ten most important options of curl |
+| | 4 | Toolbox: who is listening? | ss and nc: checking doors from both sides |
 | | 5 | Nobody home | services, listening ports, bind addresses |
-| | 6 | No handshake | UDP vs TCP, silent failures, DNS over TCP |
-| | 7 | Call me back on this number | FTP, control and data ports, passive mode |
-| | 8 | The number on your own door | source ports, what makes a connection unique |
-| | 9 | This seat is taken | port conflicts, finding the owner of a port |
-| | 10 | Talking to itself | listening addresses, 127.0.0.1 and 0.0.0.0 |
-| | 11 | The false door plate | port numbers are only a habit, checking what really answers |
+| | 6 | Toolbox: the long arm | ssh and scp: working on other machines |
+| | 7 | Toolbox: pipes and boxes | redirects: >, >>, | and tee |
+| | 8 | Toolbox: the needle | grep: finding lines |
+| | 9 | Toolbox: columns | cut and awk: taking out parts of a line |
+| | 10 | Toolbox: search and replace | sed: changing files without an editor |
+| | 11 | Toolbox: roads and addresses | the ip command: addr, route, neigh |
 | | 12 | Knock, knock | ARP, MAC addresses, the neighbour table |
-| | 13 | An address, please | DHCP, leases, address pools |
-| | 14 | Nobody gave me one | 169.254 addresses, when DHCP stays silent |
-| | 15 | Crowded air | wifi channels, signal strength, interference |
-| | 16 | The porter | privileged ports, REDIRECT |
-| | 17 | Envelopes in envelopes | layers, encapsulation, headers |
-| | 18 | Bits and bytes | bandwidth, megabit and megabyte, latency |
-| | 19 | Sydney is far away | speed of light, distance, content delivery networks |
-| | 20 | One address, many places | anycast, nearest route, moving traffic away |
-| | 21 | Calling yourself by your outside name | hairpin NAT, answers that take a shortcut |
-| | 22 | Coloured doors | VLANs, access ports and trunks |
-| | 23 | The uninvited host | rogue DHCP servers, DHCP snooping |
-| | 24 | The router runs out of doors | NAT port exhaustion, TIME_WAIT |
-| | 25 | The tired cable | interface errors, CRC, half duplex |
-| | 26 | Two cables, one speed | link aggregation, hashing, single streams |
-| | 27 | The line goes dead when nobody speaks | idle timeouts, keepalive, forgotten connections |
-| | 28 | Start slowly, then faster | TCP slow start, congestion control |
-| | 29 | The next byte, please | TCP sequence numbers, ACK, selective acknowledgements |
-| | 30 | The sum at the bottom | checksums in packets, error detection |
-| | 31 | Opening the envelope | reading an IP header by hand |
-| | 32 | Hello everybody! | unicast, broadcast and multicast |
-| | 33 | Why 1460? | MSS, headers and how a page is cut into segments |
-| | 34 | Two roads at the same time | equal-cost multipath, flows and packet order |
-| | 35 | Who asks the sun? | NTP, strata, measuring the delay to set a clock |
-| | 36 | Two phone books | split-horizon DNS: different answers inside and outside |
-| | 37 | The no that sticks | negative DNS caching, order of adding a record |
-| | 38 | The page number | SOA records, serial numbers, secondary DNS servers |
-| | 39 | What belongs in the tunnel? | VPN, full tunnel and split tunnel |
-| | 40 | Lane for the ambulance | quality of service, prioritising voice over downloads |
-| | 41 | Counting with sixteen fingers | hexadecimal numbers in networks |
-| | 42 | The clogged drain | bufferbloat, queues, latency under load |
-| The toolbox | 43 | Toolbox: the needle | grep: finding lines |
-| | 44 | Toolbox: columns | cut and awk: taking out parts of a line |
-| | 45 | Toolbox: the top ten | sort, uniq and head: making a ranking |
-| | 46 | Toolbox: search and replace | sed: changing files without an editor |
-| | 47 | Toolbox: pipes and boxes | redirects: >, >>, | and tee |
-| | 48 | Tool: again, and again | for loops: the same thing for many |
-| | 49 | Toolbox: did it work? | exit codes, && and || |
-| | 50 | Five stars | cron: reading and repairing schedules |
-| | 51 | Toolbox: the pocket knife for the web | the ten most important options of curl |
-| | 52 | Toolbox: asking the phone book | dig: record types, short answers, reading the full one |
-| | 53 | Toolbox: who is listening? | ss and nc: checking doors from both sides |
-| | 54 | Tool: tcpdump | tcpdump: counting, filtering, looking inside |
-| | 55 | Toolbox: the long arm | ssh and scp: working on other machines |
-| | 56 | Toolbox: roads and addresses | the ip command: addr, route, neigh |
+| Foundations | 13 | Private streets | private address ranges, public addresses |
+| | 14 | Neighbour or stranger? | subnet masks in binary, the AND operation |
+| | 15 | No handshake | UDP vs TCP, silent failures, DNS over TCP |
+| | 16 | Call me back on this number | FTP, control and data ports, passive mode |
+| | 17 | The number on your own door | source ports, what makes a connection unique |
+| | 18 | This seat is taken | port conflicts, finding the owner of a port |
+| | 19 | Talking to itself | listening addresses, 127.0.0.1 and 0.0.0.0 |
+| | 20 | The false door plate | port numbers are only a habit, checking what really answers |
+| | 21 | An address, please | DHCP, leases, address pools |
+| | 22 | Nobody gave me one | 169.254 addresses, when DHCP stays silent |
+| | 23 | Crowded air | wifi channels, signal strength, interference |
+| | 24 | The porter | privileged ports, REDIRECT |
+| | 25 | Envelopes in envelopes | layers, encapsulation, headers |
+| | 26 | Bits and bytes | bandwidth, megabit and megabyte, latency |
+| | 27 | Sydney is far away | speed of light, distance, content delivery networks |
+| | 28 | One address, many places | anycast, nearest route, moving traffic away |
+| | 29 | Calling yourself by your outside name | hairpin NAT, answers that take a shortcut |
+| | 30 | Coloured doors | VLANs, access ports and trunks |
+| | 31 | The uninvited host | rogue DHCP servers, DHCP snooping |
+| | 32 | The router runs out of doors | NAT port exhaustion, TIME_WAIT |
+| | 33 | The tired cable | interface errors, CRC, half duplex |
+| | 34 | Two cables, one speed | link aggregation, hashing, single streams |
+| | 35 | The line goes dead when nobody speaks | idle timeouts, keepalive, forgotten connections |
+| | 36 | Start slowly, then faster | TCP slow start, congestion control |
+| | 37 | The next byte, please | TCP sequence numbers, ACK, selective acknowledgements |
+| | 38 | The sum at the bottom | checksums in packets, error detection |
+| | 39 | Opening the envelope | reading an IP header by hand |
+| | 40 | Hello everybody! | unicast, broadcast and multicast |
+| | 41 | Why 1460? | MSS, headers and how a page is cut into segments |
+| | 42 | Two roads at the same time | equal-cost multipath, flows and packet order |
+| | 43 | Who asks the sun? | NTP, strata, measuring the delay to set a clock |
+| | 44 | Two phone books | split-horizon DNS: different answers inside and outside |
+| | 45 | The no that sticks | negative DNS caching, order of adding a record |
+| | 46 | The page number | SOA records, serial numbers, secondary DNS servers |
+| | 47 | What belongs in the tunnel? | VPN, full tunnel and split tunnel |
+| | 48 | Lane for the ambulance | quality of service, prioritising voice over downloads |
+| | 49 | Counting with sixteen fingers | hexadecimal numbers in networks |
+| | 50 | The clogged drain | bufferbloat, queues, latency under load |
+| The toolbox | 51 | Toolbox: the top ten | sort, uniq and head: making a ranking |
+| | 52 | Tool: again, and again | for loops: the same thing for many |
+| | 53 | Toolbox: did it work? | exit codes, && and || |
+| | 54 | Five stars | cron: reading and repairing schedules |
+| | 55 | Toolbox: asking the phone book | dig: record types, short answers, reading the full one |
+| | 56 | Tool: tcpdump | tcpdump: counting, filtering, looking inside |
 | | 57 | Tool: ping, properly | ping: count, size, life span, summary |
 | | 58 | Toolbox: reading an nginx file | server, listen, location, and testing changes |
 | | 59 | Toolbox: the doorman’s list | iptables: list, add, insert, delete, count |
@@ -562,8 +575,8 @@ With this many levels, use the **search box** at the top (try `dns` or `certific
 
 ### Score
 
-Each level is worth 100 points, shared equally by its tasks. **Show the command** gives you a task's command, and that task
-then counts 60%. **New attempt** starts the level at 0 with fresh machines. Your best attempt always counts.
+Each level is worth 100 points, shared equally by its tasks. **Give me a hint** is free: it names the program to use and what it
+does, and a second click explains the options. **Show the command** gives you the whole command, and that task then counts 60%. **New attempt** starts the level at 0 with fresh machines. Your best attempt always counts.
 
 ### CV
 

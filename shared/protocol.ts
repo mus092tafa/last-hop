@@ -145,7 +145,8 @@ export interface LevelSummary {
 }
 
 export interface Roadmap {
-  stages: { id: string; title: string; about: string; levels: LevelSummary[] }[];
+  /** `guided` stages show the first hint of every task without being asked. */
+  stages: { id: string; title: string; about: string; guided?: boolean; levels: LevelSummary[] }[];
   skills: { id: string; name: string; about: string }[];
 }
 
@@ -181,6 +182,20 @@ export interface GuideStatus {
   text?: string;
 }
 
+/** Is there a newer version of the game on the main branch? */
+export interface UpdateInfo {
+  state: 'none' | 'available' | 'installing' | 'error';
+  /** The new version (a git commit). */
+  id?: string;
+  /** How many changes it has, and the titles of the latest ones. */
+  count?: number;
+  changes?: string[];
+  /** Why the game can't download it by itself, and what to do instead. */
+  blocked?: string;
+  /** What went wrong. */
+  text?: string;
+}
+
 export type ServerMsg =
   | {
       type: 'snapshot';
@@ -211,6 +226,7 @@ export type ServerMsg =
   | { type: 'goals'; done: number[] }
   /** A level is being set up (`id`), or that failed (`error`). A snapshot follows when it's ready. */
   | { type: 'level-loading'; id: string; title: string; error?: string }
+  | { type: 'update'; update: UpdateInfo }
   | { type: 'guide-status'; status: GuideStatus }
   | { type: 'guide-term'; text: string; replay?: boolean };
 
@@ -228,6 +244,8 @@ export type ClientMsg =
   | { type: 'profile'; profile: Profile }
   /** Finished tasks that an older version of the game kept in the browser. */
   | { type: 'import'; done: Record<string, number[]> }
+  /** Download the new version and restart the game. */
+  | { type: 'update' }
   | { type: 'guide-open' }
   | { type: 'guide-input'; data: string }
   | { type: 'guide-resize'; cols: number; rows: number }

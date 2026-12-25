@@ -11,6 +11,7 @@ import { Game } from './game.ts';
 import { Guide } from './guide.ts';
 import { describeGame } from './guideState.ts';
 import { loadLevels, loadRoadmap } from './level.ts';
+import { RESTART, Updater } from './update.ts';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
 // Tests use another folder, so they can't touch the player's results.
@@ -40,13 +41,18 @@ const writeState = () => {
 writeState();
 setInterval(() => guide.status.state === 'running' && writeState(), 500).unref();
 
+const updater = new Updater(root, (update) => {
+  if (update.state === 'available') console.log('A new version is available: click UPDATE in the game.');
+  broadcast({ type: 'update', update });
+}, !!process.env.NETGAME_LAUNCHER);
+
 let stopping = false;
-const stop = async () => {
+const stop = async (code = 0) => {
   if (stopping) return;
   stopping = true;
   game.stop();
   await guide.stop();
-  process.exit(0);
+  process.exit(code);
 };
 process.on('SIGINT', () => void stop());
 process.on('SIGTERM', () => void stop());
@@ -86,6 +92,8 @@ const wss = new WebSocketServer({ server: http, path: '/ws', verifyClient: ({ re
 wss.on('connection', (ws) => {
   clients.add(ws);
   [...game.greet(), ...guide.greet()].forEach((m) => send(ws, m));
+  send(ws, { type: 'update', update: updater.info });
+  void updater.check();
   ws.on('message', (data) => {
     let msg: ClientMsg;
     try {
@@ -105,6 +113,8 @@ wss.on('connection', (ws) => {
         return game.progress.profile(msg.profile);
       case 'import':
         return game.progress.import(msg.done);
+      case 'update':
+        return void updater.install().then((restart) => void (restart && stop(RESTART)));
       case 'guide-open':
         writeState();
         return void guide.open();
@@ -127,4 +137,5 @@ http.on('error', (err: NodeJS.ErrnoException) => {
 http.listen(port, host, () => {
   console.log(`netgame server on :${port} · mode=${mode} · level=${game.level.id}`);
   void game.start();
+  void updater.check();
 });

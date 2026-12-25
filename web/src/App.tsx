@@ -8,6 +8,7 @@ import { Roadmap } from './panels/Roadmap.tsx';
 import { ConnectionLog } from './panels/ConnectionLog.tsx';
 import { Terminal } from './panels/Terminal.tsx';
 import { Tutor } from './panels/Tutor.tsx';
+import { Update } from './panels/Update.tsx';
 import { useNetwork } from './useNetwork.ts';
 
 function readPref<T>(key: string, fallback: T): T {
@@ -54,6 +55,8 @@ export function App() {
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [page, setPage] = useState<'roadmap' | 'cv' | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  // Told once each time the game is opened; the button at the top stays.
+  const [hideUpdate, setHideUpdate] = useState(false);
   const [start] = useState(Date.now());
   // Lets the tasks panel type into the terminal: tab → (command, press Enter?).
   const terminals = useRef(new Map<string, (cmd: string, enter: boolean) => void>()).current;
@@ -148,6 +151,7 @@ export function App() {
           </div>
         </div>
         <div className="top-actions">
+          {state.update.state !== 'none' && <button className="top-btn on" onClick={() => setHideUpdate(false)}>⬆ UPDATE</button>}
           <button className="top-btn" onClick={() => setPage('roadmap')}>ROADMAP <span className="muted">{sum.points}/{sum.max}</span></button>
           <button className="top-btn" onClick={() => setPage('cv')}>MY CV</button>
           <button className={`top-btn ${showGuide ? 'on' : ''}`} onClick={() => setShowGuide((g) => !g)}>✦ GUIDE</button>
@@ -208,6 +212,9 @@ export function App() {
       )}
       {page === 'cv' && (
         <Cv roadmap={state.roadmap} progress={state.progress} onSave={(profile) => send({ type: 'profile', profile })} onRoadmap={() => setPage('roadmap')} onClose={() => setPage(null)} />
+      )}
+      {state.update.state !== 'none' && (!hideUpdate || state.update.state === 'installing') && (
+        <Update update={state.update} connected={state.connected} onInstall={() => send({ type: 'update' })} onClose={() => setHideUpdate(true)} />
       )}
       {state.loading && (
         <div className="modal-back">

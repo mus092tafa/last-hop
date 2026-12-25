@@ -39,6 +39,7 @@
 
   if (Test-Path (Join-Path $dir '.git')) {
     Write-Step "Updating the game in $dir..."
+    git -C $dir checkout --quiet -- package-lock.json # npm edits this file by itself
     git -C $dir pull --ff-only --quiet
     if ($LASTEXITCODE -ne 0) { throw "Couldn't update $dir (are there local changes?)." }
   } elseif ((Test-Path $dir) -and (Get-ChildItem $dir -Force | Select-Object -First 1)) {

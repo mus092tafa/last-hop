@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { MapNode, TargetConnection, Zone } from '../../../shared/protocol.ts';
 import { CATEGORY_LABEL } from '../../../shared/services.ts';
+import { commandHint } from '../../../shared/commandHelp.ts';
 import { HINT_FACTOR } from '../../../shared/score.ts';
 import { Stars } from '../panels/Roadmap.tsx';
 import { Inline } from '../panels/Tutor.tsx';
@@ -143,7 +144,7 @@ function goalSub(t: TargetConnection, name: (id: string) => string) {
 }
 
 /** The level's tasks: pick any one, read what it teaches, and get its command. */
-export function Tasks({ targets, achieved, selected, onSelect, chain, name, onExplainCommand, onTypeCommand, hints, score, onHint, onRetry, next }: {
+export function Tasks({ targets, achieved, selected, onSelect, chain, name, onExplainCommand, onTypeCommand, hints, guided, score, onHint, onRetry, next }: {
   targets: TargetConnection[];
   achieved: Set<number>;
   selected: number;
@@ -154,12 +155,16 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
   onExplainCommand: (command: string) => void;
   onTypeCommand: (command: string) => void;
   hints: Set<number>;
+  /** Beginner stages: the first hint is always open. */
+  guided: boolean;
   score: { now: number; best: number };
   onHint: (i: number) => void;
   onRetry: () => void;
   next?: { title: string; play: () => void };
 }) {
   const [open, setOpen] = useState(true);
+  // Free hints the player has opened: 1 = which program, 2 = its options too.
+  const [nudges, setNudges] = useState<Record<number, number>>({});
   if (!targets.length) return null;
   const t = targets[selected];
   const done = achieved.has(selected);
@@ -167,6 +172,8 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
   const shown = done || hints.has(selected);
   const all = achieved.size === targets.length;
   const worth = 100 / targets.length;
+  const nudge = Math.max(nudges[selected] ?? 0, guided ? 1 : 0);
+  const hint = t?.command && !shown ? commandHint(t.command) : null;
   return (
     <div className="tasks panel-box" onPointerDown={(e) => e.stopPropagation()}>
       <div className="box-title">
@@ -218,9 +225,29 @@ export function Tasks({ targets, achieved, selected, onSelect, chain, name, onEx
               </div>
               </>
               ) : (
+                <>
+                {hint && nudge > 0 && (
+                  <div className="task-hint">
+                    {hint.tools.map((x) => (
+                      <p key={x.name}>
+                        💡 <code>{x.name}</code> <Inline text={x.does} />
+                        {x.form && x.form !== x.name && <> It looks like this: <code>{x.form}</code></>}
+                      </p>
+                    ))}
+                    {nudge > 1 && (
+                      <ul>
+                        {hint.options.map((o) => <li key={o.text}><code>{o.text}</code> <Inline text={o.meaning} /></li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
                 <div className="task-actions">
+                  {hint && nudge < (hint.options.length ? 2 : 1) && (
+                    <button className="chip" onClick={() => setNudges((n) => ({ ...n, [selected]: nudge + 1 }))}>{nudge ? 'More help (free)' : 'Give me a hint (free)'}</button>
+                  )}
                   <button className="chip" onClick={() => onHint(selected)}>Show the command (−{Math.round(worth * (1 - HINT_FACTOR))} pts)</button>
                 </div>
+                </>
               )}
             </>
           )}

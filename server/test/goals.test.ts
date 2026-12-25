@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
+import { commandHint, explainCommand, formatCommandHelp } from '../../shared/commandHelp.ts';
 import { goalsIn, unlocked } from '../../shared/goals.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import { Engine } from '../src/engine.ts';
@@ -27,9 +27,18 @@ describe('command help', () => {
     expect(explainCommand('curl -m 3 https://web-01/')!.parts[2].meaning).toMatch(/443/);
   });
 
-  it('explains sudo and ignores the rest of a pipeline', () => {
-    const help = explainCommand('sudo systemctl stop nginx | cat')!;
-    expect(help.parts.map((p) => p.text)).toEqual(['sudo', 'systemctl', 'stop', 'nginx']);
+  it('explains sudo, and every command of a line', () => {
+    const help = explainCommand("sudo sed -i 's/a;b/c/' /x.conf; sudo nginx -t && sudo systemctl stop nginx > /tmp/log")!;
+    expect(help.parts.map((p) => p.text)).toEqual(['sudo', 'sed', '-i', 's/a;b/c/', '/x.conf', ';', 'sudo', 'nginx', '-t', '&&', 'sudo', 'systemctl', 'stop', 'nginx', '> /tmp/log']);
+    expect(help.signature).toBe('sed -i');
+    expect(explainCommand('openssl x509 -noout -in a.crt')!.parts.map((p) => p.text)).toContain('-noout');
+  });
+
+  it('gives a hint that names the programs and options, but not the values', () => {
+    const hint = commandHint("ping -c 3 10.20.0.31 | tail -n 2 && echo $((2 + 5))");
+    expect(hint.tools.map((t) => t.name)).toEqual(['ping', 'tail', 'echo $((…))']);
+    expect(hint.options.map((o) => o.text)).toEqual(['-c …', '|', '-n …', '&&']);
+    expect(JSON.stringify(hint)).not.toContain('10.20.0.31');
   });
 
   it('returns nothing for tools it does not know', () => {
@@ -50,6 +59,16 @@ describe.each(levels.map((l) => [l.id, l] as const))('level %s', (_id, lvl) => {
       if (!t.ask && (t.about ?? '').length < 40) wrong.push(`task ${i + 1}: no instruction`);
       if (t.ask && t.command!.length > 8 && t.ask.includes(t.command!)) wrong.push(`task ${i + 1}: the instruction is the command`);
       if (!t.about) wrong.push(`task ${i + 1}: no explanation`);
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('every task has a hint that does not give the command away', () => {
+    const wrong: string[] = [];
+    lvl.target_connections!.forEach((t, i) => {
+      const { tools, options } = commandHint(t.command!);
+      if (!tools.length) wrong.push(`task ${i + 1}: no hint for ${t.command}`);
+      if ([...tools.map((x) => x.form), ...tools.map((x) => x.does), ...options.map((o) => `${o.text} ${o.meaning}`)].some((x) => x === t.command || (t.command!.length > 8 && x?.includes(t.command!)))) wrong.push(`task ${i + 1}: the hint is the command`);
     });
     expect(wrong).toEqual([]);
   });

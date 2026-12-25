@@ -1,14 +1,20 @@
 # The road map: stages in order, and the levels of each stage in order.
 # Every level file must be listed exactly once. Its position here is its level number.
 stages:
+  - id: first-steps
+    title: First steps
+    about: New to this? Start here. The first hint is always open.
+    guided: true
+    levels: [01-first-hops, 09-addresses, 306-tool-curl, 308-tool-doors, 03-service-down, 310-tool-ssh, 305-tool-pipes, 301-tool-needle, 302-tool-columns, 304-tool-replace, 337-tool-ip, 39-neighbours]
   - id: foundations
     title: Foundations
     about: Addresses, ports and the programs that listen on them.
-    levels: [01-first-hops, 09-addresses, 153-private-streets, 210-how-computers-decide, 03-service-down, 24-udp, 446-call-me-back, 154-your-own-door, 34-port-taken, 50-talking-to-itself, 245-false-door-plate, 39-neighbours, 101-address-please, 445-nobody-gave-me-one, 118-crowded-air, 104-the-porter, 162-envelopes, 141-bits-and-bytes, 184-sydney-is-far, 191-one-address-many-places, 249-calling-yourself, 185-coloured-doors, 202-uninvited-host, 203-router-out-of-doors, 193-tired-cable, 252-two-cables, 254-dead-line, 319-start-slowly, 425-the-next-byte-please, 352-sum-at-the-bottom, 424-opening-the-envelope, 376-hello-everybody, 402-why-1460, 401-two-roads-at-once, 399-who-asks-the-sun, 366-two-phone-books, 370-remembered-no, 469-page-number, 367-which-way-the-tunnel, 368-ambulance-lane, 353-sixteen-fingers, 196-clogged-drain]
+    guided: true
+    levels: [153-private-streets, 210-how-computers-decide, 24-udp, 446-call-me-back, 154-your-own-door, 34-port-taken, 50-talking-to-itself, 245-false-door-plate, 101-address-please, 445-nobody-gave-me-one, 118-crowded-air, 104-the-porter, 162-envelopes, 141-bits-and-bytes, 184-sydney-is-far, 191-one-address-many-places, 249-calling-yourself, 185-coloured-doors, 202-uninvited-host, 203-router-out-of-doors, 193-tired-cable, 252-two-cables, 254-dead-line, 319-start-slowly, 425-the-next-byte-please, 352-sum-at-the-bottom, 424-opening-the-envelope, 376-hello-everybody, 402-why-1460, 401-two-roads-at-once, 399-who-asks-the-sun, 366-two-phone-books, 370-remembered-no, 469-page-number, 367-which-way-the-tunnel, 368-ambulance-lane, 353-sixteen-fingers, 196-clogged-drain]
   - id: toolbox
     title: The toolbox
     about: The commands you'll use every day, one at a time. Worth doing early.
-    levels: [301-tool-needle, 302-tool-columns, 303-tool-ranking, 304-tool-replace, 305-tool-pipes, 450-tool-loops, 309-tool-yes-or-no, 423-five-stars, 306-tool-curl, 307-tool-dig, 308-tool-doors, 452-tool-tcpdump, 310-tool-ssh, 337-tool-ip, 453-tool-ping, 342-tool-nginx, 338-tool-iptables, 341-tool-redis, 340-tool-sql, 339-tool-openssl]
+    levels: [303-tool-ranking, 450-tool-loops, 309-tool-yes-or-no, 423-five-stars, 307-tool-dig, 452-tool-tcpdump, 453-tool-ping, 342-tool-nginx, 338-tool-iptables, 341-tool-redis, 340-tool-sql, 339-tool-openssl]
   - id: web
     title: Names and the web
     about: How a name becomes an address, and what a web server answers.

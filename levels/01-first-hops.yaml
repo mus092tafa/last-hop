@@ -6,8 +6,8 @@ proves: Tells open, refused and blocked ports apart, and moves between machines 
 brief: >
   Your laptop is on the office network. The database lives on a separate backend network
   that your laptop can't reach directly. web-01 sits in both networks.
-  Pick a task in the TASKS box on the map (top right); the one you picked is drawn as a dotted line.
-  Try to find the command yourself. "Show the command" helps when you are stuck, but the task is then worth fewer points.
+  The TASKS box on the map (top right) tells you what to do, one step at a time. The dotted line shows where you're going.
+  Stuck? "More help" is free. "Show the command" gives you the whole answer, but the task is then worth fewer points.
 
 networks:
   - id: office
@@ -57,12 +57,14 @@ target_connections:
     kind: ping
     label: "Check that web-01 is reachable"
     command: ping -c 2 web-01
+    ask: "Type in the black terminal on the right, then press Enter. Ask the machine web-01 whether it's there, by sending it 2 pings. It worked if you see two lines with `64 bytes from`."
     about: "Before anything else, check that web-01 answers at all. Ping uses ICMP, which works below ports: it only asks \"are you there?\". A reply proves the machine is reachable, not that any service runs on it."
   - from: laptop
     to: web-01
     port: 80
     label: "Fetch web-01's home page"
     command: curl http://web-01/
+    ask: "web-01 has a website. Fetch its start page with `curl`: an address starts with `http://`, then comes the machine's name. You should see `Hello from web-01`."
     about: "web-01 runs a web server (nginx) on port 80. curl opens a connection, asks for the home page, gets it and closes, so its line on the map only flashes."
   - from: laptop
     to: web-01
@@ -70,6 +72,7 @@ target_connections:
     kind: refused
     label: "Knock on a port where nothing listens"
     command: curl http://web-01:8080/
+    ask: "A machine has many doors, called *ports*. Ask web-01 for a page on port 8080: write `:8080` right after its name. You should get an error, `refused`. That's the goal here!"
     about: "Ask for a port where no program is listening. The machine is up, so it answers right away with \"refused\": nobody is home on that port. Watch for the ✖ on the map."
   - from: laptop
     to: web-01
@@ -77,22 +80,26 @@ target_connections:
     kind: timeout
     label: "Find the port web-01's firewall blocks"
     command: curl -m 3 https://web-01/
+    ask: "Now use `https://` instead of `http://` for web-01. That goes to port 443, and a firewall blocks it. Nothing will answer, so let `curl` give up after 3 seconds with `-m 3`."
     about: "HTTPS uses port 443, and web-01's firewall silently drops those packets. Unlike \"refused\", nothing answers at all, so curl waits. `-m 3` makes it give up after 3 seconds. Watch for the 🧱 on the map."
   - from: laptop
     to: web-01
     port: 22
     label: "SSH into web-01"
     command: ssh web-01
+    ask: "Open a terminal on web-01 with `ssh`. It worked when the line in front of your cursor says `web-01`. From then on, everything you type runs *there*."
     about: "SSH gives you a shell on web-01. After it, your prompt says `dev@web-01` and every command runs there. The line stays on the map until you type `exit`."
   - from: web-01
     to: db-01
     port: 5432
     label: "Connect to the database from web-01"
     command: psql -h db-01 -U app
+    ask: "Stay on web-01. Open the database on the machine db-01 (`-h`) as the user `app` (`-U`), with the program `psql`. When you're in, type `\\q` to get out again."
     about: "The database db-01 sits on the backend network, which your laptop can't reach. web-01 is on both networks, so run this *on web-01* (do the SSH task first). Type `\\q` to leave psql."
   - from: web-01
     to: db-01
     port: 22
     label: "Hop on from web-01 to db-01"
     command: ssh db-01
+    ask: "Still on web-01, use `ssh` once more to go on to db-01. Then look at the map: two lines, one behind the other. Typing `exit` takes you back one step."
     about: "Hop once more: from web-01, open a shell on db-01. The terminal tab shows the chain laptop → web-01 → db-01. Each `exit` takes you back one step."

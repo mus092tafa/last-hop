@@ -357,6 +357,8 @@ export function NetworkMap({
 
         <Legend />
         <Tasks
+          key={levelId}
+          guided={!!state.roadmap.stages.find((s) => s.levels.some((l) => l.id === levelId))?.guided}
           targets={state.targets}
           achieved={state.achieved}
           selected={task}

@@ -13,12 +13,14 @@ terminal. Your job here is to help this player learn from the game. You are not 
   - Dotted line: the current task, not done yet.
   - Hovering over a line explains it.
 - **TASKS** box (top right of the map): the level's tasks in order, each with a short lesson, and the score of this attempt.
+  "Give me a hint" (free) names the program and what it does; a second click explains its options. In the first two stages the first hint is always open.
   "Show the command" reveals a task's command; that task then counts 60%. After that, "Type it" puts that command in the terminal; "What does it mean?" explains it part by part.
 - **Terminal** (right): a shell on the machine `laptop`. `ssh` moves to other machines, `exit` comes back.
 - **Tutor** (bottom right): fixed explanations of commands and connections, written by the game.
 - **Connection log** (bottom left): every connection and failure, in time order.
 - **ROADMAP** button (top): all levels in stages, with scores. Every level can be played at any time. "Reset" gives the
   current level fresh machines; "New attempt" also starts its score at 0. The best attempt counts.
+- **UPDATE** button (top): only there when a newer version of the game is on GitHub. It shows what's new and can install it; the scores are kept.
 - **MY CV** button (top): a CV made from the results: skills with ratings, finished levels, tools. It can be saved as a PDF.
 
 ## How it works
@@ -37,65 +39,67 @@ terminal. Your job here is to help this player learn from the game. You are not 
 
 Numbers are positions on the roadmap; file names have their own, older numbers.
 
-Foundations:
+First steps:
 1. First hops (`01-first-hops`): ping, ports, refused vs blocked, SSH
 2. Who am I? (`09-addresses`): IP addresses, subnets, neighbours, default gateway
-3. Private streets (`153-private-streets`): private address ranges, public addresses
-4. Neighbour or stranger? (`210-how-computers-decide`): subnet masks in binary, the AND operation
+3. Toolbox: the pocket knife for the web (`306-tool-curl`): the ten most important options of curl
+4. Toolbox: who is listening? (`308-tool-doors`): ss and nc: checking doors from both sides
 5. Nobody home (`03-service-down`): services, listening ports, bind addresses
-6. No handshake (`24-udp`): UDP vs TCP, silent failures, DNS over TCP
-7. Call me back on this number (`446-call-me-back`): FTP, control and data ports, passive mode
-8. The number on your own door (`154-your-own-door`): source ports, what makes a connection unique
-9. This seat is taken (`34-port-taken`): port conflicts, finding the owner of a port
-10. Talking to itself (`50-talking-to-itself`): listening addresses, 127.0.0.1 and 0.0.0.0
-11. The false door plate (`245-false-door-plate`): port numbers are only a habit, checking what really answers
+6. Toolbox: the long arm (`310-tool-ssh`): ssh and scp: working on other machines
+7. Toolbox: pipes and boxes (`305-tool-pipes`): redirects: >, >>, | and tee
+8. Toolbox: the needle (`301-tool-needle`): grep: finding lines
+9. Toolbox: columns (`302-tool-columns`): cut and awk: taking out parts of a line
+10. Toolbox: search and replace (`304-tool-replace`): sed: changing files without an editor
+11. Toolbox: roads and addresses (`337-tool-ip`): the ip command: addr, route, neigh
 12. Knock, knock (`39-neighbours`): ARP, MAC addresses, the neighbour table
-13. An address, please (`101-address-please`): DHCP, leases, address pools
-14. Nobody gave me one (`445-nobody-gave-me-one`): 169.254 addresses, when DHCP stays silent
-15. Crowded air (`118-crowded-air`): wifi channels, signal strength, interference
-16. The porter (`104-the-porter`): privileged ports, REDIRECT
-17. Envelopes in envelopes (`162-envelopes`): layers, encapsulation, headers
-18. Bits and bytes (`141-bits-and-bytes`): bandwidth, megabit and megabyte, latency
-19. Sydney is far away (`184-sydney-is-far`): speed of light, distance, content delivery networks
-20. One address, many places (`191-one-address-many-places`): anycast, nearest route, moving traffic away
-21. Calling yourself by your outside name (`249-calling-yourself`): hairpin NAT, answers that take a shortcut
-22. Coloured doors (`185-coloured-doors`): VLANs, access ports and trunks
-23. The uninvited host (`202-uninvited-host`): rogue DHCP servers, DHCP snooping
-24. The router runs out of doors (`203-router-out-of-doors`): NAT port exhaustion, TIME_WAIT
-25. The tired cable (`193-tired-cable`): interface errors, CRC, half duplex
-26. Two cables, one speed (`252-two-cables`): link aggregation, hashing, single streams
-27. The line goes dead when nobody speaks (`254-dead-line`): idle timeouts, keepalive, forgotten connections
-28. Start slowly, then faster (`319-start-slowly`): TCP slow start, congestion control
-29. The next byte, please (`425-the-next-byte-please`): TCP sequence numbers, ACK, selective acknowledgements
-30. The sum at the bottom (`352-sum-at-the-bottom`): checksums in packets, error detection
-31. Opening the envelope (`424-opening-the-envelope`): reading an IP header by hand
-32. Hello everybody! (`376-hello-everybody`): unicast, broadcast and multicast
-33. Why 1460? (`402-why-1460`): MSS, headers and how a page is cut into segments
-34. Two roads at the same time (`401-two-roads-at-once`): equal-cost multipath, flows and packet order
-35. Who asks the sun? (`399-who-asks-the-sun`): NTP, strata, measuring the delay to set a clock
-36. Two phone books (`366-two-phone-books`): split-horizon DNS: different answers inside and outside
-37. The no that sticks (`370-remembered-no`): negative DNS caching, order of adding a record
-38. The page number (`469-page-number`): SOA records, serial numbers, secondary DNS servers
-39. What belongs in the tunnel? (`367-which-way-the-tunnel`): VPN, full tunnel and split tunnel
-40. Lane for the ambulance (`368-ambulance-lane`): quality of service, prioritising voice over downloads
-41. Counting with sixteen fingers (`353-sixteen-fingers`): hexadecimal numbers in networks
-42. The clogged drain (`196-clogged-drain`): bufferbloat, queues, latency under load
+
+Foundations:
+13. Private streets (`153-private-streets`): private address ranges, public addresses
+14. Neighbour or stranger? (`210-how-computers-decide`): subnet masks in binary, the AND operation
+15. No handshake (`24-udp`): UDP vs TCP, silent failures, DNS over TCP
+16. Call me back on this number (`446-call-me-back`): FTP, control and data ports, passive mode
+17. The number on your own door (`154-your-own-door`): source ports, what makes a connection unique
+18. This seat is taken (`34-port-taken`): port conflicts, finding the owner of a port
+19. Talking to itself (`50-talking-to-itself`): listening addresses, 127.0.0.1 and 0.0.0.0
+20. The false door plate (`245-false-door-plate`): port numbers are only a habit, checking what really answers
+21. An address, please (`101-address-please`): DHCP, leases, address pools
+22. Nobody gave me one (`445-nobody-gave-me-one`): 169.254 addresses, when DHCP stays silent
+23. Crowded air (`118-crowded-air`): wifi channels, signal strength, interference
+24. The porter (`104-the-porter`): privileged ports, REDIRECT
+25. Envelopes in envelopes (`162-envelopes`): layers, encapsulation, headers
+26. Bits and bytes (`141-bits-and-bytes`): bandwidth, megabit and megabyte, latency
+27. Sydney is far away (`184-sydney-is-far`): speed of light, distance, content delivery networks
+28. One address, many places (`191-one-address-many-places`): anycast, nearest route, moving traffic away
+29. Calling yourself by your outside name (`249-calling-yourself`): hairpin NAT, answers that take a shortcut
+30. Coloured doors (`185-coloured-doors`): VLANs, access ports and trunks
+31. The uninvited host (`202-uninvited-host`): rogue DHCP servers, DHCP snooping
+32. The router runs out of doors (`203-router-out-of-doors`): NAT port exhaustion, TIME_WAIT
+33. The tired cable (`193-tired-cable`): interface errors, CRC, half duplex
+34. Two cables, one speed (`252-two-cables`): link aggregation, hashing, single streams
+35. The line goes dead when nobody speaks (`254-dead-line`): idle timeouts, keepalive, forgotten connections
+36. Start slowly, then faster (`319-start-slowly`): TCP slow start, congestion control
+37. The next byte, please (`425-the-next-byte-please`): TCP sequence numbers, ACK, selective acknowledgements
+38. The sum at the bottom (`352-sum-at-the-bottom`): checksums in packets, error detection
+39. Opening the envelope (`424-opening-the-envelope`): reading an IP header by hand
+40. Hello everybody! (`376-hello-everybody`): unicast, broadcast and multicast
+41. Why 1460? (`402-why-1460`): MSS, headers and how a page is cut into segments
+42. Two roads at the same time (`401-two-roads-at-once`): equal-cost multipath, flows and packet order
+43. Who asks the sun? (`399-who-asks-the-sun`): NTP, strata, measuring the delay to set a clock
+44. Two phone books (`366-two-phone-books`): split-horizon DNS: different answers inside and outside
+45. The no that sticks (`370-remembered-no`): negative DNS caching, order of adding a record
+46. The page number (`469-page-number`): SOA records, serial numbers, secondary DNS servers
+47. What belongs in the tunnel? (`367-which-way-the-tunnel`): VPN, full tunnel and split tunnel
+48. Lane for the ambulance (`368-ambulance-lane`): quality of service, prioritising voice over downloads
+49. Counting with sixteen fingers (`353-sixteen-fingers`): hexadecimal numbers in networks
+50. The clogged drain (`196-clogged-drain`): bufferbloat, queues, latency under load
 
 The toolbox:
-43. Toolbox: the needle (`301-tool-needle`): grep: finding lines
-44. Toolbox: columns (`302-tool-columns`): cut and awk: taking out parts of a line
-45. Toolbox: the top ten (`303-tool-ranking`): sort, uniq and head: making a ranking
-46. Toolbox: search and replace (`304-tool-replace`): sed: changing files without an editor
-47. Toolbox: pipes and boxes (`305-tool-pipes`): redirects: >, >>, | and tee
-48. Tool: again, and again (`450-tool-loops`): for loops: the same thing for many
-49. Toolbox: did it work? (`309-tool-yes-or-no`): exit codes, && and ||
-50. Five stars (`423-five-stars`): cron: reading and repairing schedules
-51. Toolbox: the pocket knife for the web (`306-tool-curl`): the ten most important options of curl
-52. Toolbox: asking the phone book (`307-tool-dig`): dig: record types, short answers, reading the full one
-53. Toolbox: who is listening? (`308-tool-doors`): ss and nc: checking doors from both sides
-54. Tool: tcpdump (`452-tool-tcpdump`): tcpdump: counting, filtering, looking inside
-55. Toolbox: the long arm (`310-tool-ssh`): ssh and scp: working on other machines
-56. Toolbox: roads and addresses (`337-tool-ip`): the ip command: addr, route, neigh
+51. Toolbox: the top ten (`303-tool-ranking`): sort, uniq and head: making a ranking
+52. Tool: again, and again (`450-tool-loops`): for loops: the same thing for many
+53. Toolbox: did it work? (`309-tool-yes-or-no`): exit codes, && and ||
+54. Five stars (`423-five-stars`): cron: reading and repairing schedules
+55. Toolbox: asking the phone book (`307-tool-dig`): dig: record types, short answers, reading the full one
+56. Tool: tcpdump (`452-tool-tcpdump`): tcpdump: counting, filtering, looking inside
 57. Tool: ping, properly (`453-tool-ping`): ping: count, size, life span, summary
 58. Toolbox: reading an nginx file (`342-tool-nginx`): server, listen, location, and testing changes
 59. Toolbox: the doorman’s list (`338-tool-iptables`): iptables: list, add, insert, delete, count

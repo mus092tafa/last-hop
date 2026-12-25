@@ -2,7 +2,7 @@
 // (fading edges, failed attempts, pings, DNS flashes) alive for their display time.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  ClientMsg, GuideStatus, LevelInfo, MapEdge, MapEvent, MapNode, Progress, Roadmap, ServerMsg, ShellInfo, TargetConnection, Zone,
+  ClientMsg, GuideStatus, LevelInfo, MapEdge, MapEvent, MapNode, Progress, Roadmap, ServerMsg, ShellInfo, TargetConnection, UpdateInfo, Zone,
 } from '../../shared/protocol.ts';
 
 export interface ViewEdge extends MapEdge {
@@ -53,6 +53,7 @@ export interface NetState {
   /** A level is being set up (or failed to). */
   loading: { id: string; title: string; error?: string } | null;
   guide: GuideStatus;
+  update: UpdateInfo;
   /** Grows with every snapshot, so a restarted level gets new terminals. */
   run: number;
 }
@@ -82,6 +83,7 @@ const initial = (): NetState => ({
   progress: { levels: {}, profile: { name: '', headline: '', about: '', contact: '' } },
   loading: null,
   guide: { state: 'off' },
+  update: { state: 'none' },
   run: 0,
 });
 
@@ -141,6 +143,7 @@ function host(s: NetState, id: string | null, ip: string) {
 export function useNetwork() {
   const [state, setState] = useState<NetState>(initial);
   const wsRef = useRef<WebSocket | null>(null);
+  const updating = useRef(false);
   const [term] = useState(() => new TermBus());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
@@ -298,6 +301,9 @@ export function useNetwork() {
           case 'guide-status':
             s.guide = msg.status;
             break;
+          case 'update':
+            s.update = msg.update;
+            break;
           case 'guide-term':
           case 'term':
             break; // handled outside React state (see onMessage)
@@ -319,6 +325,8 @@ export function useNetwork() {
       const ws = new WebSocket(`${proto}://${location.host}/ws`);
       wsRef.current = ws;
       ws.onopen = () => {
+        // Back after an update: this page is still the old version.
+        if (updating.current) return location.reload();
         const done = oldProgress();
         if (done) ws.send(JSON.stringify({ type: 'import', done } satisfies ClientMsg));
       };
@@ -330,6 +338,7 @@ export function useNetwork() {
         else {
           // The simulator's terminals start empty on every (re)start; real shells send their own history.
           if (msg.type === 'level-loading') term.clear();
+          if (msg.type === 'update') updating.current = msg.update.state === 'installing';
           apply(msg);
         }
       };

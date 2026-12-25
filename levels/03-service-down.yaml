@@ -35,12 +35,14 @@ target_connections:
     kind: refused
     label: "See what the users see"
     command: curl http://web-01/
+    ask: "The visitors say the website is broken. See it for yourself: fetch the start page of web-01 with `curl`. You should get an error: `refused`."
     about: "Start by reproducing the problem. \"Refused\" already tells you a lot: the machine is up and the network works, but no program listens on port 80."
   - from: laptop
     to: web-01
     port: 22
     label: "Log in to web-01"
     command: ssh web-01
+    ask: "Go to web-01 and look from the inside. Use `ssh`. It worked when the line in front of your cursor says `web-01`."
     about: "The web server is down, but SSH still works. Log in and look from the inside."
   - from: web-01
     to: web-01
@@ -49,6 +51,7 @@ target_connections:
     command: ss -tln
     match: '^ss\b.*l'
     expect: ':22\b'
+    ask: "On web-01, list the open doors with `ss`. It needs three letters after a `-`: `t` (TCP), `l` (listening), `n` (numbers). A website would be on port 80. Is it there?"
     about: "`ss -tln` lists the TCP ports this machine listens on. You'll see 22 (SSH) but no 80. That proves it: nginx isn't running."
   - from: web-01
     to: web-01
@@ -56,12 +59,14 @@ target_connections:
     kind: service
     label: "Start the web server"
     command: sudo systemctl start nginx
+    ask: "The web server is a service called `nginx`, and it isn't running. Start it with `systemctl`. Only the administrator may do that, so put `sudo` in front."
     about: "`systemctl` controls services. Start nginx and watch the `80` badge appear on web-01's card: the port is open again."
   - from: laptop
     to: web-01
     port: 80
     label: "Check it from the laptop"
     command: curl http://web-01/
+    ask: "Is it repaired? Test it from where the visitors are: type `exit` to get back to your laptop, and fetch the start page of web-01 again."
     about: "Always test the fix from where the users are, not only on the server. `exit` back to the laptop and fetch the page."
   - from: laptop
     to: app-01
@@ -69,6 +74,7 @@ target_connections:
     kind: refused
     label: "Now try app-01"
     command: curl http://app-01:3000/
+    ask: "The second broken machine is app-01. Its website is on port 3000. Fetch it from your laptop: write `:3000` after the machine's name. You should get `refused` again."
     about: "Refused again. Same symptom as before, but is it the same cause? The team swears the app is running."
   - from: app-01
     to: app-01
@@ -77,6 +83,7 @@ target_connections:
     command: ss -tln
     match: '^ss\b.*l'
     expect: '127\.0\.0\.1:3000'
+    ask: "Go to app-01 with `ssh`, and list the open doors, as you did on web-01. Port 3000 is there! Look at the address *in front of* the 3000."
     about: "Port 3000 *is* open, but look in front of the colon: `127.0.0.1:3000`. That's the loopback address, so only programs on app-01 itself can connect. `0.0.0.0:22` means \"on every address\"."
   - from: app-01
     to: app-01
@@ -85,4 +92,5 @@ target_connections:
     command: curl http://localhost:3000/
     match: '^curl\b.*(localhost|127\.0\.0\.1):3000'
     expect: 'Hello from app-01'
+    ask: "Stay on app-01. Fetch the page on port 3000 again, but this time use the name `localhost`, which means \"this machine itself\". Now it should answer."
     about: "`localhost` means \"this machine\". From here the app answers. To open it to others you'd change the bind address in its config to 0.0.0.0. Sometimes loopback-only is on purpose, for safety."

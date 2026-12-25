@@ -76,7 +76,7 @@ export function loadLevel(path: string): Level {
 }
 
 const ROADMAP = 'roadmap.yaml';
-type RoadmapFile = { stages: { id: string; title: string; about: string; levels: string[] }[]; skills: Roadmap['skills'] };
+type RoadmapFile = { stages: { id: string; title: string; about: string; guided?: boolean; levels: string[] }[]; skills: Roadmap['skills'] };
 const readRoadmap = (dir: string) => parse(readFileSync(join(dir, ROADMAP), 'utf8')) as RoadmapFile;
 
 /** Every level in the folder, in the order of the road map. */

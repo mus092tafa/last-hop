@@ -90,7 +90,7 @@ const TOOLS: Record<string, Tool> = {
   },
   curl: {
     summary: 'curl sends one request to a server and prints the answer. For a web page: open a connection, ask for the page, get it, close. That is why its line on the map only flashes.',
-    opts: {
+    opts: { '-A': { value: 'name', help: (v) => `give your browser the name ${v}.` }, '--cert': { value: 'file', help: (v) => `show this certificate: it says who *you* are (${v}).` }, '--key': { value: 'file', help: (v) => `the secret key that belongs to your certificate (${v}).` }, 
       '-s': { help: () => 'silent: hide the progress bar and error messages.' },
       '-S': { help: () => 'show errors even when `-s` hides everything else.' },
       '-v': { help: () => 'verbose: show the whole conversation: the DNS lookup, the TCP connection, then the HTTP request and response headers.' },
@@ -202,7 +202,7 @@ const TOOLS: Record<string, Tool> = {
   },
   'redis-cli': {
     summary: 'redis-cli sends commands to a Redis server (port 6379), a fast store that keeps its data in memory.',
-    opts: {
+    opts: { '-a': { value: 'password', help: (v) => `log in with this password.` }, 
       '-h': { value: 'host', help: (v) => `the machine Redis runs on (${v}). Without it, redis-cli tries this machine.` },
       '-p': { value: 'port', help: (v) => `connect to port ${v} instead of 6379.` },
     },
@@ -240,15 +240,17 @@ const TOOLS: Record<string, Tool> = {
   nginx: { summary: 'nginx is the web server. You normally start it as a service; by hand it can check its settings.', opts: { '-t': { help: () => "test the settings, don't start." }, '-s': { value: 'signal', help: (v) => `send a message to the running nginx (${v}).` } } },
   sort: {
     summary: 'sort puts lines in order.',
-    opts: { '-n': { help: () => 'compare as numbers, so 9 comes before 10.' }, '-r': { help: () => 'reverse the order.' }, '-u': { help: () => 'show equal lines only once.' }, '-k': { value: 'column', help: (v) => `sort by column ${v}.` } },
+    opts: { '-V': { help: () => "compare as version numbers, so 1.10 comes after 1.9." },  '-n': { help: () => 'compare as numbers, so 9 comes before 10.' }, '-r': { help: () => 'reverse the order.' }, '-u': { help: () => 'show equal lines only once.' }, '-k': { value: 'column', help: (v) => `sort by column ${v}.` } },
     args: (args) => args.map((a) => (a.startsWith('/') ? `the file to read (${a}).` : 'part of the next program in the pipe.')),
   },
+  uniq: { summary: 'uniq removes equal lines that stand next to each other. So sort them first.', opts: { '-c': { help: () => 'write in front of each line how often it was there.' }, '-d': { help: () => 'only lines that are there more than once.' } }, args: (args) => args.map(() => 'the file to read.') },
+  tee: { summary: 'tee writes what it is given into a file, and shows it too. With `sudo` it can write to files that belong to root.', opts: { '-a': { help: () => 'add it to the end of the file instead of replacing it.' } }, args: (args) => args.map((a) => `the file to write (${a}).`) },
   tr: { summary: 'tr changes or removes single characters.', opts: { '-d': { value: 'characters', help: (v) => `remove these characters (\`${v}\`${v === '\\n' ? ' is the end of a line' : ''}).` } }, args: (args) => args.map(() => 'the characters.') },
   'iptables-save': { summary: 'iptables-save prints all firewall rules in a form that iptables-restore can read again.', opts: { '-t': { value: 'table', help: (v) => `only the ${v} table.` } }, args: () => [] },
   'iptables-restore': { summary: 'iptables-restore replaces the firewall rules with the ones in a file.', opts: {}, args: (args) => args.map(() => 'the file with the saved rules.') },
   cut: {
     summary: 'cut takes one piece out of every line.',
-    opts: { '-d': { value: 'character', help: (v) => `the character between the pieces (\`${v}\`).` }, '-f': { value: 'number', help: (v) => `which piece to keep (number ${v}).` } },
+    opts: { '-c': { value: 'characters', help: (v) => `which characters to keep (${v}).` },  '-d': { value: 'character', help: (v) => `the character between the pieces (\`${v}\`).` }, '-f': { value: 'number', help: (v) => `which piece to keep (number ${v}).` } },
     args: (args) => args.map((a) => (a.startsWith('/') ? `the file to read (${a}).` : 'part of the next program in the pipe.')),
   },
   haproxy: { summary: 'haproxy is the load balancer. You normally start it as a service; by hand it can check its settings.', opts: { '-c': { help: () => "only check the settings, don't start." }, '-f': { value: 'file', help: (v) => `the settings file (${v}).` } } },
@@ -264,6 +266,9 @@ const TOOLS: Record<string, Tool> = {
       '-sign': { value: 'key', help: (v) => `sign the file with this secret key (${v}).` },
       '-verify': { value: 'key', help: (v) => `check a signature with this public key (${v}).` },
       '-signature': { value: 'file', help: (v) => `the signature to check (${v}).` },
+      '-pass': { value: 'password', help: () => 'the password: `pass:` and then the word.' },
+      '-subject': { help: () => 'print whom it is for.' },
+      '-issuer': { help: () => 'print who signed it.' },
       '-hex': { help: () => 'write it with the digits 0-9 and a-f.' },
       '-algorithm': { value: 'name', help: (v) => `which kind of key (${v}).` },
       '-aes-256-cbc': { help: () => 'the way to encrypt: AES with a 256-bit key.' },
@@ -318,13 +323,13 @@ const TOOLS: Record<string, Tool> = {
   ls: { summary: 'ls lists the files in a folder.', opts: { '-l': { help: () => 'long: with owner, size and date.' } }, args: (args) => args.map(() => 'the folder.') },
   tail: {
     summary: 'tail prints the end of a file. New lines of a log are added at the end, so this shows what happened last.',
-    opts: { '-n': { value: 'count', help: (v) => `print the last ${v} lines.` }, '-f': { help: () => 'keep going: print new lines as they arrive. Stop with Ctrl+C.' } },
+    opts: { '-c': { value: 'count', help: (v) => `print the last ${v} characters.` },  '-n': { value: 'count', help: (v) => `print the last ${v} lines.` }, '-f': { help: () => 'keep going: print new lines as they arrive. Stop with Ctrl+C.' } },
     args: (args) => args.map(() => 'the file to read.'),
   },
-  head: { summary: 'head prints the beginning of a file.', opts: { '-n': { value: 'count', help: (v) => `print the first ${v} lines.` } }, args: (args) => args.map(() => 'the file to read.') },
+  head: { summary: 'head prints the beginning of a file.', opts: { '-c': { value: 'count', help: (v) => `print the first ${v} characters.` },  '-n': { value: 'count', help: (v) => `print the first ${v} lines.` } }, args: (args) => args.map(() => 'the file to read.') },
   grep: {
     summary: 'grep prints only the lines that contain a text.',
-    opts: {
+    opts: { '-E': { help: () => "allow patterns with \"or\" (`|`), brackets and `+`." }, '-F': { help: () => "take the text literally: dots, stars and brackets are only characters." }, '-e': { value: 'text', help: (v) => `look for ${v}. With several \`-e\`, a line needs only one of them.` }, '-n': { help: () => "print the line numbers as well." }, '-o': { help: () => "print only the part that matches, not the whole line." }, '-l': { help: () => "print only the names of the files that contain it." }, '-h': { help: () => "don't print the file names." }, '-q': { help: () => "print nothing: only say whether it was found (for `&&` and `||`)." }, 
       '-c': { help: () => 'count the lines instead of printing them.' },
       '-v': { help: () => "the other way round: lines that don't contain it." },
       '-i': { help: () => 'treat upper and lower case as the same.' },
@@ -332,7 +337,7 @@ const TOOLS: Record<string, Tool> = {
     args: (args) => args.map((a, i) => (i ? 'the file to search.' : `the text to look for (\`${a}\`).`)),
   },
   awk: { summary: "awk works on columns. `{print $1}` prints the first word of every line; a condition in front, like `$9 == 500`, picks the lines.", opts: {}, args: (args) => args.map((_, i) => (i ? 'the file to read.' : 'what to do with every line.')) },
-  sed: { summary: "sed changes text line by line: `s/old/new/` replaces, `/text/d` deletes lines.", opts: { '-i': { help: () => 'change the file itself instead of printing the result.' } }, args: (args) => args.map((_, i) => (i ? 'the file to read.' : 'the change to make.')) },
+  sed: { summary: "sed changes text line by line: `s/old/new/` replaces, `/text/d` deletes lines.", opts: { '-e': { value: 'change', help: (v) => `one change. Write \`-e\` before each when there are several.` }, '-n': { help: () => "print nothing by itself, only what you ask for with `p`." },  '-i': { help: () => 'change the file itself instead of printing the result.' } }, args: (args) => args.map((_, i) => (i ? 'the file to read.' : 'the change to make.')) },
   tcpdump: {
     summary: 'tcpdump prints the packets that pass a network card, as they pass. It needs administrator rights, because it shows everything.',
     opts: {
@@ -352,7 +357,7 @@ const TOOLS: Record<string, Tool> = {
   },
   traceroute: {
     summary: 'traceroute shows each router a packet passes on its way. It sends packets that may only travel 1 hop, then 2, and so on, and notes who sends them back.',
-    opts: {
+    opts: { '-q': { value: 'count', help: (v) => `send ${v} packets to each router.` }, 
       '-n': { help: () => 'numeric: show addresses, without looking up names.' },
       '-w': { value: 'seconds', help: (v) => `wait at most ${v} second${v === '1' ? '' : 's'} for each answer. No answer shows as \`*\`.` },
       '-m': { value: 'hops', help: (v) => `stop after ${v} hops.` },
@@ -364,10 +369,10 @@ const TOOLS: Record<string, Tool> = {
     opts: {},
     args: ([a]) => (a ? [`the address, and after the \`/\` how many of its 32 bits name the network. The remaining ${32 - Number(a.split('/')[1] ?? 24)} bits number the machines.`] : []),
   },
-  echo: { summary: 'echo prints the text you give it. With `|` the text goes to the next program: `base64 -d` turns Base64 back into the original.', opts: {}, args: (args) => args.map(() => 'the text to print.') },
+  echo: { summary: 'echo prints the text you give it. With `|` the text goes to the next program: `base64 -d` turns Base64 back into the original.', opts: { '-n': { help: () => "don't end the line." }, '-e': { help: () => "understand signs like `\\n`." }, }, args: (args) => args.map(() => 'the text to print.') },
   iptables: {
     summary: "iptables shows and changes the machine's firewall rules. Packets are checked against the rules from top to bottom.",
-    opts: {
+    opts: { '-I': { value: 'chain', help: (v) => `insert a rule at the top of the ${v} chain, or at the number that follows.` }, '-S': { help: () => "show the rules the way you would type them." }, '-F': { help: () => "delete all rules (of the chain named after it)." }, '-o': { value: 'interface', help: (v) => `only packets that leave through ${v}.` }, '--sport': { value: 'port', help: (v) => `only packets coming *from* port ${v}.` }, 
       '-t': { value: 'table', help: (v) => `use the ${v} table${v === 'nat' ? ': the rules that rewrite addresses' : ''}.` },
       '-N': { value: 'chain', help: (v) => `make a new chain of your own, called ${v}.` },
       '-P': { value: 'chain', help: (v) => `set the policy of the ${v} chain: what happens to packets that no rule matches.` },
@@ -489,12 +494,99 @@ function words(line: string): string[] {
 
 TOOLS.ip6tables = { ...TOOLS.iptables, summary: "ip6tables is iptables for IPv6. It has rules of its own: what you write in one doesn't count in the other." };
 
+/** What a call of each program looks like, with stand-ins: shown in hints. */
+const FORMS: Record<string, string> = {
+  ssh: 'ssh machine',
+  curl: 'curl http://machine/page',
+  wget: 'wget http://machine/file',
+  ping: 'ping -c 2 machine',
+  nc: 'nc -zv -w 3 machine port',
+  telnet: 'telnet machine port',
+  psql: 'psql -h machine -U user -c "SELECT …"',
+  pg_dump: 'pg_dump -h machine -U user database',
+  'redis-cli': 'redis-cli -h machine command',
+  scp: 'scp file machine:/folder/',
+  'ssh-keyscan': 'ssh-keyscan machine',
+  'ssh-keygen': 'ssh-keygen -t ed25519 -f file',
+  sort: 'sort file',
+  cut: "cut -d ' ' -f 1 file",
+  openssl: 'openssl x509 -noout -subject -in file',
+  nmap: 'nmap -p 1-100 machine',
+  getent: 'getent hosts name',
+  tail: 'tail -n 5 file',
+  grep: 'grep word file',
+  tcpdump: 'sudo tcpdump -n port 80',
+  traceroute: 'traceroute -n machine',
+  ipcalc: 'ipcalc 192.0.2.0/24',
+  iptables: 'sudo iptables -A INPUT -p tcp --dport 25 -j REJECT',
+  ip6tables: 'sudo ip6tables -A INPUT -p tcp --dport 25 -j REJECT',
+  dig: 'dig name',
+  nslookup: 'nslookup name',
+  ss: 'ss -options',
+  systemctl: 'sudo systemctl action service',
+  sleep: 'sleep 2; command',
+  chmod: 'chmod 600 file',
+  base64: 'base64 -d file',
+  diff: 'diff file1 file2',
+  mkdir: 'mkdir folder',
+  sha256sum: 'sha256sum file',
+  uniq: 'sort file | uniq',
+  tee: 'command | tee file',
+  tr: "tr 'a' 'b'",
+  pkill: 'pkill name',
+  cat: 'cat file',
+  cp: 'cp file copy',
+  mv: 'mv file place',
+  wc: 'wc -l file',
+  rm: 'rm file',
+  ls: 'ls folder',
+  head: 'head -n 5 file',
+  awk: "awk '{print $1}' file",
+  sed: "sed 's/old/new/' file",
+  echo: 'echo text',
+  printf: "printf 'text\\n'",
+};
+
+/** Programs that need more than their summary to be of help. */
+const DOES: Record<string, string> = {
+  ip: "shows and changes a machine's network settings. The word after it says which: `addr` its addresses, `route` the ways it knows, `neigh` the neighbours it has met, `link` its network cards.",
+  systemctl: 'controls services, the programs that run in the background. The word after it says what to do: `start`, `stop`, `restart`, `reload` or `status`. Then comes the name of the service.',
+  curl: 'fetches a page from a web server and prints it. After the machine you can name a port, such as `:8080`.',
+  ping: 'asks a machine: "are you there?", and shows how long the answer took.',
+  ssh: 'opens a terminal on another machine. `exit` brings you back.',
+  ss: 'lists the ports on which this machine listens, and its open connections.',
+  nc: 'knocks on a port and says whether somebody opens.',
+  psql: 'talks to a PostgreSQL database.',
+  echo: 'prints the text you give it.',
+};
+
+/** Explains a whole line. The summary and the signature are those of its first command. */
 export function explainCommand(line: string): CommandHelp | null {
+  if (/^\s*for\s/.test(line)) return explain(line, false);
+  let first: CommandHelp | null = null;
+  const parts: CommandPart[] = [];
+  for (const { sep, text } of segments(line)) {
+    const { command, to } = redirects(text);
+    const help = explain(command, false);
+    if (!first) {
+      if (!help) return null;
+      first = help;
+    }
+    if (sep) parts.push({ text: sep, meaning: SIGNS[sep] ?? 'the next command.' });
+    if (!help) parts.push({ text: command, meaning: 'another command.' });
+    else parts.push(...help.parts.map((p, i) => (sep && p.meaning === 'the program to run.' ? { ...p, meaning: help.summary } : p)));
+    for (const t of to) parts.push({ text: t, meaning: t === '2>/dev/null' ? 'throw error messages away.' : t === '2>&1' ? 'treat error messages like ordinary output.' : SIGNS[t.includes('>>') ? '>>' : '>'] });
+  }
+  return first && { ...first, parts };
+}
+
+/** `hide` leaves out the values of the options. */
+function explain(line: string, hide: boolean): CommandHelp | null {
   const pause = line.match(/^\s*sleep\s+(\d+)\s*;\s*(.+)$/);
-  const after = pause && explainCommand(pause[2]);
+  const after = pause && explain(pause[2], hide);
   if (after) return { ...after, parts: [{ text: `sleep ${pause[1]};`, meaning: `wait ${pause[1]} second${pause[1] === '1' ? '' : 's'}. After the \`;\` comes the next command.` }, ...after.parts] };
   const loop = line.match(/^\s*for\s+(\w+)\s+in\s+(.+?)\s*;\s*do\s+(.+?)\s*;?\s*done\b/);
-  const body = loop && explainCommand(loop[3]);
+  const body = loop && explain(loop[3], hide);
   if (body) return { ...body, parts: [{ text: `for ${loop[1]} in ${loop[2]}; do`, meaning: `a loop: do the following once for each of these. Inside, \`$${loop[1]}\` is the one whose turn it is.` }, ...body.parts, { text: 'done', meaning: 'the end of the loop.' }] };
   const w = words(line.trim());
   const parts: CommandPart[] = [];
@@ -512,13 +604,15 @@ export function explainCommand(line: string): CommandHelp | null {
   const positional: string[] = [];
   for (let i = 1; i < w.length; i++) {
     const a = w[i];
-    if (a.startsWith('--') && a.length > 2) {
+    // openssl writes long options with one dash (-noout).
+    if ((a.startsWith('--') || tool === 'openssl' || spec.opts[a]) && a.startsWith('-') && a.length > 2) {
       const [key, inline] = a.split('=', 2);
       const opt = spec.opts[key];
-      const value = opt?.value ? inline ?? w[++i] ?? '' : '';
+      const real = opt?.value ? inline ?? w[++i] ?? '' : '';
+      const value = hide && real ? '…' : real;
       flags.push(key);
       parts.push({
-        text: opt?.value && inline === undefined ? `${a} ${value}` : a,
+        text: opt?.value && inline === undefined ? `${a} ${value}` : hide && inline !== undefined ? `${key}=…` : a,
         meaning: opt ? opt.help(value) : `an option this guide doesn't cover. \`${tool} --help\` or \`man ${tool}\` explains it.`,
       });
     } else if (a.startsWith('-') && a.length > 1 && !/^-\d/.test(a)) {
@@ -529,8 +623,9 @@ export function explainCommand(line: string): CommandHelp | null {
         flags.push(key);
         if (opt?.value) {
           const glued = a.slice(j + 1);
-          const value = glued || w[++i] || '';
-          parts.push({ text: glued ? `${key}${glued}` : `${key} ${value}`, meaning: opt.help(value) });
+          const real = glued || w[++i] || '';
+          const value = hide && real ? '…' : real;
+          parts.push({ text: glued && !hide ? `${key}${glued}` : `${key} ${value}`, meaning: opt.help(value) });
           break;
         }
         parts.push({
@@ -555,4 +650,88 @@ export function formatCommandHelp(line: string, help: CommandHelp): string {
     help.parts.map((p) => `- \`${p.text}\`: ${p.meaning}`).join('\n'),
     hasOptions ? 'Options start with `-` (one letter, like `-h`) or `--` (a word, like `--max-time`). Some take a value, written right after them.' : '',
   ].filter(Boolean).join('\n\n');
+}
+
+export interface CommandHint {
+  /** The programs of the command, in order. */
+  tools: { name: string; does: string; form?: string }[];
+  /** Options and signs it uses. Values are left out: finding them is the player's part. */
+  options: CommandPart[];
+}
+
+/** Cuts a line at `|`, `||`, `&&` and `;`, but not inside quotes or brackets. */
+function segments(line: string): { sep: string; text: string }[] {
+  const out = [{ sep: '', text: '' }];
+  let quote = '';
+  let depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) quote = c === quote ? '' : quote;
+    else if (c === '\\') { out[out.length - 1].text += c + (line[++i] ?? ''); continue; }
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (!depth && (c === '|' || c === ';' || (c === '&' && line[i + 1] === '&'))) {
+      const sep = line[i + 1] === c ? c + line[++i] : c;
+      out.push({ sep, text: '' });
+      continue;
+    }
+    out[out.length - 1].text += c;
+  }
+  return out.map((x) => ({ ...x, text: x.text.trim() })).filter((x) => x.text);
+}
+
+const SIGNS: Record<string, string> = {
+  '|': 'gives the output of the command before it to the next one.',
+  '&&': 'does the next command only if the one before it worked.',
+  '||': 'does the next command only if the one before it failed.',
+  ';': 'the end of this command. The next one runs in any case.',
+  '>>': 'adds the output to the end of a file.',
+  '>': 'writes the output into a file, and replaces what was in it.',
+};
+
+/** Splits `> file` and `2>/dev/null` off one command. */
+function redirects(text: string): { command: string; to: string[] } {
+  const to: string[] = [];
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) quote = c === quote ? '' : quote;
+    else if (c === "'" || c === '"') quote = c;
+    else {
+      const m = /^\s\d?>>?\s*(&\d|[^\s]+)/.exec(text.slice(i));
+      if (m) {
+        to.push(m[0].trim());
+        i += m[0].length - 1;
+        continue;
+      }
+    }
+    out += c;
+  }
+  return { command: out.trim(), to };
+}
+
+/** A nudge for a player who is stuck: which programs, what they do and which options help, but not the command itself. */
+export function commandHint(line: string): CommandHint {
+  const tools: CommandHint['tools'] = [];
+  const options: CommandPart[] = [];
+  const add = (text: string, meaning: string) => options.some((o) => o.text === text) || options.push({ text, meaning });
+  if (/^\s*for\s/.test(line)) add('for … in …; do …; done', 'a loop: do something once for each thing in a list.');
+  for (const part of segments(line)) {
+    const { command: plain, to } = redirects(part.text.replace(/^for\s.*$|^done\b/, '').replace(/^do\s+/, ''));
+    if (SIGNS[part.sep] && part.sep !== ';') add(part.sep, SIGNS[part.sep]);
+    for (const t of to) if (!t.startsWith('2')) add(/>>/.test(t) ? '>>' : '>', SIGNS[/>>/.test(t) ? '>>' : '>']);
+    const help = plain && explain(plain, true);
+    if (!help) continue;
+    if (/^sudo\s/.test(plain)) add('sudo', 'in front of the command: do it as the administrator.');
+    const sum = help.tool === 'echo' && plain.includes('$((');
+    const name = sum ? 'echo $((…))' : help.tool;
+    if (!tools.some((t) => t.name === name))
+      tools.push(sum
+        ? { name, does: 'the shell calculates what is between the double brackets, and echo prints the result.', form: 'echo $((2 + 3))' }
+        : { name, does: DOES[help.tool] ?? help.summary.replace(new RegExp(`^${help.tool} (?=[a-z])`), ''), form: FORMS[help.tool] });
+    for (const p of help.parts) if (/^-[\w-]/.test(p.text) && help.tool !== 'printf' && !p.meaning.startsWith('an option this')) add(p.text.replace(/ \(in .*\)$/, ''), help.tool === 'iptables' && p.text === '-j …' ? 'what happens to them, such as `ACCEPT`, `DROP` or `REJECT`.' : p.meaning.replace(/ \(`?…`?\)/g, '').replace(/…\.$/, '…'));
+  }
+  return { tools, options };
 }

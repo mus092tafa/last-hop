@@ -1393,7 +1393,7 @@ export class SimSource implements MachineSource, ShellRunner {
         case 'no-route':
           return out(`curl: (7) Failed to connect to ${p.host} port ${p.port} after ${t} ms: No route to host\n`, 7);
         case 'timeout':
-          return out(`curl: (28) Failed to connect to ${p.host} port ${p.port} after 5001 ms: Timeout was reached\n`, 28);
+          return out(`curl: (28) Failed to connect to ${p.host} port ${p.port} after ${Number(line.match(/\s(?:-\w*m|--max-time|--connect-timeout)[\s=]*(\d+)/)?.[1] ?? 5) * 1000 + 1} ms: Timeout was reached\n`, 28);
         case 'refused':
           return out(`curl: (7) Failed to connect to ${p.host} port ${p.port} after ${t} ms: Connection refused\n`, 7);
       }
@@ -1772,8 +1772,10 @@ export class SimSource implements MachineSource, ShellRunner {
     const left = 64 - Math.max(0, (trip?.hops.length ?? 1) - 1);
     if (!r.ok) {
       const myIp = this.ipsOf(here)[0][1];
-      for (let i = 1; i <= count; i++) o += `From ${myIp} icmp_seq=${i} Destination Host Unreachable\n`;
-      o += `\n--- ${p.host} ping statistics ---\n${count} packets transmitted, 0 received, +${count} errors, 100% packet loss\n`;
+      // A machine that is there but drops pings stays silent. Only a missing one is "unreachable".
+      const silent = r.reason === 'timeout' && [...this.machines.keys()].some((id) => this.ipsOf(id).some(([, x]) => x === ip));
+      if (!silent) for (let i = 1; i <= count; i++) o += `From ${myIp} icmp_seq=${i} Destination Host Unreachable\n`;
+      o += `\n--- ${p.host} ping statistics ---\n${count} packets transmitted, 0 received,${silent ? '' : ` +${count} errors,`} 100% packet loss\n`;
       return out(o, 1);
     }
     for (let i = 1; i <= count; i++) o += `${size + 8} bytes from ${ip}: icmp_seq=${i} ttl=${left} time=0.0${4 + Math.floor(Math.random() * 6)} ms\n`;
